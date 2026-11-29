@@ -138,9 +138,10 @@ docker run --rm -v "<仓库>/ios-swift/Packages/BKCore:/pkg:ro" bk-swift bash -l
   周看每天，月看每周（第一周、最后一周只算这个月里的几天），季度看每月，年看每季度；正数黑色，负数灰色挂在零线下面，
   选中的那根后面垫浅底、字加粗，别的不变淡。每天的结余一次查出来再按柱子加（`LedgerBackend.dailyBalances`）。
   左右滑翻上一段 / 下一段（`UI/Home/BalancePager.swift`）：系统的分页滚动，跟手和回弹都是系统做的，停稳了才换标题和下面的流水；
-  翻到现在这一段和最早一笔流水（`LedgerBackend.oldestRecordDate`）为止。算好的每一段放在 `BalanceCache` 里，一页算好时顺手算好前后两页，
+  翻到现在这一段和最早一笔流水（`LedgerBackend.oldestRecordDate`）为止。算好的每一段放在 `BalanceCache` 里，一页算好时顺手算好前后各两页（滑进来的一页已经有数，不会先空着再长出柱子），
+  滑的途中两页按离中间的远近变淡、缩小一点（`scrollTransition`），两头再往外拉有回弹，
   柱状图整张画成一层（`drawingGroup`）。没有捏合（试过，不好用）。
-  点柱子选中，再点一次取消。没选时下面是流水；选中时换成那一段的支出分类，点进去看小类和每一笔（`UI/Home/CategoryStats.swift`）。
+  点柱子选中，再点一次取消。没选时下面是流水；选中时换成那一段的支出分类和收入分类，点进去看小类和每一笔（`UI/Home/CategoryStats.swift`）。
 - 首页、统计和资产页卡片详情里点一笔，都弹出同一个流水详情面板（`RecordDetailSheet`，左上角关闭），编辑从详情里再弹出（`RecordEditor`），两处看起来、用起来一样；
   首页、统计里待分类的那笔弹出选分类面板（`RecordSheet`）。
 - 流水详情不写标题；备注直接写；一单用了几张卡时可以「合并」成一单（右上角，能合并时才有），「拆开」时选拆出去哪几笔（也在右上角，和合并同一个图标、箭头朝左）。

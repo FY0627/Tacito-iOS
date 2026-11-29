@@ -3,7 +3,7 @@ import UIKit
 
 /// 首页卡片里的柱状图：每根柱子是一段时间的结余，正数黑色（深色模式白色）在零线上面，负数灰色挂在零线下面。
 /// 选中的那一根后面垫一层浅底、下面的字加粗；别的柱子不变淡（变淡的黑色看起来像灰色，和负数分不清）。
-/// 点一根选中，再点一次取消（`onTap`）。`values` 还没算出来时只画零线，算出来后柱子长出来
+/// 点一根选中，再点一次取消（`onTap`）。`values` 还没算出来时只画零线；数变了怎么动由外面的 `withAnimation` 定
 struct BalanceChart: View {
     let bars: [ChartBar]
     let values: [Int64]?
@@ -39,7 +39,6 @@ struct BalanceChart: View {
         .frame(height: Self.plotHeight + Self.labelGap + Self.labelHeight)
         // 整张图画成一层交给 GPU（Metal）：左右翻时只是挪这一层，不用一根一根柱子重新合成
         .drawingGroup()
-        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: values)
     }
 
     private func column(bar: ChartBar, index: Int, value: Int64, scale: Scale, barWidth: CGFloat) -> some View {

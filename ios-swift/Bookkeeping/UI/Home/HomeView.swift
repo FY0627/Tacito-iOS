@@ -9,7 +9,7 @@ import BKModel
 /// 卡片只写一个数：这段时间的结余（选了柱子时是那根柱子的）。每根柱子是一小段的结余：周看每天，月看每周，季度看每月，年看每季度；
 /// 正数黑色，负数灰色挂在零线下面（`BalanceChart`）。
 /// 在卡片上左右滑翻上一段 / 下一段（系统的分页滚动，`BalancePager`），翻到现在和最早一笔流水为止。
-/// 点一根柱子选中，再点一次取消；选中时下面的流水换成那一段的支出分类，点分类进去看小类和每一笔（`CategoryStatsView`）。
+/// 点一根柱子选中，再点一次取消；选中时下面的流水换成那一段的支出分类和收入分类，点分类进去看小类和每一笔（`CategoryStatsView`）。
 /// 一笔钱只占一行：转帐两边合成一行，合成的一单只占一行，手续费写在那一笔下面；失败、冻结的不在首页（在卡片详情里）。
 ///
 /// 顶部一行（`HomeTopBar`）和资产页一样：左边大标题（时间段），右边「记一笔」和搜索两个圆形玻璃按钮（不用系统导航栏，系统的大标题和按钮不在同一行）。
@@ -101,7 +101,8 @@ struct HomeView: View {
 
     struct CategoryPage {
         var key: CategoryKey
-        var totals: [MonthStats.CategoryTotal]
+        var expense: [MonthStats.CategoryTotal]
+        var income: [MonthStats.CategoryTotal]
     }
 
     /// 每天的支出按这些重新算：翻到了更早的一天、数据变了、换了主要币种
@@ -187,7 +188,7 @@ struct HomeView: View {
             Section { pendingBanner }
         }
         if let index = selectedIndex {
-            categorySection(bars[index])
+            categorySections(bars[index])
         } else if store.homeRows.isEmpty {
             Section("流水") { emptyState }
         } else {
@@ -373,38 +374,47 @@ struct HomeView: View {
         guard let key else { return }
         let stats = await store.stats(from: key.from, to: key.to, converted: true)
         guard !Task.isCancelled else { return }
-        categories = CategoryPage(key: key, totals: stats?.converted?.expenseCategories ?? [])
+        categories = CategoryPage(
+            key: key, expense: stats?.converted?.expenseCategories ?? [], income: stats?.converted?.incomeCategories ?? []
+        )
     }
 
-    /// 选中一根柱子时代替流水：那一段的支出分类（占比在这几类之间分，加起来 100%）
+    /// 选中一根柱子时代替流水：那一段的支出分类、收入分类（占比在同一组分类之间分，加起来 100%）
     @ViewBuilder
-    private func categorySection(_ bar: ChartBar) -> some View {
-        let currency = CurrencyCode(primaryCurrency)
-        Section {
-            if let page = categories, page.key.from == bar.from, page.key.to == bar.to {
-                if page.totals.isEmpty {
-                    Text("没有支出")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                } else {
-                    let maxAmount = max(1, page.totals.map(\.amountMinor).max() ?? 1)
-                    let percents = Dictionary(
-                        zip(page.totals.map(\.id), MonthStats.CategoryTotal.percentages(page.totals)), uniquingKeysWith: { first, _ in first }
-                    )
-                    ForEach(page.totals) { item in
-                        NavigationLink(value: CategoryStatsRoute(
-                            item: item, type: .expense, currency: currency, onlyCurrency: false, accountID: nil, from: bar.from, to: bar.to
-                        )) {
-                            CategoryTotalRow(item: item, currency: currency, maxAmount: maxAmount, percent: percents[item.id] ?? nil)
-                        }
-                    }
-                }
-            } else {
+    private func categorySections(_ bar: ChartBar) -> some View {
+        if let page = categories, page.key.from == bar.from, page.key.to == bar.to {
+            categorySection(page.expense, type: .expense, bar: bar)
+            categorySection(page.income, type: .income, bar: bar)
+        } else {
+            Section("支出分类") {
                 ProgressView().frame(maxWidth: .infinity)
             }
+        }
+    }
+
+    private func categorySection(_ totals: [MonthStats.CategoryTotal], type: EntryType, bar: ChartBar) -> some View {
+        let currency = CurrencyCode(primaryCurrency)
+        let maxAmount = max(1, totals.map(\.amountMinor).max() ?? 1)
+        let percents = Dictionary(
+            zip(totals.map(\.id), MonthStats.CategoryTotal.percentages(totals)), uniquingKeysWith: { first, _ in first }
+        )
+        return Section {
+            if totals.isEmpty {
+                Text(type == .income ? LocalizedStringKey("没有收入") : LocalizedStringKey("没有支出"))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+            } else {
+                ForEach(totals) { item in
+                    NavigationLink(value: CategoryStatsRoute(
+                        item: item, type: type, currency: currency, onlyCurrency: false, accountID: nil, from: bar.from, to: bar.to
+                    )) {
+                        CategoryTotalRow(item: item, currency: currency, maxAmount: maxAmount, percent: percents[item.id] ?? nil)
+                    }
+                }
+            }
         } header: {
-            Text("支出分类")
+            Text(type == .income ? LocalizedStringKey("收入分类") : LocalizedStringKey("支出分类"))
         }
     }
 

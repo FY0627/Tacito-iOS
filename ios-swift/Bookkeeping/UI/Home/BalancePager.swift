@@ -44,7 +44,9 @@ final class BalanceCache {
 /// 首页的结余卡片，左右翻上一段 / 下一段。
 /// 翻页用系统的分页滚动（`ScrollView` + `.paging`）：跟手、松手的减速和回弹都是系统做的，翻的时候首页不重新计算；
 /// 停稳了才把翻到的那一段交给首页（标题、下面的流水跟着换）。每一页只在快翻到时才建（`LazyHStack`），
-/// 一页算好后顺手把它前后两页也算好放进 `BalanceCache`，翻过去时已经有数
+/// 一页算好后顺手把它前后各两页也算好放进 `BalanceCache`，翻过去时已经有数，不会滑进来一页空的再长出柱子。
+/// 滑的途中两页跟着离中间的远近一起变淡、缩小一点点（`scrollTransition`），两页之间是连着的；
+/// 到了最早、最新的那一段再往外拉也有系统的回弹。卡片的高度量一次定下来，滑的时候列表不重新排这一格
 struct BalancePager: View {
     @Binding var period: HomePeriod
     @Binding var selection: Int?
@@ -55,6 +57,8 @@ struct BalancePager: View {
 
     /// 正在看的这一页（翻的途中就变），停稳后才写回 `period`
     @State private var position: HomePeriod?
+    /// 一页有多高（每页一样高）。定下来以后滑的时候这一格的高度不变
+    @State private var pageHeight: CGFloat?
 
     init(period: Binding<HomePeriod>, selection: Binding<Int?>, oldest: Date?, revision: Int, currency: String, cache: BalanceCache) {
         _period = period
@@ -78,12 +82,23 @@ struct BalancePager: View {
                         selection = selection == index ? nil : index
                         UISelectionFeedbackGenerator().selectionChanged()
                     }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        if pageHeight.map({ abs($0 - height) > 0.5 }) ?? true { pageHeight = height }
+                    }
                     .containerRelativeFrame(.horizontal)
+                    // 跟着手指连续变：离中间越远越淡、越小（只改透明度和缩放，GPU 做，不重新排版）
+                    .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                        content
+                            .opacity(1 - min(1, abs(phase.value)) * 0.55)
+                            .scaleEffect(1 - min(1, abs(phase.value)) * 0.06)
+                    }
                 }
             }
             .scrollTargetLayout()
         }
+        .frame(height: pageHeight)
         .scrollTargetBehavior(.paging)
+        .scrollBounceBehavior(.always, axes: .horizontal)
         .scrollIndicators(.hidden)
         .scrollPosition(id: $position)
         .onScrollPhaseChange { _, phase in
@@ -151,14 +166,15 @@ private struct BalancePage: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
+                // 还没算出来时先空着（不画灰块，免得滑进来时一闪）；选柱子时数字滚动着换
                 Text(Fmt.money(figure ?? 0, CurrencyCode(currency)))
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText(value: Double(figure ?? 0)))
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                    .redacted(reason: figure == nil ? .placeholder : [])
-                    .animation(.snappy, value: figure)
+                    .opacity(figure == nil ? 0 : 1)
+                    .animation(.snappy, value: index)
             }
             .accessibilityElement(children: .combine)
             BalanceChart(bars: bars, values: shown, selected: index, weekdayLabels: period.labelsAreWeekdays, onTap: onTap)
@@ -166,16 +182,27 @@ private struct BalancePage: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .task(id: LoadKey(revision: revision, currency: currency)) {
-            if let loaded = await cache.load(period, store: store, revision: revision, currency: currency) {
-                if loaded != values { values = loaded }
+            if let loaded = await cache.load(period, store: store, revision: revision, currency: currency), loaded != values {
+                if values == nil {
+                    // 第一次有数：淡入，柱子不从零长出来
+                    withAnimation(.easeOut(duration: 0.18)) { values = loaded }
+                } else {
+                    // 数据变了：柱子平滑地变到新高度
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { values = loaded }
+                }
             }
-            guard !Task.isCancelled else { return }
-            // 前后两页先算好，翻过去时不用等
-            if let older = period.older(oldest: Date.distantPast) {
-                _ = await cache.load(older, store: store, revision: revision, currency: currency)
-            }
-            if let newer = period.newer() {
-                _ = await cache.load(newer, store: store, revision: revision, currency: currency)
+            // 前后各两页先算好，翻过去时不用等
+            var older = period, newer = period
+            for _ in 0..<2 {
+                guard !Task.isCancelled else { return }
+                if let next = older.older(oldest: Date.distantPast) {
+                    older = next
+                    _ = await cache.load(next, store: store, revision: revision, currency: currency)
+                }
+                if let next = newer.newer() {
+                    newer = next
+                    _ = await cache.load(next, store: store, revision: revision, currency: currency)
+                }
             }
         }
     }

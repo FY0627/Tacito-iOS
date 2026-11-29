@@ -8,7 +8,7 @@ import BKModel
 /// 左上角的大标题是正在看的时间段（本周 / 本月 / 本季度 / 今年 / 自定义，点开换），不分账户：全部账户换算成主要币种。
 /// 卡片只写一个数：这段时间的结余（选了柱子时是那根柱子的）。每根柱子是一小段的结余：周看每天，月看每周，季度看每月，年看每季度；
 /// 正数黑色，负数灰色挂在零线下面（`BalanceChart`）。
-/// 在卡片上左右滑翻上一段 / 下一段（系统的分页滚动，`BalancePager`），翻到现在和最早一笔流水为止。
+/// 在卡片上左右滑翻上一段 / 下一段（和主屏幕翻页一样跟着手指走、松手接着速度滑到位，`BalancePager`），翻到现在和最早一笔流水为止。
 /// 点一根柱子选中，再点一次取消；选中时下面的流水换成那一段的支出分类和收入分类，点分类进去看小类和每一笔（`CategoryStatsView`）。
 /// 一笔钱只占一行：转帐两边合成一行，合成的一单只占一行，手续费写在那一笔下面；失败、冻结的不在首页（在卡片详情里）。
 ///
@@ -126,6 +126,9 @@ struct HomeView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            // 结余卡片离上面那一排按钮和流水详情里一样近（`RecordDetailView`）：默认空着的分组标题有三十多点高
+            .contentMargins(.top, 6, for: .scrollContent)
+            .environment(\.defaultMinListHeaderHeight, 14)
             .scrollDismissesKeyboard(.immediately)
             .trackingScrollUnderTopBar($scrolledUnderBar)
             .navigationTitle(period.title)

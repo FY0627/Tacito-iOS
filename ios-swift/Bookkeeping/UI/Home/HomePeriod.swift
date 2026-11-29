@@ -55,7 +55,7 @@ enum ChartUnit: String, CaseIterable, Hashable {
 
 /// 一根柱子的长度
 enum BarUnit: Hashable {
-    case day, week, month, quarter
+    case day, week, month, quarter, year
 
     func start(of date: Date, calendar: Calendar) -> Date {
         switch self {
@@ -63,6 +63,7 @@ enum BarUnit: Hashable {
         case .week: calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
         case .month: calendar.dateInterval(of: .month, for: date)?.start ?? calendar.startOfDay(for: date)
         case .quarter: Self.quarterStart(of: date, calendar: calendar)
+        case .year: calendar.dateInterval(of: .year, for: date)?.start ?? calendar.startOfDay(for: date)
         }
     }
 
@@ -72,15 +73,19 @@ enum BarUnit: Hashable {
         case .week: calendar.date(byAdding: .weekOfYear, value: 1, to: start) ?? start.addingTimeInterval(7 * 86_400)
         case .month: calendar.date(byAdding: .month, value: 1, to: start) ?? start.addingTimeInterval(31 * 86_400)
         case .quarter: calendar.date(byAdding: .month, value: 3, to: start) ?? start.addingTimeInterval(92 * 86_400)
+        case .year: calendar.date(byAdding: .year, value: 1, to: start) ?? start.addingTimeInterval(366 * 86_400)
         }
     }
 
-    /// 自定义时间段按长短挑柱子：两周以内看每天，三个月以内看每周，一年多以内看每月，再长看每季度
+    /// 自定义时间段按天数挑柱子，和本周（每天）、本月（每周）、本季度（每月）、今年（每季度）差不多密，柱子下面的字都写得下：
+    /// 两周以内看每天（最多 14 根）；50 天以内看每周、200 天以内看每月、640 天以内看每季度（不管从哪天开始都不超过 8 根）；再长看每年。
+    /// 只看天数：一样长的前后几段翻过去，柱子还是同一种
     static func fitting(days: Int) -> BarUnit {
         if days <= 14 { return .day }
-        if days <= 93 { return .week }
-        if days <= 400 { return .month }
-        return .quarter
+        if days <= 50 { return .week }
+        if days <= 200 { return .month }
+        if days <= 640 { return .quarter }
+        return .year
     }
 
     /// 系统日历的季度（`.quarter`）不可靠，按月份算
@@ -99,26 +104,87 @@ struct ChartBar: Hashable, Identifiable {
 
     var id: Date { from }
 
-    /// 柱子下面的小字：周几、几日、几月、第几季度
-    func label(inWeek: Bool) -> String {
+    /// 最后一天
+    var last: Date { Calendar.current.date(byAdding: .day, value: -1, to: to) ?? from }
+
+    /// 选中时卡片上写的：「11月5日 周三」「11月3日–9日」「2026年10月」「2026年第4季度」「2026年」。
+    /// 自定义时间段两头的柱子可能不满一整个月、季度、年，写具体是哪几天
+    var title: String {
+        let calendar = Calendar.current
+        let whole = unit.start(of: from, calendar: calendar) == from && unit.next(after: from, calendar: calendar) == to
         switch unit {
-        case .day: inWeek ? Fmt.date(from, template: "EEEEE") : Fmt.date(from, template: "d")
-        case .week: Fmt.date(from, template: "d")
-        case .month: Fmt.date(from, template: "MMM")
-        case .quarter: Fmt.date(from, template: "QQQ")
+        case .day:
+            let thisYear = calendar.isDate(from, equalTo: Date(), toGranularity: .year)
+            return Fmt.date(from, template: thisYear ? "MMMdEEE" : "yMMMdEEE")
+        case .week: return HomePeriod.rangeText(from, last)
+        case .month: return whole ? Fmt.date(from, template: "yMMMM") : HomePeriod.rangeText(from, last)
+        case .quarter: return whole ? Fmt.date(from, template: "yQQQQ") : HomePeriod.rangeText(from, last)
+        case .year: return whole ? Fmt.date(from, template: "y") : HomePeriod.rangeText(from, last)
         }
     }
 
-    /// 选中时卡片上写的：「11月5日 周三」「11月3日–9日」「2026年10月」「2026年第4季度」
-    var title: String {
+    /// 柱子下面的小字，一看就知道一根柱子是多长：
+    /// 按周看写周几；每天写几号；每周写哪几天（「1日」「2–8日」，不会和每天弄混）；每月写几月；每季度写第几季度；每年写哪一年。
+    /// 跨了月的（自定义时间段）每天、每周改用数字，第一根和换了月的那一根带上月份：「10/30 31 11/1 2」「10/26–11/1 2–8」；
+    /// 跨了年的每季度，第一根和每年第一根写年份（「2025年 2季度 3季度 4季度 2026年 …」），不然两年的季度分不清
+    static func axisLabels(_ bars: [ChartBar], weekdays: Bool) -> [String] {
+        guard let first = bars.first, let lastBar = bars.last else { return [] }
         let calendar = Calendar.current
-        let last = calendar.date(byAdding: .day, value: -1, to: to) ?? from
-        switch unit {
-        case .day: return Fmt.date(from, template: "MMMdEEE")
-        case .week: return HomePeriod.rangeText(from, last)
-        case .month: return Fmt.date(from, template: "yMMMM")
-        case .quarter: return Fmt.date(from, template: "yQQQQ")
+        let spansMonths = !calendar.isDate(first.from, equalTo: lastBar.last, toGranularity: .month)
+        let spansYears = !calendar.isDate(first.from, equalTo: lastBar.last, toGranularity: .year)
+        var labels: [String] = []
+        var previous: ChartBar?
+        for bar in bars {
+            let newMonth = previous.map { !calendar.isDate($0.last, equalTo: bar.from, toGranularity: .month) } ?? true
+            let newYear = previous.map { !calendar.isDate($0.last, equalTo: bar.from, toGranularity: .year) } ?? true
+            if bar.unit == .quarter, spansYears, newYear {
+                labels.append(Fmt.date(bar.from, template: "y"))
+            } else {
+                labels.append(bar.axisLabel(weekdays: weekdays, numeric: spansMonths, withMonth: spansMonths && newMonth, calendar: calendar))
+            }
+            previous = bar
         }
+        // 很长的自定义时间段按年看、年数太多：隔几根写一个，字不挤在一起
+        if bars.count > 14 {
+            let step = (bars.count + 11) / 12
+            labels = labels.enumerated().map { $0.offset % step == 0 ? $0.element : "" }
+        }
+        return labels
+    }
+
+    private func axisLabel(weekdays: Bool, numeric: Bool, withMonth: Bool, calendar: Calendar) -> String {
+        let oneDay = calendar.isDate(from, inSameDayAs: last)
+        switch unit {
+        case .day:
+            if weekdays { return Fmt.date(from, template: "EEEEE") }
+            return numeric ? Self.number(from, withMonth: withMonth, calendar: calendar) : Fmt.date(from, template: "d")
+        case .week:
+            if numeric {
+                let crossesMonth = !calendar.isDate(from, equalTo: last, toGranularity: .month)
+                let start = Self.number(from, withMonth: withMonth || crossesMonth, calendar: calendar)
+                return oneDay ? start : start + "–" + Self.number(last, withMonth: crossesMonth, calendar: calendar)
+            }
+            return oneDay ? Fmt.date(from, template: "d") : Self.dayRange(from, last)
+        case .month: return Fmt.date(from, template: "MMM")
+        case .quarter: return Fmt.date(from, template: "QQQ")
+        case .year: return Fmt.date(from, template: "y")
+        }
+    }
+
+    /// 「11/1」或者只写「2」
+    private static func number(_ date: Date, withMonth: Bool, calendar: Calendar) -> String {
+        let c = calendar.dateComponents([.month, .day], from: date)
+        let day = c.day ?? 1
+        return withMonth ? "\(c.month ?? 1)/\(day)" : "\(day)"
+    }
+
+    /// 同一个月里的几天：「2–8日」「2 – 8」（系统的日期区间格式）
+    private static func dayRange(_ from: Date, _ to: Date) -> String {
+        let formatter = DateIntervalFormatter()
+        formatter.locale = Fmt.displayLocale
+        formatter.calendar = Calendar.current
+        formatter.dateTemplate = "d"
+        return formatter.string(from: from, to: to)
     }
 }
 
@@ -260,33 +326,5 @@ enum HomePeriod: Hashable {
         let days = (calendar.dateComponents([.day], from: a, to: b).day ?? 0) + 1
         let move = { (date: Date) in calendar.date(byAdding: .day, value: direction * days, to: date) ?? date }
         return .custom(from: move(a), to: move(b))
-    }
-
-    // MARK: 左右翻的每一页
-
-    /// 从最早一笔流水所在的那一段排到现在这一段，早的在左边（自定义：一样长的一段一段往前排）。
-    /// 只看是哪一种时间段，不看正在看的是哪一段：翻过去以后这一串不变，滚动位置不跳
-    func pages(oldest: Date?, now: Date = Date()) -> [HomePeriod] {
-        let limit = 520
-        var newest = self
-        switch self {
-        case .unit(let unit, _):
-            newest = .unit(unit, offset: 0)
-        case .custom:
-            var steps = 0
-            while let next = newest.newer(now: now), steps < limit {
-                newest = next
-                steps += 1
-            }
-        }
-        var result = [newest]
-        var cursor = newest
-        while let previous = cursor.older(oldest: oldest, now: now), result.count < limit {
-            result.append(previous)
-            cursor = previous
-        }
-        // 正在看的这段比最早一笔还早（自定义选到了没有记录的日子）：只有这一页
-        guard result.contains(self) else { return [self] }
-        return result.reversed()
     }
 }

@@ -853,6 +853,13 @@ public enum RecordDAO {
         try db.query("SELECT \(columns) FROM records r WHERE r.effective_at >= ? AND r.effective_at < ?", [from, to], map)
     }
 
+    /// 一个账户这段时间的流水（含 `from`，不含 `to`）
+    public static func inRange(_ db: SQLiteConnection, from: Date, to: Date, accountID: String) throws -> [LedgerRecord] {
+        try db.query(
+            "SELECT \(columns) FROM records r WHERE r.account_id = ? AND r.effective_at >= ? AND r.effective_at < ?", [accountID, from, to], map
+        )
+    }
+
     public static func oldestEffectiveAt(_ db: SQLiteConnection) throws -> Date? {
         try db.queryOne("SELECT MIN(effective_at) FROM records", []) { $0.optionalDate(0) } ?? nil
     }

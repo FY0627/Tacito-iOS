@@ -1132,6 +1132,48 @@ final class LedgerTypeTests: XCTestCase {
         XCTAssertEqual(hkOnly.accounts.map(\.accountID), [hk.id])
     }
 
+    /// 卡片详情的分类统计：和详情里的流水一样按从哪个币种扣款分，金额是那个币种的
+    func testAccountCategoryStatsFollowTheChargedCurrency() async throws {
+        let backend = try makeBackend()
+        let card = try await backend.addAccount(AccountDraft(
+            name: "", bankID: nil, bankName: "示例银行", last4: "0105", cardType: .debit, currency: .hkd, paletteID: "ocean",
+            openingBalanceMinor: 1_000_00, extraCurrencies: [.cny], extraOpeningBalances: [.cny: 500_00]
+        ))
+        let other = try await backend.addAccount(.pocket(name: "现金", type: .cash, currency: .hkd, paletteID: "ocean"))
+        try await backend.saveExchangeRates(ExchangeRates(base: .usd, rates: ["USD": 1, "HKD": 7.8, "CNY": 7.2], updatedAt: now, fetchedAt: now))
+        let all = try await backend.categories()
+        let expense = all.filter { $0.type == .expense && $0.parentID == nil }
+        let food = try XCTUnwrap(expense.first)
+        let travel = try XCTUnwrap(expense.dropFirst().first)
+        let salary = try XCTUnwrap(all.first { $0.type == .income })
+        try await backend.addRecord(ManualEntry(type: .expense, accountID: card.id, amountMinor: 50_00, currency: .hkd, categoryID: food.id, time: now))
+        // 卡里没有美元：从主币种港币扣，按汇率换算
+        try await backend.addRecord(ManualEntry(type: .expense, accountID: card.id, amountMinor: 10_00, currency: .usd, categoryID: travel.id, time: now))
+        try await backend.addRecord(ManualEntry(type: .expense, accountID: card.id, amountMinor: 30_00, currency: .cny, categoryID: food.id, time: now))
+        // 人民币的一笔从港币扣，记下了实际扣多少
+        try await backend.addRecord(ManualEntry(
+            type: .expense, accountID: card.id, amountMinor: 20_00, currency: .cny, categoryID: food.id, time: now,
+            chargeCurrency: .hkd, settlementMinor: 22_00
+        ))
+        try await backend.addRecord(ManualEntry(type: .income, accountID: card.id, amountMinor: 100_00, currency: .hkd, categoryID: salary.id, time: now))
+        try await backend.addRecord(ManualEntry(type: .expense, accountID: other.id, amountMinor: 99_00, currency: .hkd, categoryID: food.id, time: now))
+
+        let hkd = try await backend.accountCategoryStats(accountID: card.id, currency: nil, from: nil, to: nil)
+        XCTAssertEqual(hkd.currency, .hkd, "没指定币种：卡的主币种")
+        XCTAssertEqual(hkd.expenseCategories.map(\.categoryID), [travel.id, food.id])
+        XCTAssertEqual(hkd.expenseCategories.map(\.amountMinor), [78_00, 72_00], "美元按汇率换算；从港币扣的人民币按实际扣款")
+        XCTAssertEqual(hkd.expenseMinor, 150_00, "别的账户的不算")
+        XCTAssertEqual(hkd.incomeCategories.map(\.amountMinor), [100_00])
+
+        let cny = try await backend.accountCategoryStats(accountID: card.id, currency: .cny, from: nil, to: nil)
+        XCTAssertEqual(cny.currency, .cny)
+        XCTAssertEqual(cny.expenseCategories.map(\.amountMinor), [30_00])
+        XCTAssertTrue(cny.incomeCategories.isEmpty)
+
+        let earlier = try await backend.accountCategoryStats(accountID: card.id, currency: nil, from: nil, to: now.addingTimeInterval(-1))
+        XCTAssertTrue(earlier.expenseCategories.isEmpty, "时间段之外的不算")
+    }
+
     // MARK: 电子钱包自动记账
 
     func testWalletNotificationIsRecordedToTheWalletAccount() async throws {

@@ -14,6 +14,8 @@ struct WalletActions {
     var openInfo: () -> Void = {}
     var openFace: () -> Void = {}
     var openRecord: (RecordRow) -> Void = { _ in }
+    /// 详情的分类统计里点了一个分类
+    var openCategory: (CategoryStatsRoute) -> Void = { _ in }
     /// 流水左滑露出的两个按钮；删除在列表里确认过才到这里
     var editRecord: (RecordRow) -> Void = { _ in }
     var deleteRecord: (RecordRow) -> Void = { _ in }
@@ -163,6 +165,7 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         view.addSubview(list)
         detailList.onScroll = { [weak self] in self?.detailScrolled() }
         detailList.onSelectRecord = { [weak self] row in self?.actions.openRecord(row) }
+        detailList.onSelectCategory = { [weak self] route in self?.actions.openCategory(route) }
         detailList.onEditRecord = { [weak self] row in self?.actions.editRecord(row) }
         detailList.onDeleteRecord = { [weak self] row in self?.actions.deleteRecord(row) }
         detailList.onActivateCard = { [weak self] in self?.close() }

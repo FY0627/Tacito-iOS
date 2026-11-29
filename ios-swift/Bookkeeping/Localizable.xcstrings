@@ -4349,6 +4349,28 @@
         }
       }
     },
+    "分类统计" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Categories"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分类统计"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分類統計"
+          }
+        }
+      }
+    },
     "刚刚记了一笔" : {
       "localizations" : {
         "en" : {

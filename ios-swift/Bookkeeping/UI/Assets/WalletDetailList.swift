@@ -12,10 +12,13 @@ final class WalletDetailModel {
     var currency: CurrencyCode?
     /// 看哪段时间的流水
     var period: RecordPeriod = .all
+    /// 列一笔笔流水还是按分类合计。换卡时不变：一张张卡对着看分类
+    var content: WalletDetailContent = .records
 }
 
-/// 卡片详情的滚动列表（UIKit）：顶部给选中的卡留出位置，下面是「交易记录」标题一行（`AccountDetailSummary`）和流水，
-/// 没有流水时是单独一格「暂无流水」。
+/// 卡片详情的滚动列表（UIKit）：顶部给选中的卡留出位置，下面是「交易记录 / 分类统计」一行（`AccountDetailSummary`），
+/// 再下面是流水（没有流水时是单独一格「暂无流水」），或者支出分类、收入分类（和首页一样，没有的只写一行「没有支出」「没有收入」）。
+/// 分类统计和流水是同一些（这张卡、这个币种、这段时间），金额是这个币种的；点一个分类弹出它的小类和每一笔（`CategoryStatsView`）。
 ///
 /// 卡片本身不在列表里，画在列表上层（`WalletController`），按这里的滚动距离摆放：
 /// 卡片和内容一起滚动；在顶部往下拉时卡片不动，只有下面的内容被拉开。
@@ -38,6 +41,10 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
         /// 这一天的日期
         case day(Date)
         case record(String)
+        /// 「支出分类」或「没有支出」这一行
+        case categoryHeader(EntryType)
+        /// 一个大类
+        case category(EntryType, String)
     }
 
     enum Item: Hashable {
@@ -47,12 +54,41 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
         case record(String)
         /// 「暂无流水」
         case empty
+        case categoryHeader(EntryType)
+        case category(EntryType, String)
+    }
+
+    /// 读到的分类统计，和读的时候的条件
+    private struct Categories {
+        struct Group {
+            let items: [MonthStats.CategoryTotal]
+            let maxAmount: Int64
+            /// 在这一组里占多少（`MonthStats.CategoryTotal.percentages`）
+            let percents: [String: Int?]
+
+            init(_ items: [MonthStats.CategoryTotal]) {
+                self.items = items
+                maxAmount = max(1, items.map(\.amountMinor).max() ?? 1)
+                percents = Dictionary(
+                    zip(items.map(\.id), MonthStats.CategoryTotal.percentages(items)), uniquingKeysWith: { first, _ in first }
+                )
+            }
+        }
+
+        let filter: RecordFilter
+        let currency: CurrencyCode
+        let expense: Group
+        let income: Group
+
+        func group(_ type: EntryType) -> Group { type == .income ? income : expense }
     }
 
     let tableView: UITableView
     /// 列表滚动了：卡片跟着移动
     var onScroll: () -> Void = {}
     var onSelectRecord: (RecordRow) -> Void = { _ in }
+    /// 分类统计里点了一个分类
+    var onSelectCategory: (CategoryStatsRoute) -> Void = { _ in }
     var onEditRecord: (RecordRow) -> Void = { _ in }
     var onDeleteRecord: (RecordRow) -> Void = { _ in }
     /// 读屏激活顶部的卡片：返回卡包
@@ -72,11 +108,16 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
     private var recordRowHeight: CGFloat?
     /// 「暂无流水」的高度；宽度或系统字号变了清空
     private var emptyHeight: CGFloat?
-    /// 日期那一格的高度（只有一行字）；宽度或系统字号变了清空
+    /// 日期那一格的高度（只有一行字，「支出分类」那一行也用它）；宽度或系统字号变了清空
     private var dayHeight: CGFloat?
+    /// 分类那一格的高度（名称一行、比例条一条）；宽度或系统字号变了清空
+    private var categoryHeight: CGFloat?
     private var account: Account?
     private var rows: [RecordRow] = []
     private var rowsByID: [String: RecordRow] = [:]
+    /// `rows` 是按这个条件读的；nil 是过时了（数据变了时正在看分类），要重新读
+    private var rowsFilter: RecordFilter?
+    private var categories: Categories?
     private var hasMore = false
     private var loadingMore = false
     private var loadTask: Task<Void, Never>?
@@ -133,6 +174,8 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
         tableView.register(HostingCell.self, forCellReuseIdentifier: "day")
         tableView.register(HostingCell.self, forCellReuseIdentifier: "record")
         tableView.register(HostingCell.self, forCellReuseIdentifier: "empty")
+        tableView.register(HostingCell.self, forCellReuseIdentifier: "categoryHeader")
+        tableView.register(HostingCell.self, forCellReuseIdentifier: "category")
         dataSource = RecordDataSource(tableView: tableView) { [weak self] _, indexPath, item in
             self?.cell(for: item, at: indexPath)
         }
@@ -172,6 +215,28 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
             let cell = hostingCell("empty", at: indexPath)
             cell.show(EmptyRecordsView(), parent: parent)
             return cell
+        case .categoryHeader(let type):
+            let cell = hostingCell("categoryHeader", at: indexPath)
+            cell.show(RecordDayHeader(title: categoryTitle(type)), parent: parent)
+            return cell
+        case .category(let type, let id):
+            let cell = hostingCell("category", at: indexPath)
+            guard let categories, let item = categories.group(type).items.first(where: { $0.id == id }) else { return cell }
+            let group = categories.group(type)
+            cell.show(
+                WalletCategoryRow(item: item, currency: categories.currency, maxAmount: group.maxAmount, percent: group.percents[id] ?? nil),
+                parent: parent
+            )
+            return cell
+        }
+    }
+
+    /// 有这一类时是这一组的标题，没有时只写「没有支出」「没有收入」
+    private func categoryTitle(_ type: EntryType) -> String {
+        let empty = categories?.group(type).items.isEmpty ?? true
+        switch type {
+        case .income: return empty ? L("没有收入") : L("收入分类")
+        default: return empty ? L("没有支出") : L("支出分类")
         }
     }
 
@@ -182,6 +247,7 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
     private func summaryView() -> some View {
         AccountDetailSummary(
             model: model,
+            selectContent: { [weak self] content in self?.setContent(content) },
             selectCurrency: { [weak self] currency in self?.setCurrency(currency) }
         )
     }
@@ -204,26 +270,38 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
         case .empty:
             if emptyHeight == nil { emptyHeight = measure(EmptyRecordsView(), width: width) }
             return emptyHeight ?? 1
+        case .categoryHeader:
+            if dayHeight == nil { dayHeight = measure(RecordDayHeader(title: Fmt.day(Date())), width: width) }
+            return dayHeight ?? 1
+        case .category:
+            if categoryHeight == nil {
+                let sample = MonthStats.CategoryTotal(categoryID: nil, name: L("待分类"), symbol: "questionmark.circle", amountMinor: 1, count: 1)
+                categoryHeight = measure(WalletCategoryRow(item: sample, currency: .cny, maxAmount: 1, percent: 100), width: width)
+            }
+            return categoryHeight ?? 1
         case nil:
             return 1
         }
     }
 
     func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
-        isRecordSection(section) ? Self.rowSpacing : 0
+        isBoxSection(section) ? Self.rowSpacing : 0
     }
 
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
-        guard isRecordSection(section) else { return nil }
+        guard isBoxSection(section) else { return nil }
         // 普通样式的组尾停在屏幕底部，不能挡住下面的行
         let gap = UIView()
         gap.isUserInteractionEnabled = false
         return gap
     }
 
-    private func isRecordSection(_ section: Int) -> Bool {
-        if case .record = dataSource.sectionIdentifier(for: section) { return true }
-        return false
+    /// 一笔流水、一个分类各是一组，组之间空一点
+    private func isBoxSection(_ section: Int) -> Bool {
+        switch dataSource.sectionIdentifier(for: section) {
+        case .record, .category: true
+        default: false
+        }
     }
 
     /// 宽度或系统字号变了：重新量高度
@@ -231,6 +309,7 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
         recordRowHeight = nil
         emptyHeight = nil
         dayHeight = nil
+        categoryHeight = nil
         updateSummaryHeight()
         refreshHeights()
     }
@@ -301,7 +380,7 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
             return
         }
         self.account = account
-        // 换了一张卡：从主币种、全部时间看起（只在变化时写入，写入会让读它的视图重新计算）
+        // 换了一张卡：从主币种、全部时间看起；列流水还是分类不变（只在变化时写入，写入会让读它的视图重新计算）
         let currency = account.isMultiCurrency ? account.currency : nil
         if model.currencies != account.currencies { model.currencies = account.currencies }
         if model.currency != currency { model.currency = currency }
@@ -309,6 +388,8 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
         contentShown = false
         rows = []
         rowsByID = [:]
+        rowsFilter = nil
+        categories = nil
         layer.removeAllAnimations()
         layer.transform = CATransform3DIdentity
         layer.opacity = 1
@@ -344,6 +425,8 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
         contentShown = false
         rows = []
         rowsByID = [:]
+        rowsFilter = nil
+        categories = nil
         hasMore = false
         loadingMore = false
         tableView.isHidden = true
@@ -372,9 +455,23 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
         applySnapshot(reconfigure: true)
     }
 
-    /// 数据变了（新流水、改了初始余额）：重新读第一页
+    /// 数据变了（新流水、改了初始余额）、换了币种或时间段：重新读正在看的（流水的第一页，或分类）。
+    /// 另一种看法读过的也过时了，换过去时重新读
     func reload() {
         guard account != nil, contentShown || loadTask != nil else { return }
+        switch model.content {
+        case .records: categories = nil
+        case .categories: rowsFilter = nil
+        }
+        load()
+    }
+
+    /// 换成列流水或列分类。读过、还是这些条件的马上显示，再重新读一次（数据可能变了）；没读过的先空着，读到再显示
+    func setContent(_ content: WalletDetailContent) {
+        guard model.content != content else { return }
+        closeOpenRow()
+        model.content = content
+        applySnapshot(reconfigure: false)
         load()
     }
 
@@ -402,22 +499,36 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
 
     // MARK: 数据
 
-    /// 读第一页流水，读到后显示；第一次显示时内容从屏幕底下升上来
+    /// 读正在看的：流水的第一页，或者分类统计。读到后显示；第一次显示时内容从屏幕底下升上来
     private func load() {
-        guard account != nil, let filter else { return }
+        guard let account, let filter else { return }
         session += 1
         let session = session
         loadingMore = false
         loadTask?.cancel()
+        let content = model.content
         loadTask = Task { [weak self] in
             guard let self else { return }
-            let first = await self.store.records(filter, after: nil, limit: WalletDetailList.pageSize)
-            guard !Task.isCancelled, session == self.session else { return }
+            switch content {
+            case .records:
+                let first = await self.store.records(filter, after: nil, limit: WalletDetailList.pageSize)
+                guard !Task.isCancelled, session == self.session else { return }
+                var seen = Set<String>()
+                self.rows = first.filter { seen.insert($0.id).inserted }
+                self.rowsByID = Dictionary(uniqueKeysWithValues: self.rows.map { ($0.id, $0) })
+                self.rowsFilter = filter
+                self.hasMore = first.count == WalletDetailList.pageSize
+            case .categories:
+                let totals = await self.store.accountCategoryStats(
+                    accountID: account.id, currency: filter.currency, from: filter.from, to: filter.to
+                )
+                guard !Task.isCancelled, session == self.session else { return }
+                self.categories = Categories(
+                    filter: filter, currency: totals?.currency ?? filter.currency ?? account.currency,
+                    expense: .init(totals?.expenseCategories ?? []), income: .init(totals?.incomeCategories ?? [])
+                )
+            }
             self.loadTask = nil
-            var seen = Set<String>()
-            self.rows = first.filter { seen.insert($0.id).inserted }
-            self.rowsByID = Dictionary(uniqueKeysWithValues: self.rows.map { ($0.id, $0) })
-            self.hasMore = first.count == WalletDetailList.pageSize
             let reveal = !self.contentShown
             self.contentShown = true
             self.applySnapshot(reconfigure: true)
@@ -432,7 +543,7 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
     }
 
     private func loadMore() {
-        guard hasMore, !loadingMore, let filter, let last = rows.last else { return }
+        guard model.content == .records, hasMore, !loadingMore, let filter, rowsFilter == filter, let last = rows.last else { return }
         loadingMore = true
         let session = session
         Task { [weak self] in
@@ -458,21 +569,17 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
         if contentShown {
             snapshot.appendSections([.summary])
             snapshot.appendItems([.summary], toSection: .summary)
-            if rows.isEmpty {
-                snapshot.appendSections([.empty])
-                snapshot.appendItems([.empty], toSection: .empty)
-            }
-            // 流水按时间从新到旧排，每天第一笔前面放日期。同一天只放一次（分组的标识不能重复）
-            let calendar = Calendar.current
-            var days = Set<Date>()
-            for row in rows {
-                let day = calendar.startOfDay(for: row.record.effectiveAt)
-                if days.insert(day).inserted {
-                    snapshot.appendSections([.day(day)])
-                    snapshot.appendItems([.day(day)], toSection: .day(day))
+            // 换了看法、还没读到（或读的是别的条件）的先空着
+            let current = filter
+            switch model.content {
+            case .records where rowsFilter != nil && rowsFilter == current:
+                appendRecords(to: &snapshot)
+            case .categories:
+                if let categories, categories.filter == current {
+                    appendCategories(categories, to: &snapshot)
                 }
-                snapshot.appendSections([.record(row.id)])
-                snapshot.appendItems([.record(row.id)], toSection: .record(row.id))
+            default:
+                break
             }
         }
         if reconfigure {
@@ -485,6 +592,37 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
         if summaryHeight != oldSummaryHeight { refreshHeights() }
     }
 
+    private func appendRecords(to snapshot: inout NSDiffableDataSourceSnapshot<Section, Item>) {
+        if rows.isEmpty {
+            snapshot.appendSections([.empty])
+            snapshot.appendItems([.empty], toSection: .empty)
+        }
+        // 流水按时间从新到旧排，每天第一笔前面放日期。同一天只放一次（分组的标识不能重复）
+        let calendar = Calendar.current
+        var days = Set<Date>()
+        for row in rows {
+            let day = calendar.startOfDay(for: row.record.effectiveAt)
+            if days.insert(day).inserted {
+                snapshot.appendSections([.day(day)])
+                snapshot.appendItems([.day(day)], toSection: .day(day))
+            }
+            snapshot.appendSections([.record(row.id)])
+            snapshot.appendItems([.record(row.id)], toSection: .record(row.id))
+        }
+    }
+
+    /// 支出分类在前、收入分类在后，每组前面一行标题；没有的那一组只有一行「没有支出」「没有收入」
+    private func appendCategories(_ categories: Categories, to snapshot: inout NSDiffableDataSourceSnapshot<Section, Item>) {
+        for type in [EntryType.expense, .income] {
+            snapshot.appendSections([.categoryHeader(type)])
+            snapshot.appendItems([.categoryHeader(type)], toSection: .categoryHeader(type))
+            for item in categories.group(type).items {
+                snapshot.appendSections([.category(type, item.id)])
+                snapshot.appendItems([.category(type, item.id)], toSection: .category(type, item.id))
+            }
+        }
+    }
+
     private var cardLabel: String? {
         guard let account else { return nil }
         let balance = store.balances[account.id]?.item(model.currency ?? account.currency)?.cardText ?? L("余额未知")
@@ -494,27 +632,45 @@ final class WalletDetailList: NSObject, UITableViewDelegate {
     // MARK: 点按
 
     func tableView(_ tableView: UITableView, shouldHighlightRowAt indexPath: IndexPath) -> Bool {
-        isRecord(indexPath)
+        isSelectable(indexPath)
     }
 
     func tableView(_ tableView: UITableView, willSelectRowAt indexPath: IndexPath) -> IndexPath? {
-        isRecord(indexPath) ? indexPath : nil
+        isSelectable(indexPath) ? indexPath : nil
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: false)
-        guard case .record(let id) = dataSource.itemIdentifier(for: indexPath), let row = rowsByID[id] else { return }
-        onSelectRecord(row)
+        switch dataSource.itemIdentifier(for: indexPath) {
+        case .record(let id):
+            if let row = rowsByID[id] { onSelectRecord(row) }
+        case .category(let type, let id):
+            if let route = categoryRoute(type, id) { onSelectCategory(route) }
+        default:
+            break
+        }
+    }
+
+    /// 点进一个分类：小类和每一笔，只看这张卡、这个币种（和分类统计算的是同一些）、这段时间
+    private func categoryRoute(_ type: EntryType, _ id: String) -> CategoryStatsRoute? {
+        guard let account, let categories, let item = categories.group(type).items.first(where: { $0.id == id }) else { return nil }
+        let filter = categories.filter
+        return CategoryStatsRoute(
+            item: item, type: type, currency: categories.currency, onlyCurrency: false, accountID: account.id,
+            from: filter.from, to: filter.to, chargedCurrency: filter.currency
+        )
+    }
+
+    private func isSelectable(_ indexPath: IndexPath) -> Bool {
+        switch dataSource.itemIdentifier(for: indexPath) {
+        case .record, .category: true
+        default: false
+        }
     }
 
     func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
         guard case .record(let id) = dataSource.itemIdentifier(for: indexPath), id == rows.last?.id else { return }
         loadMore()
-    }
-
-    private func isRecord(_ indexPath: IndexPath) -> Bool {
-        if case .record = dataSource.itemIdentifier(for: indexPath) { return true }
-        return false
     }
 
     // MARK: 左滑

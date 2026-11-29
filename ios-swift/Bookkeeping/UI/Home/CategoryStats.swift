@@ -34,7 +34,7 @@ struct CategoryTotalRow: View {
     }
 }
 
-/// 推进分类明细（`CategoryStatsView`）时带的值：首页按值推进
+/// 打开分类明细（`CategoryStatsView`）时带的值：首页按值推进，卡片详情的分类统计弹出面板
 struct CategoryStatsRoute: Hashable {
     let item: MonthStats.CategoryTotal
     let type: EntryType
@@ -43,12 +43,16 @@ struct CategoryStatsRoute: Hashable {
     let accountID: String?
     let from: Date?
     let to: Date?
+    /// 卡片详情里点进来的：只看从卡里这个币种扣款（入账）的（`RecordFilter.currency`，和详情里的流水、分类统计一样）
+    var chargedCurrency: CurrencyCode? = nil
 }
 
 /// 一个分类这段时间的明细：大类下面的小类，和这段时间记在这个分类上的每一笔。
-/// 金额是 `currency`；每一笔只看这个币种（`onlyCurrency`，全部账户的换算金额不限）、这个账户（`accountID`）
+/// 金额是 `currency`；每一笔只看这个币种（`onlyCurrency`，全部账户的换算金额不限）、这个账户（`accountID`）。
+/// 首页是推进来的（左上角返回）；卡片详情没有导航栈，弹出面板（`inSheet`，左上角关闭）
 struct CategoryStatsView: View {
     let route: CategoryStatsRoute
+    var inSheet = false
     private var item: MonthStats.CategoryTotal { route.item }
     private var type: EntryType { route.type }
     private var currency: CurrencyCode { route.currency }
@@ -91,7 +95,8 @@ struct CategoryStatsView: View {
                     // 点一笔和首页一样弹出流水详情面板（待分类的是选分类）
                     ForEach(day.rows) { row in
                         Button { opened = row } label: {
-                            RecordRowView(row: row, timeOnly: true)
+                            // 一张卡里的：和卡片详情一样只写这张卡那一边，金额带正负号
+                            RecordRowView(row: row, showAccount: accountID == nil, timeOnly: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(Rectangle())
                         }
@@ -119,7 +124,7 @@ struct CategoryStatsView: View {
                     .accessibilityAddTraits(.isHeader)
                 HStack {
                     Button { dismiss() } label: {
-                        Image(systemName: "chevron.left")
+                        Image(systemName: inSheet ? "xmark" : "chevron.left")
                             .font(.body.weight(.semibold))
                             .foregroundStyle(Color.primary)
                             .frame(width: GlassControls.size, height: GlassControls.size)
@@ -127,7 +132,7 @@ struct CategoryStatsView: View {
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: .circle)
-                    .accessibilityLabel("返回")
+                    .accessibilityLabel(inSheet ? LocalizedStringKey("关闭") : LocalizedStringKey("返回"))
                     Spacer()
                 }
             }
@@ -140,11 +145,16 @@ struct CategoryStatsView: View {
         .sheet(item: $opened) { row in RecordSheet(row: row) }
         .recordSwipeHost($swipe)
         .task(id: store.revision) {
+            // 一张卡里的不用首页的看法：合成一单的几笔在首页只留一行，留的可能是别的卡上的那一笔；
+            // 分类统计只算已入账的，这里也只列已入账的
+            let inAccount = accountID != nil
             let filter = RecordFilter(
-                accountID: accountID, from: from, to: to, entryType: type, categoryID: item.categoryID ?? RecordFilter.uncategorized,
-                feed: true, mergeFees: true
+                accountID: accountID, currency: route.chargedCurrency, from: from, to: to, entryType: type,
+                categoryID: item.categoryID ?? RecordFilter.uncategorized, feed: !inAccount, mergeFees: true
             )
-            rows = await store.records(filter, after: nil, limit: 200).filter { !onlyCurrency || $0.record.currency == currency }
+            rows = await store.records(filter, after: nil, limit: 200).filter {
+                (!onlyCurrency || $0.record.currency == currency) && (!inAccount || $0.record.status == .posted)
+            }
         }
     }
 }

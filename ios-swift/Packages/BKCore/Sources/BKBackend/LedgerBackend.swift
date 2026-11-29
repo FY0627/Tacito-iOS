@@ -1411,6 +1411,23 @@ public final class LedgerBackend: Sendable {
         )
     }
 
+    /// 卡片详情的「分类统计」：这个账户这段时间影响 `currency` 余额的支出、收入按分类合计——和详情里的流水是同一些
+    /// （`RecordFilter.currency`：从这个币种扣款、入账的，包括卡里没有的币种按主币种扣的），金额是 `currency` 的：
+    /// 记下了实际扣款就用它，否则按汇率换算（没有汇率的不计入，列在 `unconverted`）。
+    /// `currency` 为 nil 或卡里没有时是卡的主币种。含 `from`，不含 `to`；nil 表示不限
+    public func accountCategoryStats(accountID: String, currency: CurrencyCode?, from: Date?, to: Date?) async throws -> MonthStats.ConvertedTotals {
+        let calendar = calendar
+        return try await database.read { db in
+            guard let account = try AccountDAO.find(db, id: accountID) else { throw BackendError.notFound }
+            let target = currency.flatMap { account.currencies.contains($0) ? $0 : nil } ?? account.currency
+            let records = try RecordDAO.inRange(db, from: from ?? .distantPast, to: to ?? .distantFuture, accountID: accountID)
+                .filter { $0.chargedCurrency(in: account.currencies) == target }
+            return try StatsCalculator.converted(
+                records, to: target, charges: ChargeCalculator(db: db, calendar: calendar), categories: try CategoryDAO.all(db)
+            )
+        }
+    }
+
     private func stats(from start: Date, to end: Date, year: Int, month: Int, convertTo primary: CurrencyCode?, accountID: String? = nil) async throws -> MonthStats {
         let calendar = calendar
         return try await database.read { db in

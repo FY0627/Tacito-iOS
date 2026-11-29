@@ -804,6 +804,11 @@ final class LedgerStore {
         try? await backend?.stats(from: from, to: to, convertTo: converted ? ExchangeRateStore.primaryCurrency : nil, accountID: accountID)
     }
 
+    /// 卡片详情的「分类统计」：和详情里的流水同一些，金额是正在看的币种（`LedgerBackend.accountCategoryStats`）
+    func accountCategoryStats(accountID: String, currency: CurrencyCode?, from: Date?, to: Date?) async -> MonthStats.ConvertedTotals? {
+        try? await backend?.accountCategoryStats(accountID: accountID, currency: currency, from: from, to: to)
+    }
+
     /// 首页每天的支出，换算成主要币种（`LedgerBackend.dailyExpenses`）
     func dailyExpenses(from: Date, to: Date) async -> [Date: Int64] {
         (try? await backend?.dailyExpenses(from: from, to: to, convertTo: ExchangeRateStore.primaryCurrency)) ?? [:]

@@ -1,19 +1,22 @@
 import SwiftUI
 import BKModel
 
-/// 卡片详情里卡片下面、流水之前的「交易记录」标题，多币种的卡右边是选币种的按钮（按币种分开看流水）。
-/// 放在详情列表（`WalletDetailList`）里；卡片本身、流水、「暂无流水」和顶部按钮（含时间段）在别处。
+/// 卡片详情里卡片下面、流水之前的一行：左边是「交易记录 / 分类统计」的下拉按钮（下面列一笔笔流水，还是按分类合计），
+/// 多币种的卡右边是选币种的按钮（按币种分开看）。
+/// 放在详情列表（`WalletDetailList`）里；卡片本身、流水、分类、「暂无流水」和顶部按钮（含时间段）在别处。
 /// 余额在卡片上，初始余额在「卡片信息」里。待处理、待分类只在首页提醒，详情里不出现。
 ///
-/// 高度固定：换卡、换币种、换时间段时这一格不变高变矮，下面的流水格子增减。
+/// 高度固定：换卡、换币种、换时间段、换看法时这一格不变高变矮，下面的格子增减。
 struct AccountDetailSummary: View {
     let model: WalletDetailModel
+    let selectContent: (WalletDetailContent) -> Void
     let selectCurrency: (CurrencyCode) -> Void
+    @State private var choosingContent = false
     @State private var choosingCurrency = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("交易记录").font(.title3.weight(.semibold))
+            contentMenu
             Spacer(minLength: 0)
             if model.currencies.count > 1 {
                 currencyMenu
@@ -23,7 +26,29 @@ struct AccountDetailSummary: View {
         .padding(.bottom, 10)
     }
 
-    /// 每个币种的流水分开看，放在「交易记录」这一行的最右边（英文标题长，放在标题旁边会挤得换行）。
+    /// 标题本身就是下拉按钮：点开在下面弹出「交易记录」「分类统计」，选中的打勾（和选币种的弹窗一样）
+    private var contentMenu: some View {
+        let current = model.content
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(verbatim: current.title).font(.title3.weight(.semibold))
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+        .foregroundStyle(Color.primary)
+        .tapAction { choosingContent = true }
+        .accessibilityLabel(Text(verbatim: current.title))
+        .accessibilityAddTraits(.isHeader)
+        .popover(isPresented: $choosingContent, arrowEdge: .top) {
+            DetailChoices(values: WalletDetailContent.allCases, current: current, title: \.title) { content in
+                choosingContent = false
+                selectContent(content)
+            }
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    /// 每个币种分开看，放在这一行的最右边（英文标题长，放在标题旁边会挤得换行）。
     /// 卡里没有的币种的交易按主币种扣款，放在主币种里。
     /// 点开是一个小弹窗：币种名称靠左对齐，选中的在最右边打勾。系统菜单的勾（或图标）在名称前面，
     /// 只有选中的那行有，几行名称对不齐。
@@ -41,7 +66,7 @@ struct AccountDetailSummary: View {
         .tapAction { choosingCurrency = true }
         .accessibilityLabel("币种：\(current.localizedName)")
         .popover(isPresented: $choosingCurrency, arrowEdge: .trailing) {
-            CurrencyChoices(currencies: model.currencies, current: current) { code in
+            DetailChoices(values: model.currencies, current: current, title: { "\($0.localizedName) \($0.rawValue)" }) { code in
                 choosingCurrency = false
                 selectCurrency(code)
             }
@@ -50,12 +75,26 @@ struct AccountDetailSummary: View {
     }
 }
 
-/// 卡片详情选币种的弹窗：每行左边是币种，选中的右边打勾。币种多时可以滚动。
-/// 宽度跟着最长的币种名称
-private struct CurrencyChoices: View {
-    let currencies: [CurrencyCode]
-    let current: CurrencyCode
-    let select: (CurrencyCode) -> Void
+/// 卡片详情里卡片下面列什么：一笔笔流水，或者按分类合计（在「交易记录」那一行的下拉按钮里换）
+enum WalletDetailContent: CaseIterable {
+    case records
+    case categories
+
+    var title: String {
+        switch self {
+        case .records: L("交易记录")
+        case .categories: L("分类统计")
+        }
+    }
+}
+
+/// 卡片详情里的小弹窗（看法、币种）：每行左边是名称，选中的右边打勾。行多时可以滚动。
+/// 宽度跟着最长的名称
+private struct DetailChoices<Value: Hashable>: View {
+    let values: [Value]
+    let current: Value
+    let title: (Value) -> String
+    let select: (Value) -> Void
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -67,13 +106,13 @@ private struct CurrencyChoices: View {
 
     private var rows: some View {
         VStack(spacing: 0) {
-            ForEach(currencies, id: \.self) { code in
-                if code != currencies.first {
+            ForEach(values, id: \.self) { value in
+                if value != values.first {
                     Divider().padding(.leading, 16)
                 }
-                Button { select(code) } label: {
+                Button { select(value) } label: {
                     HStack(spacing: 12) {
-                        Text("\(code.localizedName) \(code.rawValue)")
+                        Text(verbatim: title(value))
                             .foregroundStyle(Color.primary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -81,14 +120,14 @@ private struct CurrencyChoices: View {
                         Image(systemName: "checkmark")
                             .font(.body.weight(.semibold))
                             .foregroundStyle(.tint)
-                            .opacity(code == current ? 1 : 0)
+                            .opacity(value == current ? 1 : 0)
                     }
                     .padding(.horizontal, 16)
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(code == current ? .isSelected : [])
+                .accessibilityAddTraits(value == current ? .isSelected : [])
             }
         }
         .padding(.vertical, 6)
@@ -103,6 +142,33 @@ struct EmptyRecordsView: View {
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 28)
+    }
+}
+
+/// 分类统计里的一个大类：和首页的分类一行一样（`CategoryTotalRow`），像流水一样自带卡片背景，右边一个箭头（点进去看小类和每一笔）。
+/// 名称、金额都只有一行，行高固定（详情列表事先量好高度）
+struct WalletCategoryRow: View {
+    let item: MonthStats.CategoryTotal
+    let currency: CurrencyCode
+    let maxAmount: Int64
+    let percent: Int?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            CategoryTotalRow(item: item, currency: currency, maxAmount: maxAmount, percent: percent)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
+        .background {
+            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(.secondarySystemGroupedBackground))
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 }
 

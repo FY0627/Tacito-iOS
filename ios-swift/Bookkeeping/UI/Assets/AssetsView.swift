@@ -29,6 +29,7 @@ struct AssetsView: View {
     enum AssetsSheet: Identifiable, Hashable {
         case info, face, manage, customPeriod, netWorth
         case record(RecordRow)
+        case category(CategoryStatsRoute)
         var id: Self { self }
     }
 
@@ -71,6 +72,7 @@ struct AssetsView: View {
             openFace: { sheet = .face },
             // 卡片详情里待分类的也打开流水详情：待分类只在首页提醒
             openRecord: { sheet = .record($0) },
+            openCategory: { sheet = .category($0) },
             editRecord: { swipe.editing = $0 },
             deleteRecord: { swipe.confirmedDelete = $0 },
             chooseCustomPeriod: { sheet = .customPeriod }
@@ -86,6 +88,9 @@ struct AssetsView: View {
             NetWorthDetailView()
         case .record(let row):
             RecordDetailSheet(recordID: row.id, initialRow: row)
+        case .category(let route):
+            // 资产页没有导航栈：分类明细放在面板里，左上角是关闭
+            NavigationStack { CategoryStatsView(route: route, inSheet: true) }
         case .info:
             if let selectedID { CardInfoView(accountID: selectedID) }
         case .face:

@@ -397,19 +397,20 @@ struct HomeView: View {
         }
     }
 
+    /// 这一段没有这一类：不画白框，只在分组标题的位置写一行「没有支出」「没有收入」
+    @ViewBuilder
     private func categorySection(_ totals: [MonthStats.CategoryTotal], type: EntryType, bar: ChartBar) -> some View {
-        let currency = CurrencyCode(primaryCurrency)
-        let maxAmount = max(1, totals.map(\.amountMinor).max() ?? 1)
-        let percents = Dictionary(
-            zip(totals.map(\.id), MonthStats.CategoryTotal.percentages(totals)), uniquingKeysWith: { first, _ in first }
-        )
-        return Section {
-            if totals.isEmpty {
+        if totals.isEmpty {
+            Section {} header: {
                 Text(type == .income ? LocalizedStringKey("没有收入") : LocalizedStringKey("没有支出"))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-            } else {
+            }
+        } else {
+            let currency = CurrencyCode(primaryCurrency)
+            let maxAmount = max(1, totals.map(\.amountMinor).max() ?? 1)
+            let percents = Dictionary(
+                zip(totals.map(\.id), MonthStats.CategoryTotal.percentages(totals)), uniquingKeysWith: { first, _ in first }
+            )
+            Section {
                 ForEach(totals) { item in
                     NavigationLink(value: CategoryStatsRoute(
                         item: item, type: type, currency: currency, onlyCurrency: false, accountID: nil, from: bar.from, to: bar.to
@@ -417,9 +418,9 @@ struct HomeView: View {
                         CategoryTotalRow(item: item, currency: currency, maxAmount: maxAmount, percent: percents[item.id] ?? nil)
                     }
                 }
+            } header: {
+                Text(type == .income ? LocalizedStringKey("收入分类") : LocalizedStringKey("支出分类"))
             }
-        } header: {
-            Text(type == .income ? LocalizedStringKey("收入分类") : LocalizedStringKey("支出分类"))
         }
     }
 

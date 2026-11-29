@@ -76,12 +76,11 @@ struct BalancePager: View {
         return BalancePagerScroll.Config(
             current: period, selection: selection, revision: revision, currency: currency, cache: cache, store: store,
             around: { page in [page.older(oldest: oldest), page, page.newer()].compactMap { $0 } },
+            // 翻页、点柱子都不震
             onTurn: { page in
                 selection = nil
                 period = page
-                UISelectionFeedbackGenerator().selectionChanged()
             },
-            // 点柱子不震
             onTap: { index in selection = selection == index ? nil : index }
         )
     }

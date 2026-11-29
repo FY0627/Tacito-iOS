@@ -119,8 +119,8 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
     private var geometry = PocketGeometry(viewport: 0, safeTop: 0)
     /// 「添加账户」占位的高度（有使用中的卡时不显示）
     private var placeholderHeight: CGFloat = 0
-    /// 上一次滚动时塞进去了几张：越过整张的位置时震一下
-    private var lastTuck: CGFloat?
+    /// 算作在卡包里的卡有几张（`pocketEvents`）：有卡进去、出来时震一下、卡包弹一下。nil 时下一次滚动只记下来，不算进出
+    private var pocketCount: Int?
     private let tuckHaptic = UIImpactFeedbackGenerator(style: .light)
     /// 正在用动画滚到的位置（点卡包拿出一张、回到顶部）；这时不另外推到整张的位置
     private var stackScrollTarget: CGFloat?
@@ -416,11 +416,11 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
             detailList.invalidateSizes()
         }
         // 详情里按钮在状态栏下面 2pt 那一行；卡包里「+ 更多」贴着卡包正面的右上角，离右边和离上边一样远
-        let inset = AppLayout.cardInset, barTop = safeTop + 2
-        let stackTop = geometry.pocket.minY + PocketGeometry.margin - barTop
+        let inset = AppLayout.cardInset, barTop = safeTop + 2, margin = PocketGeometry.buttonMargin
+        let stackTop = geometry.pocket.minY + margin - barTop
         let barFrame = CGRect(x: inset, y: barTop, width: bounds.width - 2 * inset, height: WalletTopBar.height + stackTop)
         if topBar.frame != barFrame { topBar.frame = barFrame }
-        topBar.setStackOffset(top: stackTop, trailing: barFrame.maxX - (geometry.pocket.maxX - PocketGeometry.margin))
+        topBar.setStackOffset(top: stackTop, trailing: barFrame.maxX - (geometry.pocket.maxX - margin))
         layoutStack()
     }
 
@@ -453,7 +453,7 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         let width = view.bounds.width
         guard width > 0 else { return }
         // 卡片数量、尺寸可能变了：下面改滚动位置不算塞进、拿出了一张
-        lastTuck = nil
+        pocketCount = nil
         detailList.setTopInset(safeTop)
         pocket.layout(geometry)
         faceHost.view.frame = pocket.faceView.bounds
@@ -475,7 +475,7 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         placeCards()
         rebuildAccessibility()
         settleAtTop(animated: false)
-        lastTuck = tuck.progress
+        pocketCount = insideCount(positions)
     }
 
     /// 用 bounds 和 center 摆放：视图可能带着变换（打开详情时上移淡出），这时不能直接设 frame
@@ -590,7 +590,7 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         placeCards(only: [.resting, .below, .tucked])
-        tuckFeedback()
+        pocketEvents(positions)
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
@@ -612,18 +612,42 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         snapIfIdle()
     }
 
-    /// 一张卡塞好、或者完全拿出来时震一下（越过整张的位置）。
-    /// 往里塞越过 k：第 k - 1 张塞好了；往外拿越过 k：第 k 张完全出来了（最后一张不进卡包，不算）
-    private func tuckFeedback() {
-        let progress = tuck.progress
-        defer { lastTuck = progress }
-        guard selectedIndex == nil, let last = lastTuck, progress != last else { return }
-        let crossed = progress > last
-            ? progress.rounded(.down) > last
-            : progress.rounded(.up) < last && progress.rounded(.up) <= CGFloat(accounts.count - 2)
-        guard crossed else { return }
+    /// 不管之前怎样，现在算作在卡包里的卡：塞好的，加上正在动、上边缘还在卡包正面后面的那张
+    private func insideCount(_ positions: StackPositions) -> Int {
+        let seated = positions.tuck.seatedCount
+        let moving = seated < positions.layout.count && positions.tuck.amount(seated) > 0
+            && positions.cardTop(seated) <= positions.geometry.face.maxY
+        return seated + (moving ? 1 : 0)
+    }
+
+    /// 卡进出卡包的那一刻震一下，卡包跟着弹一下（开发与调试里能关）：
+    /// - 进去：一张卡塞到底；
+    /// - 出来：已经进去的卡往外拿，上边缘出了卡包正面的下沿（整张露出来）。之后它在外面停下来不再震；
+    /// - 塞了一半、没塞到底又退回外面的卡没进去过，不震。
+    private func pocketEvents(_ positions: StackPositions) {
+        guard selectedIndex == nil, let previous = pocketCount else {
+            pocketCount = insideCount(positions)
+            return
+        }
+        var count = previous
+        var entered = false, left = false
+        if positions.tuck.seatedCount > count {
+            count = positions.tuck.seatedCount
+            entered = true
+        }
+        while count > 0, positions.cardTop(count - 1) > positions.geometry.face.maxY {
+            count -= 1
+            left = true
+        }
+        pocketCount = count
+        guard entered || left else { return }
         tuckHaptic.impactOccurred()
         tuckHaptic.prepare()
+        // 卡往上塞到底，把卡包顶起来一点；往下拿出来，把卡包带下来一点。卡包和贴在它上面的按钮一起动
+        guard PocketBounce.isOn, !UIAccessibility.isReduceMotionEnabled else { return }
+        for layer in [pocket.layer, topBar.layer] {
+            CardMotion.addBounce(layer, amplitude: left ? 5 : -6)
+        }
     }
 
     /// 再点一次标签栏的「资产」：塞进去的卡都拿出来（和其他标签页的系统行为一样回到顶部）。卡包是 UIKit 的滚动区，系统不会替它滚

@@ -39,6 +39,7 @@ private struct ProfileList: View {
     @AppStorage(ExchangeRateStore.primaryKey) private var primaryCurrency = CurrencyCode.cny.rawValue
     /// 「开发与调试」平时藏着：连点 7 次版本号显示，再连点 7 次藏起来
     @AppStorage("showDevTools") private var showDevTools = false
+    @AppStorage(PocketBounce.key) private var pocketBounce = true
     /// 识别模板列表里的截图模板点开照版面骨架编辑（ADR 0028）
     @AppStorage(LiveCategoryActivity.lastResultKey) private var liveActivityResult = ""
     @AppStorage(LiveCategoryActivity.lastTapKey) private var liveActivityTap = ""
@@ -166,6 +167,10 @@ private struct ProfileList: View {
                             }
                         }
                         .disabled(store.switchingLedger)
+                        // 资产页卡进出卡包时卡包弹一下：真机上开关对比两种效果
+                        Toggle(isOn: $pocketBounce) {
+                            Label("卡包弹一下", systemImage: "wallet.pass")
+                        }
                         // 新手引导只在第一次打开时出现，这里再看一次
                         Button {
                             showingOnboarding = true

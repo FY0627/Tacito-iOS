@@ -80,7 +80,7 @@ docker run --rm -v "<仓库>/ios-swift/Packages/BKCore:/pkg:ro" bk-swift bash -l
 详情内容从屏幕底下整块升起；返回时内容整块退到屏幕底下。
 
 - `UI/Assets/WalletPocket.swift`：最上面的卡包（口袋）：衬里、正面（写净资产）、塞卡的进度（`PocketTuck`）。
-  往上滑外面的卡一张一张塞进去，最后一张留在外面，每塞好、拿出一张震一下；塞进去的卡放在卡包视图里，打开详情时整个卡包一起淡出。
+  往上滑外面的卡一张一张塞进去，最后一张留在外面；卡进出卡包的那一刻震一下、卡包弹一下（「开发与调试」里能关）；塞进去的卡放在卡包视图里，打开详情时整个卡包一起淡出。
 - `UI/Assets/WalletController.swift`：卡包、卡片位置和转场、手势。每张卡一个视图，在两个滚动区上层按滚动距离摆放；
   打开 / 关闭时改模型位置并加叠加动画，动画途中滚动、再点都从当前位置平滑转向。状态栏高度从窗口读取。
 - `UI/Assets/WalletDetailList.swift`：详情列表（`UITableView`，用系统的滑动按钮）。余额区 `AccountDetailSummary`

@@ -803,6 +803,7 @@ t("便利店", "便利商店", "Convenience Store")
 t("咖啡店", "咖啡店", "Coffee Shop")
 t("画圈", "畫圈", "Ring")
 t("打勾", "打勾", "Checkmark")
+t("卡包弹一下", "卡包彈一下", "Wallet Bounce")
 
 # MARK: 新手引导（OnboardingView）
 

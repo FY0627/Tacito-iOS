@@ -138,6 +138,27 @@ enum CardMotion {
         layer.add(animation, forKey: "opacity")
     }
 
+    /// 轻轻弹一下（卡进出卡包时的卡包）：从原位出发往 `amplitude` 那边走（最远约 0.57 倍），回弹一点，约 0.5 秒停稳。
+    /// 衰减的正弦，按关键帧交给渲染进程播放；叠加在模型值上，不改模型值，和别的位移、变换动画互不影响。
+    /// 接连几下时叠在一起，不会跳
+    static func addBounce(_ layer: CALayer, amplitude: CGFloat) {
+        let duration = 0.5, steps = 30
+        let omega = 2 * Double.pi / 0.32, decay = 7.0
+        var values: [CGFloat] = (0...steps).map { step in
+            let time = duration * Double(step) / Double(steps)
+            return amplitude * CGFloat(exp(-decay * time) * sin(omega * time))
+        }
+        values[steps] = 0
+        let animation = CAKeyframeAnimation(keyPath: "transform.translation.y")
+        animation.values = values
+        animation.duration = duration
+        animation.calculationMode = .cubic
+        animation.isAdditive = true
+        animation.preferredFrameRateRange = moveFrameRate
+        counter += 1
+        layer.add(animation, forKey: "bounce.\(counter)")
+    }
+
     /// 模型值不变，显示从 `offsetY` 处和透明度 0 过渡到模型值（详情内容从屏幕底下升上来）
     static func rise(_ layer: CALayer, from offsetY: CGFloat, timing: Timing) {
         let move = Self.animation(timing, keyPath: "transform", distance: abs(offsetY))

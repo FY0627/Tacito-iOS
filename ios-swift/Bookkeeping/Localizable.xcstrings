@@ -5119,6 +5119,28 @@
         }
       }
     },
+    "卡包弹一下" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wallet Bounce"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "卡包弹一下"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "卡包彈一下"
+          }
+        }
+      }
+    },
     "卡号" : {
       "localizations" : {
         "en" : {

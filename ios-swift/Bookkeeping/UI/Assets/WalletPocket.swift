@@ -11,8 +11,9 @@ struct PocketGeometry {
     static let topGap: CGFloat = 6
     /// 卡包下沿到外面第一张卡
     static let stackGap: CGFloat = 16
-    /// 正面上的数字离左边、上边的距离，右上角按钮离右边、上边的距离，都是这么多
-    static let margin: CGFloat = 20
+    /// 右上角「+ 更多」胶囊离正面右边、上边的距离（一样远）。
+    /// 净资产数字的中心和胶囊的中心在同一条水平线上，数字离左边和离上边一样远（`WalletPocketFace`）
+    static let buttonMargin: CGFloat = 16
     /// 和卡的圆角同心
     static let cornerRadius = AppLayout.cardCornerRadius + rim
     static let bottomCornerRadius: CGFloat = 22
@@ -81,14 +82,20 @@ struct PocketTuck {
     /// 第 index 张塞进去了多少：0 在外面，1 塞好了
     func amount(_ index: Int) -> CGFloat { min(max(progress - CGFloat(index), 0), 1) }
 
+    /// 塞好了几张
+    var seatedCount: Int { Int(progress.rounded(.down)) }
+
     /// 塞好的卡里最上面（最后塞进去）的那张；它下面的都被它挡住
-    var topSeated: Int? {
-        let seated = Int(progress.rounded(.down))
-        return seated > 0 ? seated - 1 : nil
-    }
+    var topSeated: Int? { seatedCount > 0 ? seatedCount - 1 : nil }
 
     /// 一张卡从外面到塞好的快慢：一半匀速、一半两头慢，塞到底和刚开始拿出来时稍微慢一点
     static func ease(_ t: CGFloat) -> CGFloat { (t + t * t * (3 - 2 * t)) / 2 }
+}
+
+/// 卡进出卡包时卡包弹一下：「我的 › 开发与调试」里的开关，默认开
+enum PocketBounce {
+    static let key = "wallet.pocketBounce"
+    static var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 }
 
 /// 卡包（UIKit + Core Animation）：从下到上是衬里、塞进去的卡（`tuckedCards`）、正面。
@@ -164,7 +171,7 @@ final class WalletPocketView: UIView {
 }
 
 /// 卡包正面：净资产（大字）和「资产 ¥… 负债 ¥…」一行。
-/// 数字离左边和上边一样远（`PocketGeometry.margin`，上边按数字的顶端算）；右上角留给玻璃按钮（`WalletTopBar`）。
+/// 数字的中心和右上角玻璃按钮（`WalletTopBar`）的中心在同一条水平线上；数字离左边和离上边一样远（上边按数字的顶端算）。
 /// 点正面查看各币种明细（`WalletController` 识别点按）。
 struct WalletPocketFace: View {
     let store: LedgerStore
@@ -184,7 +191,10 @@ struct WalletPocketFace: View {
         let assets = Fmt.money(main.assets, main.currency)
         let liabilities = Fmt.money(main.liabilities, main.currency)
         let label = [L("资产"), assets, L("负债"), liabilities].reduce(L("\(L("净资产"))，\(net)")) { L("\($0)，\($1)") }
-        VStack(alignment: .leading, spacing: 10) {
+        let metrics = Self.figureMetrics()
+        // 数字顶端离正面上边多远：数字的中心对着按钮的中心
+        let figureTop = PocketGeometry.buttonMargin + GlassControls.size / 2 - metrics.capHeight / 2
+        VStack(alignment: .leading, spacing: 16) {
             Text(figure(net))
                 .font(.system(.largeTitle, design: .rounded).weight(.bold))
                 .monospacedDigit()
@@ -198,9 +208,10 @@ struct WalletPocketFace: View {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
         }
-        .padding(.horizontal, PocketGeometry.margin)
-        // 数字的顶端（不是这一行的顶端）离上边 margin
-        .padding(.top, PocketGeometry.margin - Self.figureCapInset())
+        // 左边和上边一样远；上边按数字的顶端算，不是这一行的顶端
+        .padding(.leading, figureTop)
+        .padding(.trailing, PocketGeometry.buttonMargin)
+        .padding(.top, max(0, figureTop - metrics.capInset))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityHidden(true)
         .onChange(of: label, initial: true) { labelChanged(label) }
@@ -235,12 +246,12 @@ struct WalletPocketFace: View {
         return result
     }
 
-    /// 大字这一行的顶端到数字顶端的距离（字体的上升高度减去大写字母高度）
-    private static func figureCapInset() -> CGFloat {
+    /// 大字的数字有多高（大写字母高度，数字和它一样高），这一行的顶端到数字顶端多远（上升高度减去大写字母高度）
+    private static func figureMetrics() -> (capHeight: CGFloat, capInset: CGFloat) {
         let size = UIFont.preferredFont(forTextStyle: .largeTitle).pointSize
         let bold = UIFont.systemFont(ofSize: size, weight: .bold)
         let font = bold.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? bold
-        return max(0, font.ascender - font.capHeight)
+        return (font.capHeight, max(0, font.ascender - font.capHeight))
     }
 }
 

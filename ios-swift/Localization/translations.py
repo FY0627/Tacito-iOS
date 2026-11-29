@@ -946,3 +946,12 @@ t("印度尼西亚", "印尼", "Indonesia")
 t("印度", "印度", "India")
 t("越南", "越南", "Vietnam")
 t("取消搜索", "取消搜尋", "Cancel Search")
+
+# 首页和统计合成一页：时间段、柱状图
+t("本季度", "本季", "This Quarter")
+t("上周", "上週", "Last Week")
+t("上季度", "上一季", "Last Quarter")
+t("去年", "去年", "Last Year")
+t("结余 %@", "結餘 %@", "Net %@")
+t("上一段", "上一段", "Previous Period")
+t("下一段", "下一段", "Next Period")

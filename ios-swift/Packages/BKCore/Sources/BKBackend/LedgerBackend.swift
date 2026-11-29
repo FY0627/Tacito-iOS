@@ -1443,6 +1443,29 @@ public final class LedgerBackend: Sendable {
         }
     }
 
+    /// 首页柱状图：每天的结余（收入减去支出，和统计的合计一样换算成 `primary`、减去退款、不算转帐），
+    /// 按交易时间所在的那天分（含 `from`，不含 `to`）。收支相抵为 0 的天、只有转帐的天不在结果里
+    public func dailyBalances(from: Date, to: Date, convertTo primary: CurrencyCode) async throws -> [Date: Int64] {
+        let calendar = calendar
+        return try await database.read { db in
+            let charges = ChargeCalculator(db: db, calendar: calendar)
+            let days = Dictionary(grouping: try RecordDAO.inRange(db, from: from, to: to)) { calendar.startOfDay(for: $0.effectiveAt) }
+            var result: [Date: Int64] = [:]
+            for (day, records) in days {
+                let balance = try StatsCalculator.converted(records, to: primary, charges: charges).balanceMinor
+                if balance != 0 { result[day] = balance }
+            }
+            return result
+        }
+    }
+
+    /// 最早一笔流水的时间：首页往前翻时间段翻到这里为止。没有流水时是 nil
+    public func oldestRecordDate() async throws -> Date? {
+        try await database.read { db in
+            try RecordDAO.oldestEffectiveAt(db)
+        }
+    }
+
     // MARK: 设置与清理
 
     public func rawRetentionDays() async throws -> Int {

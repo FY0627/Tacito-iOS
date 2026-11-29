@@ -38,6 +38,11 @@ enum Fmt {
         return format(date, "yMMMM")
     }
 
+    /// 按模板写日期（`DateFormatter.setLocalizedDateFormatFromTemplate`），例如 `"MMM"`「11月」、`"QQQ"`「3季度」
+    static func date(_ date: Date, template: String) -> String {
+        format(date, template)
+    }
+
     /// 「10月1日」；不是今年时带年份
     static func shortDate(_ date: Date, now: Date = Date()) -> String {
         format(date, isThisYear(date, now: now) ? "MMMd" : "yMMMd")
@@ -154,7 +159,7 @@ enum Fmt {
     }
 
     /// 选的语言，加上系统的 12 / 24 小时制设置
-    private static var displayLocale: Locale {
+    static var displayLocale: Locale {
         var components = Locale.Components(locale: AppLanguage.locale)
         components.hourCycle = Locale.current.hourCycle
         return Locale(components: components)

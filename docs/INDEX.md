@@ -16,7 +16,8 @@
 | 学习分类、饭点、小词库、分类建议体检、模拟消费 | [自动记账/categories](features/ios-swift-auto-bookkeeping/categories.md)、[0017](decisions/0017-ios-swift-learned-categories.md)、[0026](decisions/0026-ios-swift-meal-time-learning-and-lexicon.md) | `BKBackend/{CategoryLearner,MealTime,CategoryLexicon,Categorizer,CategoryCheckupReplay,Simulation}.swift` |
 | 记账结果通知、通知扩展选分类 | [自动记账/notifications](features/ios-swift-auto-bookkeeping/notifications.md)、[0020](decisions/0020-ios-swift-notification-category-picker.md) | `App/IngestNotifier.swift`、`ios-swift/NotificationContent/` |
 | 灵动岛选分类（实时活动） | [0024](decisions/0024-ios-swift-dynamic-island-category-picker.md) | `ios-swift/CategoryActivity/`、`ios-swift/Shared/`、`BKModel/LiveCategoryPicker.swift`、`App/LiveCategoryActivity.swift` |
-| 支出 / 收入 / 转帐、分类管理、合成转帐、统计、首页、校准余额 | [0014](decisions/0014-ios-swift-entry-types-and-categories.md) | `BKModel/{Categories,Records}.swift`、`UI/{Common,Home,Stats}/`、`UI/Profile/CategoryManagerView.swift` |
+| 支出 / 收入 / 转帐、分类管理、合成转帐、统计、首页、校准余额 | [0014](decisions/0014-ios-swift-entry-types-and-categories.md) | `BKModel/{Categories,Records}.swift`、`UI/{Common,Home}/`、`UI/Profile/CategoryManagerView.swift` |
+| 首页结余柱状图、时间段（周 / 月 / 季度 / 年）、捏合、左右翻、选中柱子看支出分类 | [ios-swift/README.md](../ios-swift/README.md) | `UI/Home/{HomeView,HomePeriod,BalanceChart,CategoryStats,HomeTopBar}.swift`、`BKBackend/LedgerBackend.swift`（`dailyBalances`） |
 | 修改 / 删除 / 搜索流水、外币扣款、按天存汇率、添加账户（名称联想类型：`UI/Assets/AccountSuggestions.swift`、`BKModel/AccountNameHints.swift`） | [0013](decisions/0013-ios-swift-record-editing-and-foreign-charges.md) | `UI/Common/{RecordRowView,RecordEditor,RecordSwipe}.swift`、`BKBackend/ChargeCalculator.swift` |
 | 多币种账户、主要币种、汇率导入 | [0011](decisions/0011-ios-swift-multi-currency-and-rates.md) | `App/ExchangeRateStore.swift`、`Intents/ImportExchangeRatesIntent.swift` |
 | 扣款币种、卡包换算成主要币种 | [0018](decisions/0018-ios-swift-charge-currency-and-converted-cards.md) | `BKModel/Records.swift`、`UI/Assets/` |

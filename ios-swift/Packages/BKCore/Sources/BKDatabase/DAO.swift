@@ -852,6 +852,10 @@ public enum RecordDAO {
     public static func inRange(_ db: SQLiteConnection, from: Date, to: Date) throws -> [LedgerRecord] {
         try db.query("SELECT \(columns) FROM records r WHERE r.effective_at >= ? AND r.effective_at < ?", [from, to], map)
     }
+
+    public static func oldestEffectiveAt(_ db: SQLiteConnection) throws -> Date? {
+        try db.queryOne("SELECT MIN(effective_at) FROM records", []) { $0.optionalDate(0) } ?? nil
+    }
 }
 
 public enum IngestDAO {

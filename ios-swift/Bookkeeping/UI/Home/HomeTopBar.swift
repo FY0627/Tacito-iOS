@@ -2,9 +2,12 @@ import SwiftUI
 import UIKit
 
 /// 首页顶部一行，放进 SwiftUI 的首页。搜索框里打的字和「全部 / 支出 / 收入 / 转帐」通过绑定交给首页去查；「+」是记一笔。
+/// 左边的标题是首页正在看的时间段（`title`），点开是换时间段的菜单（`periodMenu`）。
 struct HomeTopBar: UIViewRepresentable {
     @Binding var query: String
     @Binding var scope: HomeView.SearchScope
+    let title: String
+    let periodMenu: @MainActor () -> [UIMenuElement]
     let add: () -> Void
 
     func makeUIView(context: Context) -> HomeTopBarView {
@@ -23,7 +26,9 @@ struct HomeTopBar: UIViewRepresentable {
                 UIAction(title: option.title, state: option == scope ? .on : .off) { _ in scope = option }
             }
         }
+        view.periodMenu = periodMenu
         view.setScopeTitle(scope.title)
+        view.setTitle(title)
         view.setQuery(query)
     }
 
@@ -34,7 +39,8 @@ struct HomeTopBar: UIViewRepresentable {
 
 /// 首页顶部一行（UIKit 液态玻璃，和资产页顶部按钮同一种做法，共用部分在 `GlassControls`）。
 ///
-/// 平时：左边大标题「首页」（和资产页的「资产」一样的位置和字号），右边「+」（记一笔）和搜索两个圆形按钮。
+/// 平时：左边大标题是正在看的时间段（「本月」「上周」，和资产页的「资产」一样的位置和字号，写不下时字缩小），
+/// 后面一个小箭头，点开换时间段；右边「+」（记一笔）和搜索两个圆形按钮。
 /// 点搜索：「+」先像水滴一样并进右边的圆，紧接着搜索框从圆里向左分出来，最左边再分出「全部 / 支出 / 收入 / 转帐」的下拉按钮，
 /// 代替标题；右边的圆留在原地变成关闭按钮。
 /// 点关闭：把展开动画倒过来播放，搜索框和下拉按钮沿原路缩回圆里；快缩完时「+」从圆里分出来，冲过一点再弹回原处，标题回来。
@@ -50,6 +56,8 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
     var onAdd: () -> Void = {}
     /// 「全部 / 支出 / 收入」的菜单项，每次打开菜单时生成
     var scopeMenu: () -> [UIMenuElement] = { [] }
+    /// 换时间段的菜单项，每次打开菜单时生成
+    var periodMenu: @MainActor () -> [UIMenuElement] = { [] }
 
     static let height = GlassControls.size
     /// 「+」并进圆里之后搜索框才开始分出来
@@ -57,7 +65,11 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
     /// 合上时搜索框缩到差不多了，「+」再分出来
     private static let addReturnDelay = 0.24
 
-    private let titleLabel = UILabel()
+    /// 左上角的时间段：大字加一个向下的小箭头，点开是菜单
+    private let titleButton = UIButton(configuration: .plain())
+    private var title = ""
+    /// 上次排好的标题字号和宽度，标题、宽度、字号设置没变时不重排
+    private var titleLayoutKey = ""
     private let container = GlassControls.container()
     /// 平时没有玻璃效果，叠在圆的下面；展开前一刻加上玻璃，和圆完全重叠，再一起分开（`setSplit`）
     private let scopeGlass = GlassControls.capsule(nil)
@@ -86,13 +98,11 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        let metrics = UIFontMetrics(forTextStyle: .largeTitle)
-        titleLabel.font = metrics.scaledFont(for: UIFont.systemFont(ofSize: 34, weight: .bold))
-        titleLabel.adjustsFontForContentSizeCategory = true
-        titleLabel.text = L("首页")
-        titleLabel.textColor = .label
-        titleLabel.accessibilityTraits = .header
-        addSubview(titleLabel)
+        titleButton.showsMenuAsPrimaryAction = true
+        titleButton.menu = GlassControls.deferredMenu { [weak self] in self?.periodMenu() ?? [] }
+        titleButton.contentHorizontalAlignment = .leading
+        titleButton.accessibilityTraits.insert(.header)
+        addSubview(titleButton)
 
         container.frame = bounds
         container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -150,7 +160,7 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
     // MARK: 状态
 
     private var searchContent: [UIView] { [scopeButton, closeButton, fieldIcon, textField] }
-    private var idleContent: [UIView] { [titleLabel, addButton, searchButton] }
+    private var idleContent: [UIView] { [titleButton, addButton, searchButton] }
 
     private func setSearching(_ searching: Bool) {
         guard searching != isSearching else { return }
@@ -225,6 +235,50 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
         setNeedsLayout()
     }
 
+    /// 正在看的时间段换了：标题淡出淡入
+    func setTitle(_ newTitle: String) {
+        guard newTitle != title else { return }
+        let first = title.isEmpty
+        title = newTitle
+        titleButton.accessibilityLabel = newTitle
+        titleLayoutKey = ""
+        if first || window == nil {
+            layoutTitle()
+        } else {
+            UIView.transition(with: titleButton, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                self.layoutTitle()
+            }
+        }
+    }
+
+    /// 标题按 34pt（跟着系统字号）写，写不下时缩小，最小到一半
+    private func layoutTitle() {
+        let size = GlassControls.size, gap = GlassControls.gap
+        let room = max(0, bounds.width - 2 * size - 2 * gap - 4)
+        let base = UIFontMetrics(forTextStyle: .largeTitle).scaledValue(for: 34)
+        let key = "\(title)|\(room)|\(base)"
+        guard key != titleLayoutKey else { return }
+        titleLayoutKey = key
+        let chevronWidth: CGFloat = 22
+        let fullWidth = (title as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: base, weight: .bold)]).width
+        let fontSize = fullWidth + chevronWidth <= room || fullWidth == 0
+            ? base : max(base * 0.5, floor(base * (room - chevronWidth) / fullWidth))
+        var config = UIButton.Configuration.plain()
+        var text = AttributedString(title)
+        text.font = UIFont.systemFont(ofSize: fontSize, weight: .bold)
+        config.attributedTitle = text
+        config.image = UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .bold))
+        config.imagePlacement = .trailing
+        config.imagePadding = 6
+        config.baseForegroundColor = .label
+        config.titleLineBreakMode = .byTruncatingTail
+        config.contentInsets = .zero
+        config.imageColorTransformer = UIConfigurationColorTransformer { _ in .secondaryLabel }
+        titleButton.configuration = config
+        let width = min(room, titleButton.sizeThatFits(CGSize(width: room, height: size)).width)
+        titleButton.frame = CGRect(x: 4, y: 0, width: width, height: size)
+    }
+
     /// 首页改了关键字（例如关闭后清空）。正在打拼音时不改，免得打断输入法
     func setQuery(_ query: String) {
         guard textField.text != query, textField.markedTextRange == nil else { return }
@@ -249,8 +303,8 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
 
     /// 按当前状态摆放全部（不带动画的布局）
     private func applyLayout() {
-        let size = GlassControls.size, gap = GlassControls.gap
-        titleLabel.frame = CGRect(x: 4, y: 0, width: max(0, bounds.width - 2 * size - 2 * gap - 4), height: size)
+        let size = GlassControls.size
+        layoutTitle()
         GlassControls.place(circleGlass, circleFrame)
         searchButton.frame = CGRect(x: 0, y: 0, width: size, height: size)
         closeButton.frame = CGRect(x: 0, y: 0, width: size, height: size)
@@ -299,12 +353,14 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
         closeButton.isUserInteractionEnabled = isSearching
         scopeButton.isUserInteractionEnabled = isSearching
         textField.isUserInteractionEnabled = isSearching
-        accessibilityElements = isSearching ? [scopeButton, textField, closeButton] : [titleLabel, addButton, searchButton]
+        accessibilityElements = isSearching ? [scopeButton, textField, closeButton] : [titleButton, addButton, searchButton]
+        titleButton.isUserInteractionEnabled = !isSearching
     }
 
-    /// 只有玻璃接收触摸，标题和空白处不挡住下面的列表
+    /// 只有玻璃和时间段标题接收触摸，空白处不挡住下面的列表
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let hit = super.hitTest(point, with: event) else { return nil }
+        if !isSearching, hit.isDescendant(of: titleButton) { return hit }
         return [addGlass, scopeGlass, fieldGlass, circleGlass].contains(where: { hit.isDescendant(of: $0) }) ? hit : nil
     }
 

@@ -9,8 +9,8 @@ import BKModel
 /// 卡片只写一个数：这段时间的结余（选了柱子时是那根柱子的）。每根柱子是一小段的结余：周看每天，月看每周，季度看每月，年看每季度；
 /// 正数黑色，负数灰色挂在零线下面（`BalanceChart`）。
 /// 在卡片上左右滑翻上一段 / 下一段（UIKit 的分页滚动，和主屏幕翻页一样，`BalancePager`），翻到现在和最早一笔流水为止。
-/// 下面的流水跟着卡片走：翻到哪一段列哪一段的；选中一根柱子时先列那一段的支出分类、收入分类（点进去看小类和每一笔，`CategoryStatsView`），
-/// 再列那一段的流水。点一根柱子选中（不震），再点一次取消。
+/// 下面的流水跟着卡片走：翻到哪一段列哪一段的；选中一根柱子时只列那一段的支出分类、收入分类（点进去看小类和每一笔，`CategoryStatsView`），
+/// 不列流水。点一根柱子选中（不震），再点一次取消。
 /// 一笔钱只占一行：转帐两边合成一行，合成的一单只占一行，手续费写在那一笔下面；失败、冻结的不在首页（在卡片详情里）。
 ///
 /// 顶部一行（`HomeTopBar`）和资产页一样：左边大标题（时间段），右边「记一笔」和搜索两个圆形玻璃按钮（不用系统导航栏，系统的大标题和按钮不在同一行）。
@@ -44,7 +44,7 @@ struct HomeView: View {
     @State private var dayExpenses: [Date: Int64] = [:]
     /// 搜索框展开着
     @State private var searching = false
-    /// 卡片下面列的流水：这段时间（选了柱子时是那根柱子的）
+    /// 卡片下面列的流水：卡片上这一段的（选了柱子时不列）
     @State private var feed: FeedPage?
     /// 每段时间查过的流水（含翻到的页），翻回去马上有；数据变了的丢掉
     @State private var feedCache: [FeedKey: FeedPage] = [:]
@@ -213,10 +213,10 @@ struct HomeView: View {
             Section { pendingBanner }
         }
         if let index = selectedIndex {
+            // 选中柱子：只列那一段的分类，不列流水
             categorySections(bars[index])
-        }
-        // 换了时间段、还没查出来时先留着上一段的（一般一下就有），不闪一下空白或「没有流水」
-        if let feed {
+        } else if let feed {
+            // 换了时间段、还没查出来时先留着上一段的（一般一下就有），不闪一下空白或「没有流水」
             if feed.rows.isEmpty {
                 Section {} header: { Text("没有流水") }
             } else {
@@ -239,11 +239,8 @@ struct HomeView: View {
         }
     }
 
-    /// 卡片下面这段时间：选了柱子时是那根柱子的，否则是卡片上这一段
+    /// 卡片下面列哪段时间的流水：卡片上这一段（选不选柱子都一样，取消选中时马上就有）
     private var feedKey: FeedKey {
-        if let index = selectedIndex {
-            return FeedKey(from: bars[index].from, to: bars[index].to, revision: store.revision)
-        }
         let r = period.range()
         return FeedKey(from: r.from, to: r.to, revision: store.revision)
     }

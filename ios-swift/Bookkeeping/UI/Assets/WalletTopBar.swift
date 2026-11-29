@@ -37,6 +37,10 @@ final class WalletTopBar: UIView {
 
     private(set) var isDetail = false
     private var periodTitle = ""
+    /// 卡包里「+ 更多」胶囊离这一行顶端、右端的距离：贴着卡包正面的右上角（`setStackOffset`）。
+    /// 详情里的按钮在这一行的顶端、两端；打开、返回时胶囊一边分开 / 合上一边移过去
+    private var stackTop: CGFloat = 0
+    private var stackTrailing: CGFloat = 0
     /// 上一次展开（或时间段胶囊变宽变窄）开始的时间：还没停稳时合上要从半路接着走
     private var lastMorph: CFTimeInterval = 0
 
@@ -108,10 +112,12 @@ final class WalletTopBar: UIView {
             GlassControls.settle(self.leadGlass)
         }
         if CACurrentMediaTime() - lastMorph >= GlassControls.morphSettle {
-            // 展开已经停稳：把展开动画倒过来播放，时间段胶囊沿原路缩回「更多」旁边
+            // 展开已经停稳：把展开动画倒过来播放，时间段胶囊沿原路缩回「更多」旁边，「更多」一起回到卡包的角上
             let from = GlassControls.frame(of: leadGlass), to = leadFrame(detail: false)
+            let moreFrom = GlassControls.frame(of: moreGlass), moreTo = moreFrame(detail: false)
             GlassControls.reverseMorph({ progress in
                 self.placeLead(GlassControls.lerp(from, to, progress))
+                GlassControls.place(self.moreGlass, GlassControls.lerp(moreFrom, moreTo, progress))
             }, completion: finish)
         } else {
             // 还在展开的半路：从当前位置直接回去，不回弹
@@ -154,6 +160,14 @@ final class WalletTopBar: UIView {
 
     // MARK: 布局
 
+    /// 卡包里「+ 更多」胶囊的位置：离这一行顶端 `top`、右端 `trailing`
+    func setStackOffset(top: CGFloat, trailing: CGFloat) {
+        guard top != stackTop || trailing != stackTrailing else { return }
+        stackTop = top
+        stackTrailing = trailing
+        setNeedsLayout()
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         applyLayout()
@@ -161,19 +175,26 @@ final class WalletTopBar: UIView {
 
     /// 按当前状态摆放；在动画里调用时就是动画的终点
     private func applyLayout() {
-        let width = bounds.width, size = GlassControls.size
+        let size = GlassControls.size
         GlassControls.place(backGlass, CGRect(x: 0, y: 0, width: size, height: size))
-        GlassControls.place(moreGlass, CGRect(x: width - size, y: 0, width: size, height: size))
+        GlassControls.place(moreGlass, moreFrame(detail: isDetail))
         backButton.frame = CGRect(x: 0, y: 0, width: size, height: size)
         moreButton.frame = CGRect(x: 0, y: 0, width: size, height: size)
         addButton.frame = CGRect(x: 0, y: 0, width: size, height: size)
         placeLead(leadFrame(detail: isDetail))
     }
 
+    /// 「更多」：卡包里在胶囊的右半边（没有玻璃效果，见 `setSplit`），详情里在这一行的右端
+    private func moreFrame(detail: Bool) -> CGRect {
+        let width = bounds.width, size = GlassControls.size
+        guard detail else { return CGRect(x: width - size - stackTrailing, y: stackTop, width: size, height: size) }
+        return CGRect(x: width - size, y: 0, width: size, height: size)
+    }
+
     /// 卡包里一直伸到「更多」的右边（重叠的部分合成一块玻璃，看起来是一整个胶囊）；详情里是「更多」左边的时间段胶囊
     private func leadFrame(detail: Bool) -> CGRect {
         let width = bounds.width, size = GlassControls.size
-        guard detail else { return CGRect(x: width - 2 * size, y: 0, width: 2 * size, height: size) }
+        guard detail else { return CGRect(x: width - 2 * size - stackTrailing, y: stackTop, width: 2 * size, height: size) }
         let pill = GlassControls.pillWidth(periodButton)
         return CGRect(x: width - size - GlassControls.gap - pill, y: 0, width: pill, height: size)
     }

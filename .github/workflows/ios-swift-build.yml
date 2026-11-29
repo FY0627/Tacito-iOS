@@ -14,7 +14,8 @@ on:
         required: false
         default: false
   push:
-    branches: [ios-swift]
+    # review/*：等审核的改动，先打包侧载试用，审核通过再合并到 ios-swift
+    branches: [ios-swift, "review/**"]
     paths:
       - "ios-swift/**"
       - ".github/workflows/ios-swift-build.yml"

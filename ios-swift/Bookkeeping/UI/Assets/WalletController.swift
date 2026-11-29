@@ -9,6 +9,8 @@ struct WalletActions {
     var addAccount: () -> Void = {}
     /// 卡包状态的「更多」
     var manageAccounts: () -> Void = {}
+    /// 点卡包正面：各币种明细
+    var openNetWorth: () -> Void = {}
     var openInfo: () -> Void = {}
     var openFace: () -> Void = {}
     var openRecord: (RecordRow) -> Void = { _ in }
@@ -61,6 +63,11 @@ struct WalletPage: UIViewControllerRepresentable {
 
 /// 资产页的卡包 → 点按卡片展开详情 → 返回。
 ///
+/// 最上面是一个卡包（口袋，`WalletPocketView`），正面写着净资产，右上角是玻璃按钮。卡包下面是外面的一叠卡：
+/// 往上滑时一张一张塞进卡包（一次只动一张，最后一张一直留在外面），往下滑一张一张拿出来，每塞好、拿出一张震一下。
+/// 滚动区什么也不画，只用来接住手指：滑了多远决定塞进去几张（`PocketTuck`），停手时停在整张的位置。
+/// 塞进去的卡放进卡包视图里（衬里上面、正面下面），只画最后塞进去的那张；打开详情时整个卡包连同里面的卡作为一块淡出。
+///
 /// 转场参考 Apple 钱包：选中的卡片移到顶部；它上面的卡一边上移一边缩小，收到选中卡片后面；
 /// 它下面的卡同时向下落出屏幕；详情内容从屏幕底下整块升上来。返回时内容整块退到屏幕底下，卡片回到原位，
 /// 下面的卡同时升回来，像原来一样压住它的下半部分。
@@ -82,14 +89,17 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
     private let rates: ExchangeRateStore
     private let detailModel: WalletDetailModel
 
-    // 从下到上：详情列表、卡包、卡片、顶部按钮。详情打开时卡包不接收触摸，触摸落到下面的详情
+    // 从下到上：详情列表、卡包的滚动区、卡片（卡包也在这一层，在外面的卡下面）、顶部按钮。
+    // 详情打开时滚动区不接收触摸，触摸落到下面的详情
     private var detailList: WalletDetailList!
-    private let stackScroll = UIScrollView()
+    private let stackScroll = WalletStackScrollView()
     private let cardsView = UIView()
+    private let pocket = WalletPocketView()
     private let topBar = WalletTopBar()
-    /// 「资产」：在卡包的滚动区里，和「我的」「统计」的标题是同一个视图
-    private let titleBar = TitleBarView(title: L("资产"), menuCount: 0)
-    private var headerHost: UIHostingController<WalletHeader>!
+    /// 卡包正面上的数字
+    private var faceHost: UIHostingController<WalletPocketFace>!
+    /// 没有使用中的卡时外面那一叠最上面的「添加账户」；和「已停用」标题一样在滚动区里，跟着外面的卡移动
+    private var placeholderHost: UIHostingController<WalletPlaceholder>!
     private var archivedTitleHost: UIHostingController<ArchivedPileTitle>!
     private var stackTap: UITapGestureRecognizer!
     private var detailTap: UITapGestureRecognizer!
@@ -105,16 +115,24 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
     private var laidOutWidth: CGFloat = 0
     /// 按卡包顺序
     private var cards: [StackCardView] = []
-    private var headerHeight: CGFloat = 0
-    /// 标题区 SwiftUI 实际排出来的高度。宿主比内容高时内容在里面居中、整块往下偏，所以按它定宿主的高度；
-    /// 还没排出来时用 `sizeThatFits` 算的。内容一变它就报新的高度（`WalletHeader.heightChanged`），再排一次
-    private var renderedHeaderHeight: CGFloat?
+    /// 卡包的位置和形状
+    private var geometry = PocketGeometry(viewport: 0, safeTop: 0)
+    /// 「添加账户」占位的高度（有使用中的卡时不显示）
+    private var placeholderHeight: CGFloat = 0
+    /// 上一次滚动时塞进去了几张：越过整张的位置时震一下
+    private var lastTuck: CGFloat?
+    private let tuckHaptic = UIImpactFeedbackGenerator(style: .light)
+    /// 正在用动画滚到的位置（点卡包拿出一张、回到顶部）；这时不另外推到整张的位置
+    private var stackScrollTarget: CGFloat?
+    /// 读屏：卡包正面（净资产）和每张卡。卡包和卡片在不接收触摸、读屏看不见的图层里，读屏元素放在滚动区里
+    private lazy var faceElement = CardAccessibilityElement(accessibilityContainer: stackScroll)
+    private var cardElements: [CardAccessibilityElement] = []
 
     /// 打开的卡在卡包里的位置
     private var selectedIndex: Int?
     /// 打开动画进行中，收在后面的卡还看得见，跟着详情滚动；之后它们已透明，滚动时不再移动（返回时再摆到选中卡的位置）
     private var behindFollowsScroll = false
-    /// 下面的卡落下的距离：页面高度；卡包顶端已滚出屏幕时再加上滚出的部分，保证落到屏幕外
+    /// 下面的卡落下的距离：页面高度（外面的卡都在卡包下面，落这么多一定到屏幕外）
     private var dropDistance: CGFloat = 0
     /// 每次打开 / 关闭 +1；延迟执行的收尾据此判断自己是否已经过时
     private var motionToken = 0
@@ -156,15 +174,21 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         stackScroll.alwaysBounceVertical = true
         stackScroll.showsVerticalScrollIndicator = false
         stackScroll.showsHorizontalScrollIndicator = false
+        stackScroll.touchesFinished = { [weak self] in
+            // 手指刚抬起，滚动区还没更新拖动的状态，下一轮再看
+            Task { @MainActor [weak self] in self?.snapIfIdle() }
+        }
         view.addSubview(stackScroll)
-        headerHost = host(makeHeader(), in: stackScroll)
         archivedTitleHost = host(ArchivedPileTitle(count: 0), in: stackScroll)
-        stackScroll.addSubview(titleBar)
+        placeholderHost = host(makePlaceholder(), in: stackScroll)
 
         cardsView.isUserInteractionEnabled = false
-        // 读屏用卡包滚动区里的代替元素（见 updateCardElements），这里的卡片视图不出现
+        // 读屏用卡包滚动区里的代替元素（见 rebuildAccessibility），这里的卡包和卡片视图不出现
         cardsView.accessibilityElementsHidden = true
         view.addSubview(cardsView)
+        cardsView.addSubview(pocket)
+        faceHost = host(makeFace(), in: pocket.faceView)
+        faceHost.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 
         view.addSubview(topBar)
         topBar.onBack = { [weak self] in self?.close() }
@@ -189,23 +213,6 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (controller: WalletController, _: UITraitCollection) in
             controller.detailList.invalidateSizes()
             controller.view.setNeedsLayout()
-        }
-        observeFirstBox()
-    }
-
-    /// 标题区跟着首页量出的位置和边距排（`FirstBoxLayout`）。量出来的变了要重新算标题区的高度：
-    /// 只是 SwiftUI 重画时，标题区还是原来的高度，内容在里面居中，整块上下偏一点。
-    /// 只读首页量出的值，不往回写，不会越改越多
-    private func observeFirstBox() {
-        withObservationTracking {
-            _ = FirstBoxLayout.shared.home
-            _ = FirstBoxLayout.shared.homeRowInsets
-        } onChange: { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.view.setNeedsLayout()
-                self.observeFirstBox()
-            }
         }
     }
 
@@ -232,30 +239,58 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         return host
     }
 
-    private func makeHeader() -> WalletHeader {
-        WalletHeader(
-            count: activeCount, store: store, rates: rates,
-            addAccount: { [weak self] in self?.actions.addAccount() },
-            heightChanged: { [weak self] height in self?.headerRendered(height) }
+    private func makeFace() -> WalletPocketFace {
+        WalletPocketFace(
+            store: store, rates: rates,
+            // 右上角「+ 更多」胶囊的宽度，再空开一点
+            trailingReserve: 2 * GlassControls.size + 12,
+            labelChanged: { [weak self] label in self?.faceElement.accessibilityLabel = label }
         )
     }
 
-    /// 标题区排出来的高度变了：和宿主的高度不一样时重新排（内容的高度不随宿主变，不会来回改）
-    private func headerRendered(_ height: CGFloat) {
-        let height = height.rounded(.up)
-        guard height > 0, height != renderedHeaderHeight else { return }
-        renderedHeaderHeight = height
-        if height != headerHeight { view.setNeedsLayout() }
+    private func makePlaceholder() -> WalletPlaceholder {
+        WalletPlaceholder(action: { [weak self] in self?.actions.addAccount() })
     }
 
-    /// 卡包停在顶部以下（往下拉开了一截）、手指没在拖、也不在回弹时，回到顶部。
-    /// 例如回弹途中点开一张卡，卡包停在拉开的位置，返回后一直停在那里：「资产」留在原位，下面的内容整块偏下
+    /// 外面那一叠停在顶部以下（往下拉开了一截）、手指没在拖、也不在回弹时，回到顶部。
+    /// 例如回弹途中点开一张卡，滚动区停在拉开的位置，返回后外面的卡一直偏下
     private func settleAtTop(animated: Bool) {
-        // 转场途中不动：卡片的位置跟着卡包的滚动位置
-        guard selectedIndex == nil, transitionCards.isEmpty, !stackScroll.isTracking, !stackScroll.isDecelerating else { return }
-        let top = -stackScroll.contentInset.top
-        guard stackScroll.contentOffset.y < top - 0.5 else { return }
-        stackScroll.setContentOffset(CGPoint(x: 0, y: top), animated: animated)
+        // 转场途中不动：卡片的位置跟着滚动位置
+        guard selectedIndex == nil, transitionCards.isEmpty, stackScrollTarget == nil,
+              !stackScroll.isTracking, !stackScroll.isDecelerating else { return }
+        guard stackScroll.contentOffset.y < -0.5 else { return }
+        if animated {
+            scrollStack(to: 0)
+        } else {
+            stackScroll.contentOffset.y = 0
+        }
+    }
+
+    /// 停在半路（一张卡塞了一半）、手指没在拖、也不在惯性滚动时，推到最近的整张：一张卡要么塞好，要么完全在外面。
+    /// 惯性滚动途中按住再松开、转场途中停下时会这样
+    private func snapIfIdle() {
+        guard selectedIndex == nil, transitionCards.isEmpty, stackScrollTarget == nil,
+              !stackScroll.isTracking, !stackScroll.isDragging, !stackScroll.isDecelerating else { return }
+        let layout = stackLayout, offset = stackScroll.contentOffset.y
+        guard layout.step > 0, offset > 0, offset < layout.maxScroll else { return }
+        let target = (offset / layout.step).rounded() * layout.step
+        guard abs(target - offset) > 0.5 else { return }
+        scrollStack(to: target)
+    }
+
+    /// 用动画滚到 `offset`（系统的滚动动画，卡片每一帧跟着摆）
+    private func scrollStack(to offset: CGFloat) {
+        stackScrollTarget = offset
+        stackScroll.setContentOffset(CGPoint(x: 0, y: offset), animated: true)
+    }
+
+    /// 点卡包：最后塞进去的那张拿出来。连点几下一张一张往外拿
+    private func takeOutOne() {
+        let layout = stackLayout
+        let from = stackScrollTarget ?? stackScroll.contentOffset.y
+        let progress = PocketTuck(scroll: from, step: layout.step, count: layout.count).progress
+        guard progress > 0 else { return }
+        scrollStack(to: (progress.rounded(.up) - 1) * layout.step)
     }
 
     // MARK: 数据
@@ -270,7 +305,6 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
             self.accounts = accounts
             self.activeCount = activeCount
             syncCards()
-            headerHost.rootView = makeHeader()
             archivedTitleHost.rootView = ArchivedPileTitle(count: accounts.count - activeCount)
             if let selectedID { keepSelection(selectedID) }
             needsLayout = true
@@ -287,7 +321,7 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
             view.setNeedsLayout()
             view.layoutIfNeeded()
         } else if textsChanged {
-            updateCardElements(stackLayout)
+            rebuildAccessibility()
         }
     }
 
@@ -311,7 +345,7 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         if let selectedIndex { refreshCard(at: selectedIndex) }
     }
 
-    /// 卡片视图和账户一一对应：新卡新建，没了的卡移除，其余更新卡面。层级按卡包顺序，后面的卡在上层
+    /// 卡片视图和账户一一对应：新卡新建，没了的卡移除，其余更新卡面。层级按卡包顺序，后面的卡在上层（`sortIntoPocket`）
     private func syncCards() {
         var existing: [String: StackCardView] = [:]
         for card in cards { existing[card.account.id] = card }
@@ -338,7 +372,7 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
             card.host.removeFromParent()
         }
         cards = ordered
-        for card in ordered { cardsView.bringSubviewToFront(card) }
+        sortIntoPocket(tuck, force: true)
     }
 
     /// 详情打开时卡片换了位置（停用 / 启用）：详情保持打开，按新位置重新区分上面和下面的卡；卡片没了就直接关闭
@@ -367,10 +401,12 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         super.viewDidLayoutSubviews()
         if let window = view.window { safeTop = window.safeAreaInsets.top }
         let bounds = view.bounds
-        // 只改尺寸和中心：详情列表返回时带着下移的变换，这时不能设 frame；滚动区的 bounds 原点是滚动位置，不能动。
-        // 详情列表和卡片一样宽（系统的滑动按钮贴着格子右边）
+        geometry = PocketGeometry(viewport: bounds.width, safeTop: safeTop)
+        // 只改尺寸和中心：详情列表返回时带着下移的变换、卡包打开详情时带着上移的变换，这时不能设 frame；
+        // 滚动区的 bounds 原点是滚动位置，不能动。详情列表和卡片一样宽（系统的滑动按钮贴着格子右边）。
+        // 卡包铺满卡片这一层，塞进去的卡和外面的卡用同一套坐标
         let listSize = CGSize(width: AppLayout.cardWidth(bounds.width), height: bounds.height)
-        let sizes: [(UIView, CGSize)] = [(detailList.tableView, listSize), (stackScroll, bounds.size), (cardsView, bounds.size)]
+        let sizes: [(UIView, CGSize)] = [(detailList.tableView, listSize), (stackScroll, bounds.size), (cardsView, bounds.size), (pocket, bounds.size)]
         for (subview, size) in sizes {
             if subview.bounds.size != size { subview.bounds.size = size }
             subview.center = CGPoint(x: bounds.midX, y: bounds.midY)
@@ -379,9 +415,12 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
             laidOutWidth = bounds.width
             detailList.invalidateSizes()
         }
-        // 和资产页标题「资产」同一行：状态栏下面 2pt
-        let barFrame = CGRect(x: AppLayout.cardInset, y: safeTop + 2, width: bounds.width - 2 * AppLayout.cardInset, height: WalletTopBar.height)
+        // 详情里按钮在状态栏下面 2pt 那一行；卡包里「+ 更多」贴着卡包正面的右上角，离右边和离上边一样远
+        let inset = AppLayout.cardInset, barTop = safeTop + 2
+        let stackTop = geometry.pocket.minY + PocketGeometry.margin - barTop
+        let barFrame = CGRect(x: inset, y: barTop, width: bounds.width - 2 * inset, height: WalletTopBar.height + stackTop)
         if topBar.frame != barFrame { topBar.frame = barFrame }
+        topBar.setStackOffset(top: stackTop, trailing: barFrame.maxX - (geometry.pocket.maxX - PocketGeometry.margin))
         layoutStack()
     }
 
@@ -391,111 +430,135 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
             active: activeCount,
             archived: accounts.count - activeCount,
             cardHeight: AppLayout.cardHeight(width),
-            peek: AppLayout.peek(width)
+            peek: AppLayout.peek(width),
+            lead: activeCount == 0 ? placeholderHeight : 0,
+            // 塞一张卡要滑的距离：这张卡要走的路（外面那一叠的顶端到卡包里）的一半
+            step: ((geometry.outsideTop - geometry.slotTop) / 2).rounded()
         )
     }
 
-    /// 标题区、「已停用」标题、卡包内容高度和所有卡片的位置
+    /// 现在塞进去了几张
+    private var tuck: PocketTuck {
+        let layout = stackLayout
+        return PocketTuck(scroll: stackScroll.contentOffset.y, step: layout.step, count: layout.count)
+    }
+
+    /// 卡包里（没打开详情时）这一刻各处的位置
+    private var positions: StackPositions {
+        StackPositions(geometry: geometry, layout: stackLayout, tuck: tuck)
+    }
+
+    /// 卡包、占位、能滑多远和所有卡片的位置
     private func layoutStack() {
         let width = view.bounds.width
         guard width > 0 else { return }
-        let inset = AppLayout.cardInset
-        let contentWidth = AppLayout.cardWidth(width)
-
-        if stackScroll.contentInset.top != safeTop {
-            let scrolled = stackScroll.contentOffset.y + stackScroll.contentInset.top
-            stackScroll.contentInset.top = safeTop
-            stackScroll.contentOffset.y = scrolled - safeTop
-        }
+        // 卡片数量、尺寸可能变了：下面改滚动位置不算塞进、拿出了一张
+        lastTuck = nil
         detailList.setTopInset(safeTop)
+        pocket.layout(geometry)
+        faceHost.view.frame = pocket.faceView.bounds
+        placeholderHeight = activeCount > 0 ? 0 : placeholderHost
+            .sizeThatFits(in: CGSize(width: AppLayout.cardWidth(width), height: .greatestFiniteMagnitude)).height.rounded(.up)
 
-        let fitted = headerHost.sizeThatFits(in: CGSize(width: contentWidth, height: .greatestFiniteMagnitude)).height.rounded(.up)
-        headerHeight = renderedHeaderHeight ?? fitted
-        place(headerHost.view, CGRect(x: inset, y: 0, width: contentWidth, height: headerHeight))
-        placeTitle()
         let layout = stackLayout
-        archivedTitleHost.view.isHidden = layout.archived == 0
-        place(archivedTitleHost.view, CGRect(x: inset, y: headerHeight + layout.archivedTitleY, width: contentWidth, height: StackLayout.sectionTitleHeight))
-        // 下方留白在标签栏下面（页面铺满屏幕）
-        stackScroll.contentSize = CGSize(width: width, height: headerHeight + layout.height + 120)
+        // 滚动区的内容只是用来滑的：比页面高多少，就能塞进去几张（最后一张不塞）
+        stackScroll.contentSize = CGSize(width: width, height: view.bounds.height + layout.maxScroll)
         if selectedIndex == nil, !stackScroll.isDragging, !stackScroll.isDecelerating {
-            // 卡片变少、内容变短时不停在内容外面（手指拖动和惯性滚动时不打断）
-            let maxOffset = max(-safeTop, stackScroll.contentSize.height - stackScroll.bounds.height)
-            if stackScroll.contentOffset.y > maxOffset { stackScroll.contentOffset.y = maxOffset }
+            // 卡片变少时不停在内容外面（手指拖动和惯性滚动时不打断）
+            if stackScroll.contentOffset.y > layout.maxScroll { stackScroll.contentOffset.y = layout.maxScroll }
         }
 
-        let size = CGSize(width: contentWidth, height: layout.cardHeight)
+        let size = CGSize(width: AppLayout.cardWidth(width), height: layout.cardHeight)
         for card in cards where card.bounds.size != size {
             card.bounds = CGRect(origin: .zero, size: size)
         }
         placeCards()
-        updateCardElements(layout)
+        rebuildAccessibility()
         settleAtTop(animated: false)
+        lastTuck = tuck.progress
     }
 
-    /// 用 bounds 和 center 摆放：视图可能带着变换（标题区淡出时上移），这时不能直接设 frame
+    /// 用 bounds 和 center 摆放：视图可能带着变换（打开详情时上移淡出），这时不能直接设 frame
     private func place(_ view: UIView, _ rect: CGRect) {
         if view.bounds.size != rect.size { view.bounds = CGRect(origin: .zero, size: rect.size) }
         view.center = CGPoint(x: rect.midX, y: rect.midY)
     }
 
-    /// 「资产」跟着卡包往上滚；在顶部往下拉时留在原位（和其他标签页的标题一样），滚动区拉开多少就往回移多少
-    private func placeTitle() {
-        let scrolled = stackScroll.contentOffset.y + stackScroll.contentInset.top
-        place(titleBar, CGRect(
-            x: AppLayout.cardInset,
-            y: WalletHeader.titleTop + min(0, scrolled),
-            width: AppLayout.cardWidth(view.bounds.width),
-            height: GlassControls.size
-        ))
-    }
-
     // MARK: 卡片位置
 
     private enum CardRole {
-        /// 卡包里按顺序叠放
+        /// 卡包里：外面的一叠，或者塞在卡包里
         case resting
         /// 选中的卡：在详情顶部，跟详情滚动
         case selected
-        /// 选中卡上面的卡：收在选中卡后面，缩小并向里倾斜，最后隐藏
+        /// 选中卡上面、在外面的卡：收在选中卡后面，缩小，最后隐藏
         case behind
         /// 选中卡下面的卡：落出屏幕
         case below
+        /// 详情打开时塞在卡包里的卡：不动，跟卡包一起淡出
+        case tucked
     }
 
-    private func role(_ index: Int) -> CardRole {
+    private func role(_ index: Int, _ tuck: PocketTuck? = nil) -> CardRole {
         guard let selectedIndex else { return .resting }
         if index == selectedIndex { return .selected }
+        if (tuck ?? self.tuck).amount(index) > 0 { return .tucked }
         return index < selectedIndex ? .behind : .below
     }
-
-    /// 卡包顶端（第一张卡的上边缘）在屏幕上的位置
-    private var pileTop: CGFloat { headerHeight - stackScroll.contentOffset.y }
 
     /// 详情里卡片上边缘在屏幕上的位置：跟着详情往上滚；在顶部往下拉时不动
     private var detailCardTop: CGFloat { safeTop + AppLayout.detailTop - max(0, detailList.scrolledDistance) }
 
-    private func cardTop(_ index: Int, _ layout: StackLayout) -> CGFloat {
-        switch role(index) {
-        case .resting: pileTop + layout.restY(index)
+    private func cardTop(_ index: Int, _ role: CardRole, _ positions: StackPositions) -> CGFloat {
+        switch role {
+        case .resting, .tucked: positions.cardTop(index)
         case .selected, .behind: detailCardTop
-        case .below: pileTop + layout.restY(index) + dropDistance
+        case .below: positions.cardTop(index) + dropDistance
         }
     }
 
     /// 按当前状态把卡片放到位：只改模型位置，不加动画，进行中的叠加动画继续叠在上面。
-    /// 滚动时每一帧调用，卡片和滚动区在同一帧移动
+    /// 滚动时每一帧调用，卡片和滚动在同一帧移动
     private func placeCards(only roles: Set<CardRole>? = nil) {
-        guard !cards.isEmpty else { return }
-        let layout = stackLayout
+        let positions = self.positions
         let x = cardsView.bounds.midX
         UIView.performWithoutAnimation {
             for (index, card) in cards.enumerated() {
-                if let roles, !roles.contains(role(index)) { continue }
-                card.center = CGPoint(x: x, y: cardTop(index, layout) + card.bounds.height / 2)
+                let cardRole = role(index, positions.tuck)
+                if let roles, !roles.contains(cardRole) { continue }
+                card.center = CGPoint(x: x, y: cardTop(index, cardRole, positions) + card.bounds.height / 2)
             }
         }
-        cullCards()
+        sortIntoPocket(positions.tuck)
+        placeStackItems(positions)
+        cullCards(positions)
+        positionAccessibility(positions)
+    }
+
+    /// 塞进去（哪怕一点点）的卡放进卡包里（衬里上面、正面下面），打开详情时跟着卡包一起淡出；其余的卡在卡包上面。
+    /// 两边都是后面的卡压着前面的卡。一张卡在卡包下面开始往里塞，这时换到卡包里，看不出来。只在有卡进出时重排
+    private func sortIntoPocket(_ tuck: PocketTuck, force: Bool = false) {
+        guard force || cards.indices.contains(where: { (cards[$0].superview === pocket.tuckedCards) != (tuck.amount($0) > 0) }) else { return }
+        for (index, card) in cards.enumerated() {
+            (tuck.amount(index) > 0 ? pocket.tuckedCards : cardsView).addSubview(card)
+        }
+    }
+
+    /// 「添加账户」占位和「已停用」标题跟着外面那一叠移动（它们在滚动区里，按滚动位置换算）。
+    /// 滚动区在卡包下面，它们往上移到卡包后面就被挡住；整个过了卡包下沿就不再画
+    private func placeStackItems(_ positions: StackPositions) {
+        let inset = AppLayout.cardInset, width = AppLayout.cardWidth(view.bounds.width)
+        let scrolled = stackScroll.contentOffset.y
+        let layout = positions.layout
+        let items: [(UIView, CGFloat, CGFloat, Bool)] = [
+            (placeholderHost.view, positions.outsideTop, layout.lead, activeCount == 0),
+            (archivedTitleHost.view, positions.outsideTop + layout.archivedTitleY, StackLayout.sectionTitleHeight, layout.archived > 0),
+        ]
+        for (item, top, height, used) in items {
+            let shown = used && top + height > geometry.pocket.maxY
+            if item.isHidden == shown { item.isHidden = !shown }
+            if shown { place(item, CGRect(x: inset, y: top + scrolled, width: width, height: height)) }
+        }
     }
 
     /// 卡片上边缘在 `top` 时，有没有一部分在屏幕上（多算一点阴影）
@@ -504,33 +567,69 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         return top < view.bounds.height + margin && top + layout.cardHeight > -margin
     }
 
-    /// 屏幕外的卡、透明的卡隐藏起来，不参与绘制；转场途中要显示的卡除外
-    private func cullCards() {
-        let layout = stackLayout
-        for card in cards {
-            let shown = transitionCards.contains(ObjectIdentifier(card))
-                || (card.layer.opacity > 0 && isOnScreen(top: card.center.y - card.bounds.height / 2, layout))
+    /// 屏幕外的卡、透明的卡、卡包里被后塞进去的卡挡住的卡隐藏起来，不参与绘制（阴影也不会越叠越重）；转场途中要显示的卡除外
+    private func cullCards(_ positions: StackPositions) {
+        let tuck = positions.tuck, topSeated = tuck.topSeated
+        for (index, card) in cards.enumerated() {
+            let covered = tuck.amount(index) >= 1 && topSeated.map { index < $0 } == true
+            let shown = !covered && (transitionCards.contains(ObjectIdentifier(card))
+                || (card.layer.opacity > 0 && isOnScreen(top: card.center.y - card.bounds.height / 2, positions.layout)))
             if card.isHidden == shown { card.isHidden = !shown }
         }
     }
 
-    /// 转场停稳后：不再特别保留哪张卡，只显示屏幕上的
+    /// 转场停稳后：不再特别保留哪张卡，只显示屏幕上的。打开了详情时卡包已经淡出，连同里面的卡都不画了
     private func finishTransition(_ token: Int) {
         guard token == motionToken else { return }
         transitionCards = []
-        cullCards()
+        pocket.isHidden = selectedIndex != nil
+        cullCards(positions)
         settleAtTop(animated: true)
+        snapIfIdle()
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        placeTitle()
-        placeCards(only: [.resting, .below])
+        placeCards(only: [.resting, .below, .tucked])
+        tuckFeedback()
     }
 
-    /// 再点一次标签栏的「资产」：卡包滚回顶部（和其他标签页的系统行为一样）。卡包是 UIKit 的滚动区，系统不会替它滚
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        // 手指一拖，进行中的滚动动画就停了
+        stackScrollTarget = nil
+        tuckHaptic.prepare()
+    }
+
+    /// 松手后停在整张的位置：一张卡要么塞好，要么完全在外面。惯性滚动照常，快速一划可以接连塞好几张，还是一张一张地塞
+    func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+        let layout = stackLayout
+        let target = targetContentOffset.pointee.y
+        guard layout.step > 0, target > 0, target < layout.maxScroll else { return }
+        targetContentOffset.pointee.y = (target / layout.step).rounded() * layout.step
+    }
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        stackScrollTarget = nil
+        snapIfIdle()
+    }
+
+    /// 一张卡塞好、或者完全拿出来时震一下（越过整张的位置）。
+    /// 往里塞越过 k：第 k - 1 张塞好了；往外拿越过 k：第 k 张完全出来了（最后一张不进卡包，不算）
+    private func tuckFeedback() {
+        let progress = tuck.progress
+        defer { lastTuck = progress }
+        guard selectedIndex == nil, let last = lastTuck, progress != last else { return }
+        let crossed = progress > last
+            ? progress.rounded(.down) > last
+            : progress.rounded(.up) < last && progress.rounded(.up) <= CGFloat(accounts.count - 2)
+        guard crossed else { return }
+        tuckHaptic.impactOccurred()
+        tuckHaptic.prepare()
+    }
+
+    /// 再点一次标签栏的「资产」：塞进去的卡都拿出来（和其他标签页的系统行为一样回到顶部）。卡包是 UIKit 的滚动区，系统不会替它滚
     func scrollToTop() {
         guard selectedIndex == nil else { return }
-        stackScroll.setContentOffset(CGPoint(x: 0, y: -stackScroll.contentInset.top), animated: true)
+        scrollStack(to: 0)
     }
 
     private func detailScrolled() {
@@ -541,13 +640,18 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     private func openCard(_ index: Int) {
         guard selectedIndex == nil, cards.indices.contains(index) else { return }
+        // 读屏直接打开塞在卡包里的卡：先不带动画把它拿出来，变成外面的第一张
+        if tuck.amount(index) > 0 {
+            stackScroll.setContentOffset(CGPoint(x: 0, y: CGFloat(index) * stackLayout.step), animated: false)
+        }
         motionToken += 1
         let token = motionToken
         let signpost = AppServices.signposter.beginInterval("DetailOpen")
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
         let account = accounts[index]
 
-        // 卡包停在当前位置，之后不接收触摸
+        // 滚动区停在当前位置，之后不接收触摸；塞在卡包里的卡不动，跟卡包一起淡出
+        stackScrollTarget = nil
         stackScroll.setContentOffset(stackScroll.contentOffset, animated: false)
         stackScroll.isUserInteractionEnabled = false
         stackScroll.scrollsToTop = false
@@ -557,7 +661,7 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         let wasShown = cards.map { !$0.isHidden }
         selectedIndex = index
         behindFollowsScroll = true
-        dropDistance = view.bounds.height + max(0, -pileTop)
+        dropDistance = view.bounds.height
         detailList.open(account)
         // 和动画同一次提交：卡面从第一帧起就是账户主币种（原币种）的余额
         refreshCard(at: index)
@@ -592,7 +696,7 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
                 CardMotion.setOpacity(layer, 0, timing: .easeIn(0.15), delay: 0.25)
             case .below:
                 CardMotion.addMove(layer, deltaY: delta, timing: reduceMotion ? transition : CardMotion.drop)
-            case .resting:
+            case .resting, .tucked:
                 break
             }
         }
@@ -647,6 +751,8 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         // 收在后面的卡已透明，先不带动画摆到选中卡的位置，再和它一起回去
         detailList.stopScrolling()
         placeCards(only: [.selected, .behind])
+        // 卡包从这一帧起重新画出来，淡入在后面（`setHeaderShown`）
+        pocket.isHidden = false
         let roles = cards.indices.map { role($0) }
         let before = cards.map(\.center.y)
         let closing = selectedIndex
@@ -655,8 +761,10 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         if let closing { refreshCard(at: closing) }
         behindFollowsScroll = false
         // 只有回到屏幕上的卡做动画；回到屏幕外的直接放回卡包
-        let layout = stackLayout
-        let moving = Set(cards.indices.filter { roles[$0] == .selected || isOnScreen(top: cardTop($0, layout), layout) })
+        let positions = self.positions
+        let moving = Set(cards.indices.filter {
+            roles[$0] == .selected || isOnScreen(top: cardTop($0, .resting, positions), positions.layout)
+        })
         transitionCards = Set(moving.map { ObjectIdentifier(cards[$0]) })
         placeCards()
 
@@ -682,7 +790,7 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
                 // 稍晚一点，让详情内容先开始退下。下面的卡走得最远（一整屏多）：带回弹的弹簧会冲过头 4pt 左右再退回来，
                 // 正好在快收完的时候，和选中的卡错开，看起来顿一下，所以用不回弹的弹簧
                 CardMotion.addMove(layer, deltaY: delta, timing: transition, delay: reduceMotion ? 0 : CardMotion.riseDelay)
-            case .resting:
+            case .resting, .tucked:
                 break
             }
         }
@@ -714,6 +822,7 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         selectedIndex = nil
         behindFollowsScroll = false
         transitionCards = []
+        pocket.isHidden = false
         for view in cards.map({ $0 as UIView }) + headerViews {
             view.layer.removeAllAnimations()
             view.layer.transform = CATransform3DIdentity
@@ -729,10 +838,10 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         Task { @MainActor [weak self] in self?.actions.selectionChanged(nil) }
     }
 
-    /// 「资产」、标题区和「已停用」标题
-    private var headerViews: [UIView] { [titleBar, headerHost.view, archivedTitleHost.view] }
+    /// 卡包（连同塞在里面的卡、正面上的数字）、「添加账户」占位和「已停用」标题
+    private var headerViews: [UIView] { [pocket, placeholderHost.view, archivedTitleHost.view] }
 
-    /// 这几块随详情打开向上淡出，返回时在卡片回位后淡入
+    /// 这几块随详情打开向上淡出，返回时在卡片回位后淡入。卡包整块淡出（组透明度），里面的卡不会透出衬里
     private func setHeaderShown(_ shown: Bool, reduceMotion: Bool) {
         let transition = CardMotion.transition(reduceMotion: reduceMotion)
         for view in headerViews {
@@ -743,9 +852,16 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     // MARK: 手势
 
+    /// 点外面的卡打开详情；点卡包正面看各币种明细；点拱下面露出来的卡（或衬里）拿出一张
     @objc private func stackTapped(_ recognizer: UITapGestureRecognizer) {
-        guard let index = cardIndex(at: recognizer.location(in: cardsView), roles: [.resting]) else { return }
-        openCard(index)
+        let point = recognizer.location(in: cardsView)
+        if let index = cardIndex(at: point, roles: [.resting]) {
+            openCard(index)
+        } else if geometry.faceContains(point) {
+            actions.openNetWorth()
+        } else if geometry.pocket.contains(point) {
+            takeOutOne()
+        }
     }
 
     @objc private func detailTapped(_ recognizer: UITapGestureRecognizer) {
@@ -762,9 +878,10 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
         if translation.x > 70, abs(translation.y) < 60, predicted > 140 { close() }
     }
 
-    /// 点按位置上最上层的卡，按卡片显示的位置找（动画途中也是）。卡包里后面的卡压在前面的卡上
+    /// 点按位置上最上层的卡，按卡片显示的位置找（动画途中也是）。外面一叠里后面的卡压在前面的卡上；
+    /// 塞在卡包里的卡不算（点它是拿出来，见 `stackTapped`）
     private func cardIndex(at point: CGPoint, roles: Set<CardRole>) -> Int? {
-        for index in cards.indices.reversed() where roles.contains(role(index)) {
+        for index in cards.indices.reversed() where roles.contains(role(index)) && cards[index].superview !== pocket.tuckedCards {
             let layer = cards[index].layer
             let shown = layer.presentation() ?? layer
             if shown.opacity > 0.5, shown.frame.contains(point) { return index }
@@ -774,8 +891,9 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         if gestureRecognizer === stackTap {
-            // 卡包正在惯性滚动时，点一下只是让它停下
-            return !stackScroll.isDecelerating && cardIndex(at: touch.location(in: cardsView), roles: [.resting]) != nil
+            // 正在惯性滚动时，点一下只是让它停下（松手时推到整张的位置）
+            let point = touch.location(in: cardsView)
+            return !stackScroll.isDecelerating && (cardIndex(at: point, roles: [.resting]) != nil || geometry.pocket.contains(point))
         }
         if gestureRecognizer === detailTap {
             return cardIndex(at: touch.location(in: cardsView), roles: [.selected]) != nil
@@ -800,33 +918,53 @@ final class WalletController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     // MARK: 读屏
 
-    /// 卡包里每张卡一个读屏元素，放在卡包滚动区里（聚焦时系统会把那张卡滚到屏幕上），激活即打开
-    private func updateCardElements(_ layout: StackLayout) {
-        let inset = AppLayout.cardInset
-        let width = AppLayout.cardWidth(view.bounds.width)
-        let elements: [CardAccessibilityElement] = accounts.indices.map { index in
+    /// 读屏元素放在卡包的滚动区里：卡包正面（净资产，激活看各币种明细）、每张卡（激活打开，塞在卡包里的先拿出来）、
+    /// 「添加账户」占位和「已停用」标题。卡片或余额变了时重建
+    private func rebuildAccessibility() {
+        let layout = stackLayout
+        faceElement.accessibilityHint = L("查看各币种明细")
+        faceElement.accessibilityTraits = .button
+        faceElement.activate = { [weak self] in self?.actions.openNetWorth() }
+        cardElements = accounts.indices.map { index in
             let account = accounts[index]
             let element = CardAccessibilityElement(accessibilityContainer: stackScroll)
-            // 叠在下面的卡只露出上边一条；每叠最后一张整张露出
-            let last = index == layout.active - 1 || index == accounts.count - 1
-            element.accessibilityFrameInContainerSpace = CGRect(
-                x: inset,
-                y: headerHeight + layout.restY(index),
-                width: width,
-                height: last ? layout.cardHeight : layout.peek
-            )
             element.accessibilityLabel = L("\(account.spokenTitle)，\(cardBalance(account).text)")
             element.accessibilityHint = account.archived ? L("已停用，打开账户详情") : L("打开账户详情")
             element.accessibilityTraits = .button
             element.activate = { [weak self] in self?.openCard(index) }
             return element
         }
-        var ordered: [Any] = [titleBar]
-        if let header = headerHost.view { ordered.append(header) }
-        ordered += elements.prefix(layout.active).map { $0 as Any }
+        var ordered: [Any] = [faceElement]
+        if activeCount == 0, let placeholder = placeholderHost.view { ordered.append(placeholder) }
+        ordered += cardElements.prefix(layout.active).map { $0 as Any }
         if layout.archived > 0, let title = archivedTitleHost.view { ordered.append(title) }
-        ordered += elements.dropFirst(layout.active).map { $0 as Any }
+        ordered += cardElements.dropFirst(layout.active).map { $0 as Any }
         stackScroll.accessibilityElements = ordered
+        positionAccessibility(positions)
+    }
+
+    /// 读屏元素放在卡片现在露出来的地方：外面的卡是没被下一张压住的那一截，塞在卡包里的是正面下面露出的那一截。
+    /// 滚动区的坐标是屏幕位置加上滚动的距离
+    private func positionAccessibility(_ positions: StackPositions) {
+        guard cardElements.count == cards.count else { return }
+        let scrolled = stackScroll.contentOffset.y
+        let face = positions.geometry.face
+        faceElement.accessibilityFrameInContainerSpace = face.offsetBy(dx: 0, dy: scrolled)
+        for (index, element) in cardElements.enumerated() {
+            let card = cards[index]
+            var frame = CGRect(
+                x: card.center.x - card.bounds.width / 2, y: card.center.y - card.bounds.height / 2,
+                width: card.bounds.width, height: card.bounds.height
+            )
+            if positions.tuck.amount(index) > 0 {
+                let top = max(frame.minY, face.maxY)
+                frame = CGRect(x: frame.minX, y: top, width: frame.width, height: max(0, frame.maxY - top))
+            } else if cards.indices.contains(index + 1), positions.tuck.amount(index + 1) == 0 {
+                let next = cards[index + 1]
+                frame.size.height = max(0, min(frame.height, next.center.y - next.bounds.height / 2 - frame.minY))
+            }
+            element.accessibilityFrameInContainerSpace = frame.offsetBy(dx: 0, dy: scrolled)
+        }
     }
 
     private func announceScreenChange() {
@@ -902,25 +1040,81 @@ private final class CardAccessibilityElement: UIAccessibilityElement {
     }
 }
 
-/// 卡包里每张卡静止时的位置：使用中的卡从顶端开始叠放；已停用的卡在下面，中间隔一行「已停用」标题。
+/// 外面那一叠卡（还没有卡塞进去时）的排法：没有使用中的卡时最上面是「添加账户」占位；使用中的卡从顶端开始叠放；
+/// 已停用的卡在下面，中间隔一行「已停用」标题。
 private struct StackLayout {
     let active: Int
     let archived: Int
     let cardHeight: CGFloat
     let peek: CGFloat
+    /// 「添加账户」占位的高度（有使用中的卡时是 0）
+    let lead: CGFloat
+    /// 塞进一张卡要滑的距离
+    let step: CGFloat
 
     static let sectionTitleHeight: CGFloat = 64
+
+    var count: Int { active + archived }
 
     private func pileHeight(_ count: Int) -> CGFloat {
         count > 0 ? cardHeight + CGFloat(count - 1) * peek : 0
     }
 
-    var archivedTitleY: CGFloat { pileHeight(active) }
+    var archivedTitleY: CGFloat { lead + pileHeight(active) }
     private var archivedTop: CGFloat { archivedTitleY + Self.sectionTitleHeight }
 
+    /// 第 index 张卡离这一叠顶端多远
     func restY(_ index: Int) -> CGFloat {
-        index < active ? CGFloat(index) * peek : archivedTop + CGFloat(index - active) * peek
+        index < active ? lead + CGFloat(index) * peek : archivedTop + CGFloat(index - active) * peek
     }
 
-    var height: CGFloat { archived > 0 ? archivedTop + pileHeight(archived) : pileHeight(active) }
+    /// 能滑多远：除了最后一张，每张卡塞进去要滑一个 step
+    var maxScroll: CGFloat { CGFloat(max(0, count - 1)) * step }
+}
+
+/// 卡包里（没打开详情时）这一刻各处的位置（屏幕坐标）。
+/// 一张卡往里塞时，后面的卡一起往上补到它原来的位置，和塞卡同样的快慢；占位、标题跟着外面的卡走
+private struct StackPositions {
+    let geometry: PocketGeometry
+    let layout: StackLayout
+    let tuck: PocketTuck
+    /// 外面那一叠往上移了多少
+    let shift: CGFloat
+
+    init(geometry: PocketGeometry, layout: StackLayout, tuck: PocketTuck) {
+        self.geometry = geometry
+        self.layout = layout
+        self.tuck = tuck
+        guard layout.count > 0 else {
+            shift = 0
+            return
+        }
+        let seated = min(Int(tuck.progress.rounded(.down)), layout.count - 1)
+        let fraction = tuck.progress - CGFloat(seated)
+        var top = layout.restY(seated)
+        if fraction > 0, seated + 1 < layout.count {
+            top += (layout.restY(seated + 1) - top) * PocketTuck.ease(fraction)
+        }
+        shift = top - layout.restY(0)
+    }
+
+    /// 外面那一叠（占位或第一张卡）的上边缘；在最上面往下拉时跟着往下
+    var outsideTop: CGFloat { geometry.outsideTop - shift + tuck.pull }
+
+    /// 卡片上边缘：在外面时排在那一叠里；往里塞时从外面第一张的位置走进卡包
+    func cardTop(_ index: Int) -> CGFloat {
+        let amount = tuck.amount(index)
+        guard amount > 0 else { return outsideTop + layout.restY(index) }
+        let from = geometry.outsideTop + layout.restY(0)
+        return from + (geometry.slotTop - from) * PocketTuck.ease(amount)
+    }
+}
+
+/// 没有使用中的卡时外面那一叠最上面的「添加账户」
+private struct WalletPlaceholder: View {
+    let action: () -> Void
+
+    var body: some View {
+        EmptyWalletCard(action: action).appLocale()
+    }
 }

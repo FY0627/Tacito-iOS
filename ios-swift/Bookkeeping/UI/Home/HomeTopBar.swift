@@ -2,10 +2,12 @@ import SwiftUI
 import UIKit
 
 /// 首页顶部一行，放进 SwiftUI 的首页。搜索框里打的字和「全部 / 支出 / 收入 / 转帐」通过绑定交给首页去查；「+」是记一笔。
-/// 左边的标题是首页正在看的时间段（`title`），点开是换时间段的菜单（`periodMenu`）。
+/// 左边的标题是首页按什么看（`title`），点开是换时间段的菜单（`periodMenu`）。展开、收起搜索告诉首页（`searching`）。
 struct HomeTopBar: UIViewRepresentable {
     @Binding var query: String
     @Binding var scope: HomeView.SearchScope
+    /// 搜索框展开着：首页这时收起卡片和这段时间的流水，只列搜索结果
+    @Binding var searching: Bool
     let title: String
     let periodMenu: @MainActor () -> [UIMenuElement]
     let add: () -> Void
@@ -16,6 +18,7 @@ struct HomeTopBar: UIViewRepresentable {
 
     func updateUIView(_ view: HomeTopBarView, context: Context) {
         view.onQueryChange = { query = $0 }
+        view.onSearchingChange = { searching = $0 }
         view.onAdd = add
         view.onClose = {
             query = ""
@@ -39,7 +42,7 @@ struct HomeTopBar: UIViewRepresentable {
 
 /// 首页顶部一行（UIKit 液态玻璃，和资产页顶部按钮同一种做法，共用部分在 `GlassControls`）。
 ///
-/// 平时：左边大标题是正在看的时间段（「本月」「上周」，和资产页的「资产」一样的位置和字号，写不下时字缩小），
+/// 平时：左边大标题是按什么看（「周」「月」「季度」「年」「自定义」，和资产页的「资产」一样的位置和字号，写不下时字缩小），
 /// 后面一个小箭头，点开换时间段；右边「+」（记一笔）和搜索两个圆形按钮。
 /// 点搜索：「+」先像水滴一样并进右边的圆，紧接着搜索框从圆里向左分出来，最左边再分出「全部 / 支出 / 收入 / 转帐」的下拉按钮，
 /// 代替标题；右边的圆留在原地变成关闭按钮。
@@ -50,6 +53,8 @@ struct HomeTopBar: UIViewRepresentable {
 @MainActor
 final class HomeTopBarView: UIView, UITextFieldDelegate {
     var onQueryChange: (String) -> Void = { _ in }
+    /// 搜索框展开、收起
+    var onSearchingChange: (Bool) -> Void = { _ in }
     /// 关闭搜索：清空关键字，回到「全部」
     var onClose: () -> Void = {}
     /// 记一笔
@@ -166,6 +171,7 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
     private func setSearching(_ searching: Bool) {
         guard searching != isSearching else { return }
         isSearching = searching
+        onSearchingChange(searching)
         applyInteraction()
         if !searching {
             textField.resignFirstResponder()

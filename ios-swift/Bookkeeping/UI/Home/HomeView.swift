@@ -2,18 +2,20 @@ import SwiftUI
 import UIKit
 import BKModel
 
-/// 首页（原来的首页和统计合成一页）：上面一张结余卡片 + 柱状图，下面是全部账户的流水（按日期分组，分页加载）。
+/// 首页（原来的首页和统计合成一页）：上面一张结余卡片 + 柱状图，下面是这段时间全部账户的流水（按日期分组，分页加载）。
 /// 分组列表，不做下拉刷新（数据变了会自动更新）。
 ///
 /// 左上角的大标题是按什么看（周 / 月 / 季度 / 年 / 自定义，点开换），不分账户：全部账户换算成主要币种；具体哪几天写在卡片右上角。
 /// 卡片只写一个数：这段时间的结余（选了柱子时是那根柱子的）。每根柱子是一小段的结余：周看每天，月看每周，季度看每月，年看每季度；
 /// 正数黑色，负数灰色挂在零线下面（`BalanceChart`）。
 /// 在卡片上左右滑翻上一段 / 下一段（UIKit 的分页滚动，和主屏幕翻页一样，`BalancePager`），翻到现在和最早一笔流水为止。
-/// 点一根柱子选中（不震），再点一次取消；选中时下面的流水换成那一段的支出分类和收入分类，点分类进去看小类和每一笔（`CategoryStatsView`）。
+/// 下面的流水跟着卡片走：翻到哪一段列哪一段的；选中一根柱子时先列那一段的支出分类、收入分类（点进去看小类和每一笔，`CategoryStatsView`），
+/// 再列那一段的流水。点一根柱子选中（不震），再点一次取消。
 /// 一笔钱只占一行：转帐两边合成一行，合成的一单只占一行，手续费写在那一笔下面；失败、冻结的不在首页（在卡片详情里）。
 ///
 /// 顶部一行（`HomeTopBar`）和资产页一样：左边大标题（时间段），右边「记一笔」和搜索两个圆形玻璃按钮（不用系统导航栏，系统的大标题和按钮不在同一行）。
-/// 点搜索按钮展开搜索框，标题的位置变成「全部 / 支出 / 收入 / 转帐」的下拉按钮（不用打字也按它筛选，收起搜索回到全部）；
+/// 点搜索按钮展开搜索框，标题的位置变成「全部 / 支出 / 收入 / 转帐」的下拉按钮（不用打字也按它筛选，收起搜索回到全部）。
+/// 搜索不管卡片上是哪一段，在全部流水里查；展开搜索时卡片和这段时间的流水收起来，只列搜索结果（还没打字时列全部流水）；
 /// 可以按备注、交易对方、分类、金额、卡号尾号、银行查流水，只写整数的金额找差不多的（记不清几毛几分、大概多少）。
 /// 查过的条件记住结果，来回切换类型不重新查；数据变了才重新查。
 /// 按天分组，每一笔只写时间（日期在分组标题上），完整时间在流水详情里。
@@ -40,6 +42,13 @@ struct HomeView: View {
     @State private var swipe = RecordSwipeState()
     /// 每天的支出（换算成主要币种），写在首页每天的分组标题右边；搜索结果不写（那是当天全部的，不是搜到的）
     @State private var dayExpenses: [Date: Int64] = [:]
+    /// 搜索框展开着
+    @State private var searching = false
+    /// 卡片下面列的流水：这段时间（选了柱子时是那根柱子的）
+    @State private var feed: FeedPage?
+    /// 每段时间查过的流水（含翻到的页），翻回去马上有；数据变了的丢掉
+    @State private var feedCache: [FeedKey: FeedPage] = [:]
+    @State private var feedLoadingMore = false
     @AppStorage(ExchangeRateStore.primaryKey) private var primaryCurrency = CurrencyCode.cny.rawValue
 
     // MARK: 结余卡片的状态
@@ -105,9 +114,24 @@ struct HomeView: View {
         var income: [MonthStats.CategoryTotal]
     }
 
-    /// 每天的支出按这些重新算：翻到了更早的一天、数据变了、换了主要币种
+    /// 卡片下面列哪段时间的流水
+    struct FeedKey: Hashable {
+        var from: Date
+        var to: Date
+        /// 数据变了（删除、修改、新流水）重新查
+        var revision: Int
+    }
+
+    struct FeedPage {
+        var key: FeedKey
+        var rows: [RecordRow]
+        var hasMore: Bool
+    }
+
+    /// 每天的支出按这些重新算：换了时间段、数据变了、换了主要币种
     struct DayExpensesKey: Equatable {
-        var oldestDay: Date?
+        var from: Date
+        var to: Date
         var revision: Int
         var currency: String
     }
@@ -119,10 +143,11 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             List {
-                if filtering {
+                // 展开搜索：卡片和这段时间的流水收起来，只列搜索结果
+                if searching || filtering {
                     searchResults
                 } else {
-                    feed
+                    periodFeed
                 }
             }
             .listStyle(.insetGrouped)
@@ -139,7 +164,7 @@ struct HomeView: View {
             // 顶部一行固定在上面，列表从它下面滚过时垫一层磨砂背景（搜索展开时也一直在）。
             // 和资产页的标题行一样高、一样的位置：44pt 高，离状态栏 2pt
             .safeAreaBar(edge: .top) {
-                HomeTopBar(query: $query, scope: $scope, title: period.title, periodMenu: { periodMenu() }, add: { adding = true })
+                HomeTopBar(query: $query, scope: $scope, searching: $searching, title: period.title, periodMenu: { periodMenu() }, add: { adding = true })
                     .frame(height: HomeTopBarView.height)
                     .padding(.horizontal, AppLayout.cardInset)
                     .padding(.top, 2)
@@ -164,13 +189,10 @@ struct HomeView: View {
             .task(id: SearchKey(text: trimmedQuery, scope: scope, revision: store.revision)) {
                 await search(SearchKey(text: trimmedQuery, scope: scope, revision: store.revision))
             }
+            .task(id: feedKey) { await loadFeed(feedKey) }
             .task(id: dayExpensesKey) {
-                guard let oldest = dayExpensesKey.oldestDay,
-                      let end = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date())) else {
-                    dayExpenses = [:]
-                    return
-                }
-                dayExpenses = await store.dailyExpenses(from: oldest, to: max(end, oldest))
+                let key = dayExpensesKey
+                dayExpenses = await store.dailyExpenses(from: key.from, to: key.to)
             }
         }
     }
@@ -178,7 +200,7 @@ struct HomeView: View {
     // MARK: 流水
 
     @ViewBuilder
-    private var feed: some View {
+    private var periodFeed: some View {
         Section {
             // 不留系统的边距：左右翻时整页滑到卡片边上，边距在每一页里面
             BalancePager(
@@ -192,25 +214,74 @@ struct HomeView: View {
         }
         if let index = selectedIndex {
             categorySections(bars[index])
-        } else if store.homeRows.isEmpty {
-            Section("流水") { emptyState }
-        } else {
-            ForEach(RecordDay.group(store.homeRows), id: \.day) { group in
-                Section {
-                    ForEach(group.rows) { row in
-                        recordLink(row)
-                            .onAppear {
-                                if row.id == store.homeRows.last?.id { Task { await store.loadMoreHome() } }
-                            }
+        }
+        // 换了时间段、还没查出来时先留着上一段的（一般一下就有），不闪一下空白或「没有流水」
+        if let feed {
+            if feed.rows.isEmpty {
+                Section {} header: { Text("没有流水") }
+            } else {
+                ForEach(RecordDay.group(feed.rows), id: \.day) { group in
+                    Section {
+                        ForEach(group.rows) { row in
+                            recordLink(row)
+                                .onAppear {
+                                    if row.id == feed.rows.last?.id { Task { await loadMoreFeed() } }
+                                }
+                        }
+                    } header: {
+                        dayHeader(group)
                     }
-                } header: {
-                    dayHeader(group)
+                }
+                if feed.hasMore {
+                    ProgressView().frame(maxWidth: .infinity)
                 }
             }
-            if store.homeHasMore {
-                ProgressView().frame(maxWidth: .infinity)
-            }
         }
+    }
+
+    /// 卡片下面这段时间：选了柱子时是那根柱子的，否则是卡片上这一段
+    private var feedKey: FeedKey {
+        if let index = selectedIndex {
+            return FeedKey(from: bars[index].from, to: bars[index].to, revision: store.revision)
+        }
+        let r = period.range()
+        return FeedKey(from: r.from, to: r.to, revision: store.revision)
+    }
+
+    /// 首页的看法（已入账的，转帐、合成的一单只占一行，手续费合到那一笔下面），只要这段时间的
+    private static func feedFilter(_ key: FeedKey) -> RecordFilter {
+        var filter = LedgerStore.feedFilter
+        filter.from = key.from
+        filter.to = key.to
+        return filter
+    }
+
+    private func loadFeed(_ key: FeedKey) async {
+        feedCache = feedCache.filter { $0.key.revision == key.revision }
+        if let page = feedCache[key] {
+            feed = page
+            return
+        }
+        let rows = await store.records(Self.feedFilter(key), after: nil, limit: LedgerStore.pageSize)
+        guard !Task.isCancelled else { return }
+        let page = FeedPage(key: key, rows: rows, hasMore: rows.count == LedgerStore.pageSize)
+        if feedCache.count >= 24 { feedCache.removeAll() }
+        feedCache[key] = page
+        feed = page
+    }
+
+    private func loadMoreFeed() async {
+        guard let current = feed, current.hasMore, !feedLoadingMore, let last = current.rows.last else { return }
+        feedLoadingMore = true
+        defer { feedLoadingMore = false }
+        let more = await store.records(Self.feedFilter(current.key), after: last, limit: LedgerStore.pageSize)
+        guard feed?.key == current.key else { return }
+        let known = Set(current.rows.map(\.id))
+        let page = FeedPage(
+            key: current.key, rows: current.rows + more.filter { !known.contains($0.id) }, hasMore: more.count == LedgerStore.pageSize
+        )
+        feedCache[current.key] = page
+        feed = page
     }
 
     private func recordLink(_ row: RecordRow) -> some View {
@@ -238,17 +309,18 @@ struct HomeView: View {
     }
 
     private var dayExpensesKey: DayExpensesKey {
-        DayExpensesKey(
-            oldestDay: store.homeRows.last.map { Calendar.current.startOfDay(for: $0.record.effectiveAt) },
-            revision: store.revision, currency: primaryCurrency
-        )
+        let key = feedKey
+        return DayExpensesKey(from: key.from, to: key.to, revision: store.revision, currency: primaryCurrency)
     }
 
     // MARK: 搜索
 
     @ViewBuilder
     private var searchResults: some View {
-        if results.isEmpty {
+        if !filtering {
+            // 刚展开搜索、还没打字也没选类型：列全部流水（不管卡片上是哪一段）
+            allRecords
+        } else if results.isEmpty {
             if searched?.text == trimmedQuery, searched?.scope == scope {
                 if trimmedQuery.isEmpty {
                     ContentUnavailableView(scope.emptyTitle, systemImage: "magnifyingglass")
@@ -270,6 +342,28 @@ struct HomeView: View {
                 }
             }
             if resultsHaveMore {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    /// 全部流水（账本给的首页流水，分页加载）
+    @ViewBuilder
+    private var allRecords: some View {
+        if store.homeRows.isEmpty {
+            Section {} header: { Text("还没有流水") }
+        } else {
+            ForEach(RecordDay.group(store.homeRows), id: \.day) { group in
+                Section(group.title) {
+                    ForEach(group.rows) { row in
+                        recordLink(row)
+                            .onAppear {
+                                if row.id == store.homeRows.last?.id { Task { await store.loadMoreHome() } }
+                            }
+                    }
+                }
+            }
+            if store.homeHasMore {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
@@ -446,9 +540,5 @@ struct HomeView: View {
             }
             .padding(.vertical, 4)
         }
-    }
-
-    private var emptyState: some View {
-        ContentUnavailableView("还没有流水", systemImage: "list.bullet.rectangle")
     }
 }

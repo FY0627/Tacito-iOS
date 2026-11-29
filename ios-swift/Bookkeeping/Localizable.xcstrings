@@ -13553,6 +13553,28 @@
         }
       }
     },
+    "没有流水" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Transactions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有流水"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有明細"
+          }
+        }
+      }
+    },
     "没有添加这个电子钱包" : {
       "localizations" : {
         "en" : {

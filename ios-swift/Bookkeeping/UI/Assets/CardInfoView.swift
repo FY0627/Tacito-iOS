@@ -43,9 +43,10 @@ struct CardInfoView: View {
                 infoFields(account)
             }
 
-            if account.isCard {
+            // 添加时没填卡号的卡：没有完整卡号这一栏（卡号的末四位要和尾号一样，尾号又不能改），账号照样能填
+            if account.isCard, account.hasTail || editing || account.accountNumber != nil {
                 Section {
-                    if editing {
+                    if account.hasTail, editing {
                         TextField("完整卡号（选填）", text: $number)
                             .keyboardType(.numberPad)
                             .font(.body.monospacedDigit())
@@ -53,13 +54,13 @@ struct CardInfoView: View {
                                 let digits = String(value.filter { $0.isASCII && $0.isNumber }.prefix(19))
                                 if digits != value { number = digits }
                             }
-                    } else if let full = account.cardNumber {
+                    } else if account.hasTail, let full = account.cardNumber {
                         numberRow(full)
                         Button(copied ? "已复制" : "复制卡号", systemImage: copied ? "checkmark" : "doc.on.doc") {
                             UIPasteboard.general.string = full
                             copied = true
                         }
-                    } else {
+                    } else if account.hasTail {
                         LabeledContent("卡号", value: L("尾号 \(account.last4)"))
                     }
                     // 只写账号不写卡号尾号的通知（例如转账邮件）靠账号匹配；可以直接粘贴通知里打码的账号

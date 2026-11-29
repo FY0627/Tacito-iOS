@@ -26,14 +26,21 @@ extension CurrencyCode {
 }
 
 extension AccountLabel {
-    /// 「招商银行 ·0427」；现金、电子钱包写名称；已删除的账户写上「（已删除）」
+    /// 「招商银行 ·0427」；没填卡号的卡和现金、电子钱包写名称；已删除的账户写上「（已删除）」
     var localizedText: String {
-        let base = cardType.isCard ? "\(bankName.loc) ·\(last4)" : name.loc
+        let base = hasTail ? "\(bankName.loc) ·\(last4)" : localizedName
         return deleted ? L("\(base)（已删除）") : base
     }
 
     /// 合成一单那行里的简称：银行卡写银行，其他写名称
     var shortName: String { cardType.isCard ? bankName.loc : name.loc }
+
+    /// 账户名称：银行卡没改过的默认名称（「招商银行信用卡」）按选的语言重新拼，其他按名称查
+    var localizedName: String {
+        guard cardType.isCard, name == Account.defaultName(bankName: bankName, cardType: cardType) else { return name.loc }
+        let separator = AppLanguage.resolved == .english ? " " : ""
+        return bankName.loc + separator + cardType.displayName.loc
+    }
 }
 
 extension Account {
@@ -41,11 +48,7 @@ extension Account {
     var localizedBankName: String { bankName.loc }
 
     /// 账户名称：银行卡没改过的默认名称（「招商银行信用卡」）按选的语言重新拼，其他按名称查
-    var localizedName: String {
-        guard isCard, name == Account.defaultName(bankName: bankName, cardType: cardType) else { return name.loc }
-        let separator = AppLanguage.resolved == .english ? " " : ""
-        return localizedBankName + separator + cardType.displayName.loc
-    }
+    var localizedName: String { label.localizedName }
 }
 
 extension CategoryLabel {

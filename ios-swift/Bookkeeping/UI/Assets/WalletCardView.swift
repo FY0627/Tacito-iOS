@@ -113,10 +113,10 @@ struct WalletCardView: View {
             }
             Spacer(minLength: 0)
             HStack(alignment: .lastTextBaseline) {
-                if account.isCard {
+                if account.hasTail {
                     Text("•••• \(account.last4)").font(.system(size: 15 * s, weight: .semibold)).tracking(1.2)
                 } else {
-                    // 现金、电子钱包没有卡号
+                    // 现金、电子钱包、没填卡号的卡
                     Image(systemName: account.cardType.symbolName).font(.system(size: 17 * s, weight: .semibold)).opacity(0.85)
                 }
                 Spacer()

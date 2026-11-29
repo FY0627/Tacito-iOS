@@ -99,7 +99,8 @@ extension Account {
     /// 读屏用：「招商银行 借记卡 尾号0427」「现金」
     var spokenTitle: String {
         let type = cardType.displayName.loc
-        return isCard ? L("\(localizedBankName) \(type) 尾号\(last4)") : "\(name.loc) \(type)"
+        guard isCard else { return "\(name.loc) \(type)" }
+        return hasTail ? L("\(localizedBankName) \(type) 尾号\(last4)") : "\(localizedBankName) \(type)"
     }
 }
 

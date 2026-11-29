@@ -64,6 +64,9 @@ struct AccountManagerView: View {
                             store.reorderAccounts(ids)
                         }
                     }
+                    // 第一个账户离上面的按钮和流水详情一样近（`RecordDetailView`），不空一大块
+                    .contentMargins(.top, 6, for: .scrollContent)
+                    .environment(\.defaultMinListHeaderHeight, 14)
                 }
             }
             .navigationTitle("管理账户")
@@ -101,7 +104,7 @@ struct AccountSummaryRow: View {
                 .grayscale(enabled ? 0 : 1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.localizedName).lineLimit(1)
-                Text(account.isCard ? "\(account.localizedBankName) · \(account.cardType.displayName.loc) · \(account.last4)" : account.cardType.displayName.loc)
+                Text(account.subtitle)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -112,6 +115,15 @@ struct AccountSummaryRow: View {
                 Text("已停用").font(.footnote).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+extension Account {
+    /// 「招商银行 · 借记卡 · 0427」；没填卡号的卡不写尾号；现金、电子钱包写类型
+    var subtitle: String {
+        guard isCard else { return cardType.displayName.loc }
+        let parts = [localizedBankName, cardType.displayName.loc] + (hasTail ? [last4] : [])
+        return parts.joined(separator: " · ")
     }
 }
 

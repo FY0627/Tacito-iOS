@@ -31,6 +31,9 @@ struct PocketGeometry {
     }
 
     var face: CGRect { CGRect(x: pocket.minX, y: pocket.minY, width: pocket.width, height: faceHeight) }
+
+    /// 拱顶比正面两侧的下沿高出多少（正面上的内容要在拱顶上面）
+    static func archRise(faceHeight: CGFloat) -> CGFloat { faceHeight * archRatio }
     /// 塞好的卡的上边缘
     var slotTop: CGFloat { pocket.minY + Self.rim }
     /// 外面那一叠的上边缘
@@ -170,9 +173,10 @@ final class WalletPocketView: UIView {
     }
 }
 
-/// 卡包正面：净资产（大字）和「资产 ¥… 负债 ¥…」一行。
-/// 数字的中心和右上角玻璃按钮（`WalletTopBar`）的中心在同一条水平线上；数字离左边和离上边一样远（上边按数字的顶端算）。
-/// 点正面查看各币种明细（`WalletController` 识别点按）。
+/// 卡包正面：上面是净资产（大字），下面贴着拱顶是一整条「资产 + 负债」（`BalanceBar`：主题色是资产，淡的主题色是负债），
+/// 条下面左边写资产、右边写负债，和条的两段对着。数字在上、条在下，撑满正面，不再空着一大块。
+/// 数字的中心和右上角玻璃按钮（`WalletTopBar`）的中心在同一条水平线上；数字离左边和离上边一样远（上边按数字的顶端算），
+/// 条和下面一行左右也离边这么远。点正面查看各币种明细（`WalletController` 识别点按）。
 struct WalletPocketFace: View {
     let store: LedgerStore
     let rates: ExchangeRateStore
@@ -182,8 +186,12 @@ struct WalletPocketFace: View {
     var labelChanged: (String) -> Void = { _ in }
 
     @AppStorage(ExchangeRateStore.primaryKey) private var primaryCode = CurrencyCode.cny.rawValue
+    @AppStorage(ThemeColor.key) private var themeColor = ThemeColor.defaultValue
     /// 货币符号比数字小一号
     @ScaledMetric(relativeTo: .largeTitle) private var symbolSize: CGFloat = 25
+
+    /// 下面一行离拱顶多远
+    private static let archClearance: CGFloat = 10
 
     var body: some View {
         let main = NetWorth(store: store, rates: rates.rates, primary: CurrencyCode(primaryCode)).main
@@ -192,36 +200,48 @@ struct WalletPocketFace: View {
         let liabilities = Fmt.money(main.liabilities, main.currency)
         let label = [L("资产"), assets, L("负债"), liabilities].reduce(L("\(L("净资产"))，\(net)")) { L("\($0)，\($1)") }
         let metrics = Self.figureMetrics()
+        let tint = ThemeColor.color(stored: themeColor)
         // 数字顶端离正面上边多远：数字的中心对着按钮的中心
         let figureTop = PocketGeometry.buttonMargin + GlassControls.size / 2 - metrics.capHeight / 2
-        VStack(alignment: .leading, spacing: 16) {
-            Text(figure(net))
-                .font(.system(.largeTitle, design: .rounded).weight(.bold))
-                .monospacedDigit()
+        GeometryReader { proxy in
+            VStack(alignment: .leading, spacing: 0) {
+                Text(figure(net))
+                    .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    // 按钮离右边 `buttonMargin`，这一列离右边 `figureTop`
+                    .padding(.trailing, trailingReserve + PocketGeometry.buttonMargin - figureTop)
+                Spacer(minLength: 10)
+                BalanceBar(assets: main.assets, liabilities: main.liabilities, tint: tint)
+                HStack(alignment: .center, spacing: 12) {
+                    legend("资产", assets, tint)
+                    Spacer(minLength: 0)
+                    legend("负债", liabilities, tint.opacity(BalanceBar.liabilityOpacity))
+                }
                 .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .padding(.trailing, trailingReserve)
-            HStack(spacing: 20) {
-                pair("资产", assets)
-                pair("负债", liabilities)
+                .minimumScaleFactor(0.7)
+                .padding(.top, 8)
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            // 左边和上边一样远；上边按数字的顶端算，不是这一行的顶端。下面一行在拱顶上面
+            .padding(.horizontal, figureTop)
+            .padding(.top, max(0, figureTop - metrics.capInset))
+            .padding(.bottom, PocketGeometry.archRise(faceHeight: proxy.size.height) + Self.archClearance)
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
         }
-        // 左边和上边一样远；上边按数字的顶端算，不是这一行的顶端
-        .padding(.leading, figureTop)
-        .padding(.trailing, PocketGeometry.buttonMargin)
-        .padding(.top, max(0, figureTop - metrics.capInset))
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityHidden(true)
         .onChange(of: label, initial: true) { labelChanged(label) }
         .appLocale()
     }
 
-    private func pair(_ title: LocalizedStringKey, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(title).font(.footnote).foregroundStyle(.secondary)
-            Text(value).font(.subheadline).monospacedDigit()
+    /// 「● 资产 ¥…」：圆点是条上那一段的颜色
+    private func legend(_ title: LocalizedStringKey, _ value: String, _ color: Color) -> some View {
+        HStack(alignment: .center, spacing: 5) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(title).font(.footnote).foregroundStyle(.secondary)
+                Text(value).font(.subheadline).monospacedDigit()
+            }
         }
     }
 
@@ -252,6 +272,48 @@ struct WalletPocketFace: View {
         let bold = UIFont.systemFont(ofSize: size, weight: .bold)
         let font = bold.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? bold
         return (font.capHeight, max(0, font.ascender - font.capHeight))
+    }
+}
+
+/// 卡包正面的一整条：资产加负债是整条，左边主题色一段是资产，右边淡的主题色一段是负债，两段之间留一道缝。
+/// 很小的一段也至少有条那么宽（一个圆点），看得出来有；都是 0 时是一条灰色的空条
+struct BalanceBar: View {
+    let assets: Int64
+    let liabilities: Int64
+    let tint: Color
+
+    static let height: CGFloat = 8
+    /// 负债那段（和图例的圆点）：主题色淡下去多少
+    static let liabilityOpacity = 0.35
+    private static let gap: CGFloat = 2
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let assetWidth = Self.assetWidth(assets: assets, liabilities: liabilities, width: width)
+            if assets <= 0, liabilities <= 0 {
+                Rectangle().fill(Color(.tertiarySystemFill))
+            } else {
+                HStack(spacing: assets > 0 && liabilities > 0 ? Self.gap : 0) {
+                    Rectangle().fill(tint).frame(width: assetWidth)
+                    Rectangle().fill(tint.opacity(Self.liabilityOpacity))
+                }
+                // 金额变了时两段平滑地变长变短（只在余额变的时候，不在滚动时）
+                .animation(.smooth(duration: 0.4), value: assetWidth)
+            }
+        }
+        .frame(height: Self.height)
+        .clipShape(Capsule())
+    }
+
+    /// 资产那段多宽（总宽减去中间的缝，按金额分）
+    static func assetWidth(assets: Int64, liabilities: Int64, width: CGFloat) -> CGFloat {
+        let a = Double(max(assets, 0)), l = Double(max(liabilities, 0))
+        guard a > 0 else { return 0 }
+        guard l > 0 else { return width }
+        let usable = max(0, width - gap)
+        let share = usable * CGFloat(a / (a + l))
+        return min(max(share, height), max(height, usable - height))
     }
 }
 

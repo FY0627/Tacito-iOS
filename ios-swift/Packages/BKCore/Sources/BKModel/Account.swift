@@ -170,11 +170,15 @@ public struct Account: Identifiable, Hashable, Sendable, Codable {
         value.count == 4 && value.unicodeScalars.allSatisfy { $0.value >= 48 && $0.value <= 57 }
     }
 
-    /// 现金、电子钱包没有卡号：表里的尾号填这个占位，不参与匹配
+    /// 现金、电子钱包没有卡号：表里的尾号填这个占位，不参与匹配。
+    /// 添加银行卡时卡号是选填的，没填的也存成它（表里的尾号必须是 4 位数字），显示时不写尾号
     public static let placeholderLast4 = "0000"
 
     /// 银行卡（有尾号，参与自动记账匹配）
     public var isCard: Bool { cardType.isCard }
+
+    /// 填了卡号尾号的银行卡。尾号是「0000」的卡也算没填（和占位分不开），只是不显示尾号，匹配照旧
+    public var hasTail: Bool { label.hasTail }
 
     /// 通知里写的尾号是不是这张卡。邮储等只写后三位（「尾号017」）。
     /// 末尾带「*」的是最后几位不显示：兴业的「*1234*」是倒数第五到倒数第二位，记成「1234*」。

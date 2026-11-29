@@ -160,7 +160,7 @@ struct StatsView: View {
     private func menuName(_ account: Account) -> String {
         let name = account.localizedName
         let sameName = (store.accounts + store.archivedAccounts).contains { $0.id != account.id && $0.localizedName == name }
-        return sameName && account.isCard ? "\(name) ·\(account.last4)" : name
+        return sameName && account.hasTail ? "\(name) ·\(account.last4)" : name
     }
 
     /// 主要币种、这段时间用过的币种、账户里有的币种

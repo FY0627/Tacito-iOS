@@ -350,7 +350,11 @@ public struct AccountLabel: Hashable, Sendable {
         self.deleted = deleted
     }
 
-    public var text: String { (cardType.isCard ? "\(bankName) ·\(last4)" : name) + (deleted ? "（已删除）" : "") }
+    /// 填了卡号尾号的银行卡（没填的尾号存成占位的 `Account.placeholderLast4`）
+    public var hasTail: Bool { cardType.isCard && last4 != Account.placeholderLast4 }
+
+    /// 银行卡「招商银行 ·0427」，没填卡号的卡和现金、电子钱包写名称
+    public var text: String { (hasTail ? "\(bankName) ·\(last4)" : name) + (deleted ? "（已删除）" : "") }
 }
 
 /// 合成一单的其中一笔（首页那一行下面写「招行 700 + 信用卡 300」）

@@ -199,6 +199,28 @@
         }
       }
     },
+    "%@现金" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Cash"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@现金"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@現金"
+          }
+        }
+      }
+    },
     "%@的小类" : {
       "localizations" : {
         "en" : {
@@ -2355,6 +2377,28 @@
         }
       }
     },
+    "乐天支付" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rakuten Pay"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "乐天支付"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "樂天支付"
+          }
+        }
+      }
+    },
     "乐天银行" : {
       "localizations" : {
         "en" : {
@@ -2461,6 +2505,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "了結失敗：%@"
+          }
+        }
+      }
+    },
+    "云闪付" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UnionPay App"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "云闪付"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "雲閃付"
           }
         }
       }
@@ -3143,28 +3209,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你填寫的實際金額"
-          }
-        }
-      }
-    },
-    "例如 微信零钱、支付宝余额" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "e.g. WeChat Balance"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "例如 微信零钱、支付宝余额"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "例如 微信零錢、支付寶餘額"
           }
         }
       }
@@ -5181,6 +5225,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "卡號末四碼"
+          }
+        }
+      }
+    },
+    "卡号后四位（选填）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last 4 Digits (Optional)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "卡号后四位（选填）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "卡號末四碼（選填）"
           }
         }
       }
@@ -8815,6 +8881,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已經有一張同一銀行、同一末四碼的%@。"
+          }
+        }
+      }
+    },
+    "已经添加过没填卡号的%@。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ without a card number has already been added."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已经添加过没填卡号的%@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已經新增過沒填卡號的%@。"
           }
         }
       }
@@ -16721,6 +16809,28 @@
         }
       }
     },
+    "街口支付" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JKOPAY"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "街口支付"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "街口支付"
+          }
+        }
+      }
+    },
     "衣着" : {
       "localizations" : {
         "en" : {
@@ -17817,50 +17927,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "帳戶名稱"
-          }
-        }
-      }
-    },
-    "账户名称（可选）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Account Name (Optional)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "账户名称（可选）"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "帳戶名稱（選填）"
-          }
-        }
-      }
-    },
-    "账户类型" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Account Type"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "账户类型"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "帳戶類型"
           }
         }
       }
@@ -19828,7 +19894,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cards"
+            "value" : "Bank Card"
           }
         },
         "zh-Hans" : {
@@ -19841,6 +19907,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "銀行卡"
+          }
+        }
+      }
+    },
+    "银行卡、现金或电子钱包" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bank Card, Cash or E-Wallet"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "银行卡、现金或电子钱包"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "銀行卡、現金或電子錢包"
           }
         }
       }
@@ -19863,28 +19951,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "銀行卡帳戶"
-          }
-        }
-      }
-    },
-    "银行名称" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bank Name"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "银行名称"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "銀行名稱"
           }
         }
       }

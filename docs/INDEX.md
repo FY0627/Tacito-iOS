@@ -17,12 +17,12 @@
 | 记账结果通知、通知扩展选分类 | [自动记账/notifications](features/ios-swift-auto-bookkeeping/notifications.md)、[0020](decisions/0020-ios-swift-notification-category-picker.md) | `App/IngestNotifier.swift`、`ios-swift/NotificationContent/` |
 | 灵动岛选分类（实时活动） | [0024](decisions/0024-ios-swift-dynamic-island-category-picker.md) | `ios-swift/CategoryActivity/`、`ios-swift/Shared/`、`BKModel/LiveCategoryPicker.swift`、`App/LiveCategoryActivity.swift` |
 | 支出 / 收入 / 转帐、分类管理、合成转帐、统计、首页、校准余额 | [0014](decisions/0014-ios-swift-entry-types-and-categories.md) | `BKModel/{Categories,Records}.swift`、`UI/{Common,Home,Stats}/`、`UI/Profile/CategoryManagerView.swift` |
-| 修改 / 删除 / 搜索流水、外币扣款、按天存汇率、添加账户 | [0013](decisions/0013-ios-swift-record-editing-and-foreign-charges.md) | `UI/Common/{RecordRowView,RecordEditor,RecordSwipe}.swift`、`BKBackend/ChargeCalculator.swift` |
+| 修改 / 删除 / 搜索流水、外币扣款、按天存汇率、添加账户（名称联想类型：`UI/Assets/AccountSuggestions.swift`、`BKModel/AccountNameHints.swift`） | [0013](decisions/0013-ios-swift-record-editing-and-foreign-charges.md) | `UI/Common/{RecordRowView,RecordEditor,RecordSwipe}.swift`、`BKBackend/ChargeCalculator.swift` |
 | 多币种账户、主要币种、汇率导入 | [0011](decisions/0011-ios-swift-multi-currency-and-rates.md) | `App/ExchangeRateStore.swift`、`Intents/ImportExchangeRatesIntent.swift` |
 | 扣款币种、卡包换算成主要币种 | [0018](decisions/0018-ios-swift-charge-currency-and-converted-cards.md) | `BKModel/Records.swift`、`UI/Assets/` |
 | 卡包、卡号、卡面、管理账户 | [0010](decisions/0010-ios-swift-card-number-and-face.md) | `UI/{Assets,Shell}/`、`BKModel/BankCatalog.swift` |
 | 卡包转场卡顿、玻璃按钮（UIKit + Core Animation） | [0012](decisions/0012-ios-swift-wallet-core-animation.md) | `UI/Assets/{WalletController,CardMotion}.swift`、`UI/Common/GlassControls.swift` |
-| 卡包口袋、塞卡进卡包、塞卡震动、净资产 | [0012](decisions/0012-ios-swift-wallet-core-animation.md)（2026-11-29 补充） | `UI/Assets/{WalletPocket,WalletController,WalletTopBar}.swift` |
+| 卡包口袋、塞卡进卡包、塞卡震动、净资产、资产负债条 | [0012](decisions/0012-ios-swift-wallet-core-animation.md)（2026-11-29 补充） | `UI/Assets/{WalletPocket,WalletController,WalletTopBar}.swift` |
 | 表结构、迁移、事务、并发 | [0007](decisions/0007-ios-swift-sqlite.md) | `BKDatabase/` |
 | 导出（勾选导出哪几样）、导入 | [0019](decisions/0019-ios-swift-export-and-import.md) | `BKBackend/{DataExport,BackupImport,BackupExtras,ZipStore}.swift`、`UI/Profile/Data*View.swift` |
 | 导入账单对账（已撤回） | [0029](decisions/0029-ios-swift-statement-import.md) | — |

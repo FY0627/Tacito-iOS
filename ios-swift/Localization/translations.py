@@ -396,7 +396,7 @@ t("对方旁边找不到固定的字，换一段试试", "對象旁邊找不到�
 
 # MARK: 资产、卡包、卡片详情
 
-t("银行卡", "銀行卡", "Cards")
+t("银行卡", "銀行卡", "Bank Card")
 t("共 %lld 张", "共 %lld 張", P("%lld card", "%lld cards"))
 t("共 %lld 个", "共 %lld 個", P("%lld account", "%lld accounts"))
 t("已停用", "已停用", "Disabled")
@@ -452,16 +452,20 @@ t("小类", "子分類", "Subcategories")
 
 # MARK: 添加账户
 
-t("账户类型", "帳戶類型", "Account Type")
 t("银行", "銀行", "Bank")
-t("银行名称", "銀行名稱", "Bank Name")
 t("卡片", "卡片", "Card")
 t("卡号后四位", "卡號末四碼", "Last 4 Digits")
+t("卡号后四位（选填）", "卡號末四碼（選填）", "Last 4 Digits (Optional)")
+t("银行卡、现金或电子钱包", "銀行卡、現金或電子錢包", "Bank Card, Cash or E-Wallet")
+t("%@现金", "%@現金", "%@ Cash")
+t("已经添加过没填卡号的%@。", "已經新增過沒填卡號的%@。", "%@ without a card number has already been added.")
+# 名录里没有的电子钱包（`AccountSuggestions`）
+t("街口支付", "街口支付", "JKOPAY")
+t("乐天支付", "樂天支付", "Rakuten Pay")
+t("云闪付", "雲閃付", "UnionPay App")
 t("四位数字，保留开头的 0", "四位數字，保留開頭的 0", "Four digits, including any leading zero")
 t("卡类型", "卡片類型", "Card Type")
-t("账户名称（可选）", "帳戶名稱（選填）", "Account Name (Optional)")
 t("钱包", "錢包", "Wallet")
-t("例如 微信零钱、支付宝余额", "例如 微信零錢、支付寶餘額", "e.g. WeChat Balance")
 t("名称", "名稱", "Name")
 t("币种与初始余额", "幣別與期初餘額", "Currency & Opening Balance")
 t("主币种", "主要幣別", "Primary Currency")

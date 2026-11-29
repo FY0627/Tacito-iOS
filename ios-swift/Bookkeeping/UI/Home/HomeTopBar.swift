@@ -102,11 +102,12 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
         titleButton.menu = GlassControls.deferredMenu { [weak self] in self?.periodMenu() ?? [] }
         titleButton.contentHorizontalAlignment = .leading
         titleButton.accessibilityTraits.insert(.header)
-        addSubview(titleButton)
 
         container.frame = bounds
         container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(container)
+        // 标题放在玻璃的上面：玻璃铺满这一行，放在下面的话点标题点到的是玻璃
+        addSubview(titleButton)
         // 圆在最上面：平时点到的是它
         for glass in [addGlass, scopeGlass, fieldGlass, circleGlass] {
             container.contentView.addSubview(glass)

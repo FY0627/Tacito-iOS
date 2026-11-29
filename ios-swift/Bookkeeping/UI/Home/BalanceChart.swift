@@ -37,6 +37,8 @@ struct BalanceChart: View {
             }
         }
         .frame(height: Self.plotHeight + Self.labelGap + Self.labelHeight)
+        // 整张图画成一层交给 GPU（Metal）：左右翻时只是挪这一层，不用一根一根柱子重新合成
+        .drawingGroup()
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: values)
     }
 
@@ -98,75 +100,3 @@ struct BalanceChart: View {
     }
 }
 
-// MARK: 手势
-
-/// 左右滑翻上一段 / 下一段。用 UIKit 的拖动手势：只在横着滑时开始，竖着滑照常滚动列表
-struct ChartSwipeGesture: UIGestureRecognizerRepresentable {
-    /// 手指横着移动了多少
-    let changed: @MainActor (CGFloat) -> Void
-    /// 松手：移动了多少、速度
-    let ended: @MainActor (CGFloat, CGFloat) -> Void
-
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let pan = UIPanGestureRecognizer()
-        pan.delegate = context.coordinator
-        pan.maximumNumberOfTouches = 1
-        return pan
-    }
-
-    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        let x = recognizer.translation(in: recognizer.view).x
-        switch recognizer.state {
-        case .changed: changed(x)
-        case .ended: ended(x, recognizer.velocity(in: recognizer.view).x)
-        case .cancelled, .failed: ended(0, 0)
-        default: break
-        }
-    }
-
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
-
-    @MainActor
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
-            let v = pan.velocity(in: pan.view)
-            return abs(v.x) > abs(v.y) * 1.2
-        }
-
-        /// 和捏合一起时不抢
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            other is UIPinchGestureRecognizer
-        }
-    }
-}
-
-/// 双指捏合 / 张开：缩放到一定程度换一次时间段，接着捏可以再换一次
-struct ChartPinchGesture: UIGestureRecognizerRepresentable {
-    /// true 是捏合（换到更粗的时间段）；返回换成了没有
-    let step: @MainActor (Bool) -> Bool
-
-    func makeUIGestureRecognizer(context: Context) -> UIPinchGestureRecognizer {
-        let pinch = UIPinchGestureRecognizer()
-        pinch.delegate = context.coordinator
-        return pinch
-    }
-
-    func handleUIGestureRecognizerAction(_ recognizer: UIPinchGestureRecognizer, context: Context) {
-        guard recognizer.state == .changed else { return }
-        if recognizer.scale < 0.78 {
-            if step(true) { recognizer.scale = 1 }
-        } else if recognizer.scale > 1.3 {
-            if step(false) { recognizer.scale = 1 }
-        }
-    }
-
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
-
-    @MainActor
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            other is UIPanGestureRecognizer && !(other.view is UIScrollView)
-        }
-    }
-}

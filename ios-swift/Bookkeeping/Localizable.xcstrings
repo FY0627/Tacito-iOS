@@ -1343,28 +1343,6 @@
         }
       }
     },
-    "上一段" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Previous Period"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上一段"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上一段"
-          }
-        }
-      }
-    },
     "上下位置" : {
       "localizations" : {
         "en" : {
@@ -1581,28 +1559,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下"
-          }
-        }
-      }
-    },
-    "下一段" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Next Period"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "下一段"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "下一段"
           }
         }
       }

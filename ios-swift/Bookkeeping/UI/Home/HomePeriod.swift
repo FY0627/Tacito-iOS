@@ -1,26 +1,8 @@
 import Foundation
 
-/// 首页柱状图按什么时间段看。双指捏合换到更粗的（周 → 月 → 季度 → 年），张开换回更细的
+/// 首页柱状图按什么时间段看：周、月、季度、年
 enum ChartUnit: String, CaseIterable, Hashable {
     case week, month, quarter, year
-
-    var coarser: ChartUnit? {
-        switch self {
-        case .week: .month
-        case .month: .quarter
-        case .quarter: .year
-        case .year: nil
-        }
-    }
-
-    var finer: ChartUnit? {
-        switch self {
-        case .week: nil
-        case .month: .week
-        case .quarter: .month
-        case .year: .quarter
-        }
-    }
 
     /// 左上角菜单里的名字，也是当前这一段的标题
     var currentTitle: String {
@@ -70,20 +52,6 @@ enum ChartUnit: String, CaseIterable, Hashable {
         }
     }
 
-    /// 从 `from` 所在的这一段到 `to` 所在的这一段隔了几段（`to` 早就是负数）
-    func distance(from: Date, to: Date, calendar: Calendar) -> Int {
-        let a = start(of: from, calendar: calendar), b = start(of: to, calendar: calendar)
-        switch self {
-        case .week:
-            let days = calendar.dateComponents([.day], from: a, to: b).day ?? 0
-            return Int((Double(days) / 7).rounded())
-        case .month: return calendar.dateComponents([.month], from: a, to: b).month ?? 0
-        case .quarter: return (calendar.dateComponents([.month], from: a, to: b).month ?? 0) / 3
-        case .year: return calendar.dateComponents([.year], from: a, to: b).year ?? 0
-        }
-    }
-}
-
 /// 一根柱子的长度
 enum BarUnit: Hashable {
     case day, week, month, quarter
@@ -112,16 +80,6 @@ enum BarUnit: Hashable {
         if days <= 93 { return .week }
         if days <= 400 { return .month }
         return .quarter
-    }
-
-    /// 这种柱子对应的时间段：捏合、张开从自定义换到哪一种
-    var chartUnit: ChartUnit {
-        switch self {
-        case .day: .week
-        case .week: .month
-        case .month: .quarter
-        case .quarter: .year
-        }
     }
 
     /// 系统日历的季度（`.quarter`）不可靠，按月份算
@@ -303,27 +261,31 @@ enum HomePeriod: Hashable {
         return .custom(from: move(a), to: move(b))
     }
 
-    // MARK: 捏合
+    // MARK: 左右翻的每一页
 
-    /// 捏合（`coarser`）或张开换一种时间段，落在 `anchor` 所在的那一段（没给就是现在，或这段时间的开头）
-    func zoomed(coarser: Bool, anchor: Date?, now: Date = Date(), calendar: Calendar = .current) -> HomePeriod? {
-        let current: ChartUnit
+    /// 从最早一笔流水所在的那一段排到现在这一段，早的在左边（自定义：一样长的一段一段往前排）。
+    /// 只看是哪一种时间段，不看正在看的是哪一段：翻过去以后这一串不变，滚动位置不跳
+    func pages(oldest: Date?, now: Date = Date()) -> [HomePeriod] {
+        let limit = 520
+        var newest = self
         switch self {
-        case .unit(let unit, _): current = unit
-        case .custom: current = barUnit.chartUnit
+        case .unit(let unit, _):
+            newest = .unit(unit, offset: 0)
+        case .custom:
+            var steps = 0
+            while let next = newest.newer(now: now), steps < limit {
+                newest = next
+                steps += 1
+            }
         }
-        let target: ChartUnit?
-        if isCustom {
-            // 自定义：张开、捏合先换到柱子一样的那一种（按每天看的自定义 → 周）
-            target = coarser ? current.coarser ?? current : current
-        } else {
-            target = coarser ? current.coarser : current.finer
+        var result = [newest]
+        var cursor = newest
+        while let previous = cursor.older(oldest: oldest, now: now), result.count < limit {
+            result.append(previous)
+            cursor = previous
         }
-        guard let target else { return nil }
-        let r = range(now: now, calendar: calendar)
-        let date = anchor ?? ((r.from <= now && now < r.to) ? now : r.from)
-        let offset = min(0, target.distance(from: now, to: date, calendar: calendar))
-        let result = HomePeriod.unit(target, offset: offset)
-        return result == self ? nil : result
+        // 正在看的这段比最早一笔还早（自定义选到了没有记录的日子）：只有这一页
+        guard result.contains(self) else { return [self] }
+        return result.reversed()
     }
 }

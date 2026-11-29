@@ -5,11 +5,11 @@ import BKModel
 /// 首页（原来的首页和统计合成一页）：上面一张结余卡片 + 柱状图，下面是全部账户的流水（按日期分组，分页加载）。
 /// 分组列表，不做下拉刷新（数据变了会自动更新）。
 ///
-/// 左上角的大标题是正在看的时间段（本周 / 本月 / 本季度 / 今年 / 自定义，点开换），不分账户：全部账户换算成主要币种。
+/// 左上角的大标题是按什么看（周 / 月 / 季度 / 年 / 自定义，点开换），不分账户：全部账户换算成主要币种；具体哪几天写在卡片右上角。
 /// 卡片只写一个数：这段时间的结余（选了柱子时是那根柱子的）。每根柱子是一小段的结余：周看每天，月看每周，季度看每月，年看每季度；
 /// 正数黑色，负数灰色挂在零线下面（`BalanceChart`）。
-/// 在卡片上左右滑翻上一段 / 下一段（和主屏幕翻页一样跟着手指走、松手接着速度滑到位，`BalancePager`），翻到现在和最早一笔流水为止。
-/// 点一根柱子选中，再点一次取消；选中时下面的流水换成那一段的支出分类和收入分类，点分类进去看小类和每一笔（`CategoryStatsView`）。
+/// 在卡片上左右滑翻上一段 / 下一段（UIKit 的分页滚动，和主屏幕翻页一样，`BalancePager`），翻到现在和最早一笔流水为止。
+/// 点一根柱子选中（不震），再点一次取消；选中时下面的流水换成那一段的支出分类和收入分类，点分类进去看小类和每一笔（`CategoryStatsView`）。
 /// 一笔钱只占一行：转帐两边合成一行，合成的一单只占一行，手续费写在那一笔下面；失败、冻结的不在首页（在卡片详情里）。
 ///
 /// 顶部一行（`HomeTopBar`）和资产页一样：左边大标题（时间段），右边「记一笔」和搜索两个圆形玻璃按钮（不用系统导航栏，系统的大标题和按钮不在同一行）。
@@ -347,13 +347,15 @@ struct HomeView: View {
         period = next
     }
 
-    /// 左上角的菜单：本周、本月、本季度、今年，另起一组「自定义…」（选中时写自定义的日期）
+    /// 左上角的菜单：周、月、季度、年，另起一组「自定义…」。选了哪一种就停到现在这一段（往前翻了的再选一次回到现在）
     private func periodMenu() -> [UIMenuElement] {
         let presets: [UIMenuElement] = ChartUnit.allCases.map { unit in
             let option = HomePeriod.unit(unit, offset: 0)
-            return UIAction(title: unit.currentTitle, state: option == period ? .on : .off) { _ in select(option) }
+            let shown: Bool
+            if case .unit(let current, _) = period { shown = current == unit } else { shown = false }
+            return UIAction(title: unit.name, state: shown ? .on : .off) { _ in select(option) }
         }
-        let custom = UIAction(title: period.isCustom ? period.title : L("自定义…"), state: period.isCustom ? .on : .off) { _ in
+        let custom = UIAction(title: L("自定义…"), state: period.isCustom ? .on : .off) { _ in
             choosingCustom = true
         }
         return presets + [UIMenu(options: .displayInline, children: [custom])]

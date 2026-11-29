@@ -949,6 +949,10 @@ t("取消搜索", "取消搜尋", "Cancel Search")
 
 # 首页和统计合成一页：时间段、柱状图
 t("本季度", "本季", "This Quarter")
+t("周", "週", "Week")
+t("月", "月", "Month")
+t("季度", "季", "Quarter")
+t("年", "年", "Year")
 t("上周", "上週", "Last Week")
 t("上季度", "上一季", "Last Quarter")
 t("去年", "去年", "Last Year")

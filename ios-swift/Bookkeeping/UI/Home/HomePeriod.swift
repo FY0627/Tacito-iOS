@@ -4,22 +4,13 @@ import Foundation
 enum ChartUnit: String, CaseIterable, Hashable {
     case week, month, quarter, year
 
-    /// 左上角菜单里的名字，也是当前这一段的标题
-    var currentTitle: String {
+    /// 左上角的标题、菜单里的名字：周、月、季度、年（具体哪几天写在卡片右上角）
+    var name: String {
         switch self {
-        case .week: L("本周")
-        case .month: L("本月")
-        case .quarter: L("本季度")
-        case .year: L("今年")
-        }
-    }
-
-    var previousTitle: String {
-        switch self {
-        case .week: L("上周")
-        case .month: L("上月")
-        case .quarter: L("上季度")
-        case .year: L("去年")
+        case .week: L("周")
+        case .month: L("月")
+        case .quarter: L("季度")
+        case .year: L("年")
         }
     }
 
@@ -77,14 +68,13 @@ enum BarUnit: Hashable {
         }
     }
 
-    /// 自定义时间段按天数挑柱子，和本周（每天）、本月（每周）、本季度（每月）、今年（每季度）差不多密，柱子下面的字都写得下：
-    /// 两周以内看每天（最多 14 根）；50 天以内看每周、200 天以内看每月、640 天以内看每季度（不管从哪天开始都不超过 8 根）；再长看每年。
+    /// 自定义时间段按天数挑柱子，一张图只用一种：两周以内看每天（最多 14 根），50 天以内看每周（最多 8 根），
+    /// 一年以内看每月（最多 13 根），再长看每年。不用季度：跨年的季度分不清是哪一年的。
     /// 只看天数：一样长的前后几段翻过去，柱子还是同一种
     static func fitting(days: Int) -> BarUnit {
         if days <= 14 { return .day }
         if days <= 50 { return .week }
-        if days <= 200 { return .month }
-        if days <= 640 { return .quarter }
+        if days <= 366 { return .month }
         return .year
     }
 
@@ -107,44 +97,26 @@ struct ChartBar: Hashable, Identifiable {
     /// 最后一天
     var last: Date { Calendar.current.date(byAdding: .day, value: -1, to: to) ?? from }
 
-    /// 选中时卡片上写的：「11月5日 周三」「11月3日–9日」「2026年10月」「2026年第4季度」「2026年」。
-    /// 自定义时间段两头的柱子可能不满一整个月、季度、年，写具体是哪几天
+    /// 选中时卡片右上角写的：一天写「11月5日 周三」，别的都写哪几天到哪几天（「11月3日至9日」「10月1日至31日」），和没选时写这一段一样
     var title: String {
-        let calendar = Calendar.current
-        let whole = unit.start(of: from, calendar: calendar) == from && unit.next(after: from, calendar: calendar) == to
         switch unit {
         case .day:
-            let thisYear = calendar.isDate(from, equalTo: Date(), toGranularity: .year)
+            let thisYear = Calendar.current.isDate(from, equalTo: Date(), toGranularity: .year)
             return Fmt.date(from, template: thisYear ? "MMMdEEE" : "yMMMdEEE")
-        case .week: return HomePeriod.rangeText(from, last)
-        case .month: return whole ? Fmt.date(from, template: "yMMMM") : HomePeriod.rangeText(from, last)
-        case .quarter: return whole ? Fmt.date(from, template: "yQQQQ") : HomePeriod.rangeText(from, last)
-        case .year: return whole ? Fmt.date(from, template: "y") : HomePeriod.rangeText(from, last)
+        case .week, .month, .quarter, .year:
+            return HomePeriod.rangeText(from, last)
         }
     }
 
-    /// 柱子下面的小字，一看就知道一根柱子是多长：
-    /// 按周看写周几；每天写几号；每周写哪几天（「1日」「2–8日」，不会和每天弄混）；每月写几月；每季度写第几季度；每年写哪一年。
-    /// 跨了月的（自定义时间段）每天、每周改用数字，第一根和换了月的那一根带上月份：「10/30 31 11/1 2」「10/26–11/1 2–8」；
-    /// 跨了年的每季度，第一根和每年第一根写年份（「2025年 2季度 3季度 4季度 2026年 …」），不然两年的季度分不清
+    /// 柱子下面的小字。一张图里每根都是同一种写法，一看就知道一根柱子是多长：
+    /// 按周看写周几；每天写几号（「25日」）；每周写哪几天（「2–8日」；跨了月的图每根都带月份：「10/26–11/1」「11/2–8」）；
+    /// 每月写几月；每季度写第几季度；每年写哪一年。哪年哪月看卡片右上角的日期
     static func axisLabels(_ bars: [ChartBar], weekdays: Bool) -> [String] {
         guard let first = bars.first, let lastBar = bars.last else { return [] }
         let calendar = Calendar.current
         let spansMonths = !calendar.isDate(first.from, equalTo: lastBar.last, toGranularity: .month)
-        let spansYears = !calendar.isDate(first.from, equalTo: lastBar.last, toGranularity: .year)
-        var labels: [String] = []
-        var previous: ChartBar?
-        for bar in bars {
-            let newMonth = previous.map { !calendar.isDate($0.last, equalTo: bar.from, toGranularity: .month) } ?? true
-            let newYear = previous.map { !calendar.isDate($0.last, equalTo: bar.from, toGranularity: .year) } ?? true
-            if bar.unit == .quarter, spansYears, newYear {
-                labels.append(Fmt.date(bar.from, template: "y"))
-            } else {
-                labels.append(bar.axisLabel(weekdays: weekdays, numeric: spansMonths, withMonth: spansMonths && newMonth, calendar: calendar))
-            }
-            previous = bar
-        }
-        // 很长的自定义时间段按年看、年数太多：隔几根写一个，字不挤在一起
+        var labels = bars.map { $0.axisLabel(weekdays: weekdays, withMonth: spansMonths, calendar: calendar) }
+        // 很长的自定义时间段（十几年）按年看：隔几根写一个，字不挤在一起
         if bars.count > 14 {
             let step = (bars.count + 11) / 12
             labels = labels.enumerated().map { $0.offset % step == 0 ? $0.element : "" }
@@ -152,30 +124,27 @@ struct ChartBar: Hashable, Identifiable {
         return labels
     }
 
-    private func axisLabel(weekdays: Bool, numeric: Bool, withMonth: Bool, calendar: Calendar) -> String {
-        let oneDay = calendar.isDate(from, inSameDayAs: last)
+    private func axisLabel(weekdays: Bool, withMonth: Bool, calendar: Calendar) -> String {
         switch unit {
         case .day:
-            if weekdays { return Fmt.date(from, template: "EEEEE") }
-            return numeric ? Self.number(from, withMonth: withMonth, calendar: calendar) : Fmt.date(from, template: "d")
+            return Fmt.date(from, template: weekdays ? "EEEEE" : "d")
         case .week:
-            if numeric {
-                let crossesMonth = !calendar.isDate(from, equalTo: last, toGranularity: .month)
-                let start = Self.number(from, withMonth: withMonth || crossesMonth, calendar: calendar)
-                return oneDay ? start : start + "–" + Self.number(last, withMonth: crossesMonth, calendar: calendar)
-            }
-            return oneDay ? Fmt.date(from, template: "d") : Self.dayRange(from, last)
+            let oneDay = calendar.isDate(from, inSameDayAs: last)
+            guard withMonth else { return oneDay ? Fmt.date(from, template: "d") : Self.dayRange(from, last) }
+            let start = Self.monthDay(from, calendar: calendar)
+            if oneDay { return start }
+            let sameMonth = calendar.isDate(from, equalTo: last, toGranularity: .month)
+            return start + "–" + (sameMonth ? String(calendar.component(.day, from: last)) : Self.monthDay(last, calendar: calendar))
         case .month: return Fmt.date(from, template: "MMM")
         case .quarter: return Fmt.date(from, template: "QQQ")
         case .year: return Fmt.date(from, template: "y")
         }
     }
 
-    /// 「11/1」或者只写「2」
-    private static func number(_ date: Date, withMonth: Bool, calendar: Calendar) -> String {
+    /// 「11/1」
+    private static func monthDay(_ date: Date, calendar: Calendar) -> String {
         let c = calendar.dateComponents([.month, .day], from: date)
-        let day = c.day ?? 1
-        return withMonth ? "\(c.month ?? 1)/\(day)" : "\(day)"
+        return "\(c.month ?? 1)/\(c.day ?? 1)"
     }
 
     /// 同一个月里的几天：「2–8日」「2 – 8」（系统的日期区间格式）
@@ -261,28 +230,19 @@ enum HomePeriod: Hashable {
         return false
     }
 
-    /// 左上角的标题：本周、上月、去年……更早的写日期
+    /// 左上角的标题：按什么看（周、月、季度、年、自定义），往前翻了也不变；具体哪几天写在卡片右上角（`detail`）
     var title: String {
         switch self {
-        case .unit(let unit, let offset):
-            if offset == 0 { return unit.currentTitle }
-            if offset == -1 { return unit.previousTitle }
-            return detail
-        case .custom:
-            return detail
+        case .unit(let unit, _): unit.name
+        case .custom: L("自定义")
         }
     }
 
-    /// 这段时间具体是哪几天，写在结余下面（和标题一样时不写）
+    /// 这段时间是哪几天，写在卡片右上角：「11月22日至28日」「11月1日至30日」「2025年12月1日至2026年11月29日」
     var detail: String {
         let r = range()
         let last = Calendar.current.date(byAdding: .day, value: -1, to: r.to) ?? r.from
-        switch self {
-        case .unit(.week, _), .custom: return Self.rangeText(r.from, last)
-        case .unit(.month, _): return Fmt.date(r.from, template: "yMMMM")
-        case .unit(.quarter, _): return Fmt.date(r.from, template: "yQQQQ")
-        case .unit(.year, _): return Fmt.date(r.from, template: "y")
-        }
+        return Self.rangeText(r.from, last)
     }
 
     /// 「11月3日–9日」：同一个月里省掉后面的月份（系统的日期区间格式）；不是今年时带年份

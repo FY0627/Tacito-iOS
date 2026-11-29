@@ -51,6 +51,7 @@ enum ChartUnit: String, CaseIterable, Hashable {
         case .year: calendar.date(byAdding: .year, value: count, to: date) ?? date
         }
     }
+}
 
 /// 一根柱子的长度
 enum BarUnit: Hashable {

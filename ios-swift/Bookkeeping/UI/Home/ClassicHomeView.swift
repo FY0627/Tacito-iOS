@@ -6,10 +6,11 @@ import BKModel
 /// 分组列表，不做下拉刷新（数据变了会自动更新）。
 /// 一笔钱只占一行：转帐两边合成一行，合成的一单只占一行，手续费写在那一笔下面；失败、冻结的不在首页（在卡片详情里）。
 ///
-/// 没有顶部一行：左上角不写「首页」，合计上面不写月份。「记一笔」和搜索两个圆形玻璃按钮放进支出卡片的右上角
-/// （`HomeCardButtons`，和顶部一行同一套玻璃和动画），卡片的边距照资产页的卡包（`ConvertedTotalsView`）。
-/// 点搜索：「+」并进右边的圆，搜索框在卡片里从圆里向左分出来，最左边分出「全部 / 支出 / 收入 / 转帐」的下拉按钮；
-/// 卡片同时收成只剩这一行。打了字或者选了支出 / 收入 / 转帐时，卡片下面的流水换成搜索结果。
+/// 没有顶部一行：左上角不写「首页」，合计上面不写月份。「记一笔」和搜索两个圆形玻璃按钮放进卡片的右上角
+/// （`HomeCardButtons`，和顶部一行同一套玻璃和动画），卡片的大数是结余，排法照资产页的卡包（`ConvertedTotalsView`）。
+/// 点搜索：两个按钮先平移到原来顶部一行搜索按钮的位置（像资产页打开卡片时那样），再展开：「+」并进右边的圆，
+/// 搜索框从圆里向左分出来，最左边分出「全部 / 支出 / 收入 / 转帐」的下拉按钮；卡片同时淡出（`HomeSearchDock`）。
+/// 打了字或者选了支出 / 收入 / 转帐时，下面的流水换成搜索结果。关闭搜索时倒过来：收回圆里，卡片回来，按钮平移回卡片。
 /// 可以按备注、交易对方、分类、金额、卡号尾号、银行查流水，只写整数的金额找差不多的（记不清几毛几分、大概多少）。
 /// 查过的条件记住结果，来回切换类型不重新查；数据变了才重新查。
 /// 按天分组，每一笔只写时间（日期在分组标题上），完整时间在流水详情里。
@@ -20,8 +21,12 @@ struct ClassicHomeView: View {
     @Environment(LedgerStore.self) private var store
     @State private var query = ""
     @State private var scope: HomeView.SearchScope = .all
-    /// 搜索框展开着：卡片收成只剩按钮这一行
+    /// 搜索框展开着：卡片淡出，空出顶部一行给搜索框
     @State private var searching = false
+    /// 「+」和搜索的两份（卡片里、顶部一行）之间的交接
+    @State private var dock = HomeSearchDock()
+    /// 搜索时列表滚到了搜索框下面：垫上磨砂背景
+    @State private var scrolledUnderBar = false
     @State private var results: [RecordRow] = []
     @State private var resultsHaveMore = false
     /// 已经查过的条件：结果对应这些条件时才显示「没有结果」
@@ -44,6 +49,9 @@ struct ClassicHomeView: View {
         var currency: String
     }
 
+    /// 搜索时卡片换成的空白有多高：顶部一行（离状态栏 2pt、44pt 高、下面 6pt）减去列表顶上本来就留的
+    private static var searchBarSpace: CGFloat { 2 + GlassControls.size + AppLayout.topBarBottom - PocketGeometry.topGap }
+
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     /// 打了字，或者选了支出 / 收入 / 转帐（只有搜索展开时能选，收起时回到全部）
     private var filtering: Bool { !trimmedQuery.isEmpty || scope != .all }
@@ -52,15 +60,23 @@ struct ClassicHomeView: View {
         NavigationStack {
             List {
                 Section {
-                    ConvertedTotalsView(
-                        total: store.monthStats?.converted, expenseTitle: "本月支出", incomeTitle: "本月收入",
-                        // 「+」和搜索两个圆，中间隔开 `GlassControls.gap`，再和大数空开一点
-                        buttonsWidth: 2 * GlassControls.size + GlassControls.gap + 12,
-                        collapsed: searching
-                    ) {
-                        HomeCardButtons(query: $query, scope: $scope, searching: $searching, add: { adding = true })
+                    if searching {
+                        // 卡片淡出，空出顶部一行（搜索框在上面，`HomeFloatingSearchBar`）
+                        Color.clear
+                            .frame(height: Self.searchBarSpace)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets())
+                            .accessibilityHidden(true)
+                    } else {
+                        ConvertedTotalsView(
+                            total: store.monthStats?.converted, expenseTitle: "本月支出", incomeTitle: "本月收入",
+                            // 「+」和搜索两个圆，中间隔开 `GlassControls.gap`，再和大数空开一点
+                            buttonsWidth: 2 * GlassControls.size + GlassControls.gap + 12
+                        ) {
+                            HomeCardButtons(dock: dock, add: { adding = true })
+                        }
+                        .listRowInsets(EdgeInsets())
                     }
-                    .listRowInsets(EdgeInsets())
                 }
                 if filtering {
                     searchResults
@@ -73,6 +89,22 @@ struct ClassicHomeView: View {
             .contentMargins(.top, PocketGeometry.topGap, for: .scrollContent)
             .environment(\.defaultMinListHeaderHeight, 14)
             .scrollDismissesKeyboard(.immediately)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > 1
+            } action: { _, value in
+                scrolledUnderBar = value
+            }
+            // 搜索时顶上有自己的磨砂背景（`TopBarBackdrop`），不要系统的上边缘效果，免得画两层
+            .scrollEdgeEffectHidden(searching, for: .top)
+            // 搜索框在原来顶部一行的位置（44pt 高，离状态栏 2pt）；平时藏着，按钮在卡片里
+            .overlay(alignment: .top) {
+                HomeFloatingSearchBar(query: $query, scope: $scope, searching: $searching, dock: dock, add: { adding = true })
+                    .frame(height: HomeTopBarView.height)
+                    .padding(.horizontal, AppLayout.cardInset)
+                    .padding(.top, 2)
+                    .padding(.bottom, AppLayout.topBarBottom)
+                    .background { TopBarBackdrop(visible: searching && scrolledUnderBar) }
+            }
             .navigationTitle("首页")
             // 系统导航栏藏起来了，但默认的大标题模式仍在：往下拉时列表先停在「大标题展开」的位置再弹回，
             // 点状态栏回到顶部时列表停在大标题展开的位置（多出一截空白）。改成小标题就没有这一截

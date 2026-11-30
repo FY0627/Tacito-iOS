@@ -27,34 +27,6 @@ struct HomeTopBar: UIViewRepresentable {
     }
 }
 
-/// 首页和统计分开时（`ClassicHomeView`），支出卡片右上角的「+」和搜索：和顶部一行同一个 `HomeTopBarView`
-/// （一样的玻璃、展开收起的动画、搜索和筛选），只是没有标题。点搜索时搜索框在卡片里从圆里向左分出来，
-/// 首页这时把卡片收成只剩这一行（`searching`，带动画）。
-struct HomeCardButtons: UIViewRepresentable {
-    @Binding var query: String
-    @Binding var scope: HomeView.SearchScope
-    @Binding var searching: Bool
-    let add: () -> Void
-
-    /// 卡片收起、展开的动画，和搜索框分出来的时间差不多
-    static var collapse: Animation { .smooth(duration: 0.35) }
-
-    func makeUIView(context: Context) -> HomeTopBarView {
-        let view = HomeTopBarView(titled: false)
-        // 列表里这一格滚出屏幕再回来时会重新建：接上还展开着的搜索
-        view.restoreSearching(searching)
-        return view
-    }
-
-    func updateUIView(_ view: HomeTopBarView, context: Context) {
-        view.bind(query: $query, scope: $scope, searching: $searching, searchingAnimation: Self.collapse, add: add)
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: HomeTopBarView, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? 320, height: HomeTopBarView.height)
-    }
-}
-
 /// 首页顶部一行（UIKit 液态玻璃，和资产页顶部按钮同一种做法，共用部分在 `GlassControls`）。
 ///
 /// 平时：左边大标题是按什么看（「周」「月」「季度」「年」「自定义」，和资产页的「资产」一样的位置和字号，写不下时字缩小），
@@ -62,7 +34,8 @@ struct HomeCardButtons: UIViewRepresentable {
 /// 点搜索：「+」先像水滴一样并进右边的圆，紧接着搜索框从圆里向左分出来，最左边再分出「全部 / 支出 / 收入 / 转帐」的下拉按钮，
 /// 代替标题；右边的圆留在原地变成关闭按钮。
 /// 点关闭：把展开动画倒过来播放，搜索框和下拉按钮沿原路缩回圆里；快缩完时「+」从圆里分出来，冲过一点再弹回原处，标题回来。
-/// 放进支出卡片时（`titled: false`，`HomeCardButtons`）左边没有标题，其余一样。
+/// 首页和统计分开时（`titled: false`）左边没有标题，有两份：支出卡片里一份、顶部一行的位置一份，
+/// 搜索时顶上那份从卡片的位置平移上来再展开（`setDock`，见 `HomeSearchDock`）。
 ///
 /// 右边的圆不用系统的交互玻璃：系统按住的效果会让它浮在上层、不和分出来的玻璃融合，
 /// 看起来像一个圆盖在水滴上面。按下的鼓起和松手的回弹由 `GlassControls.pressFeedback` 做。
@@ -79,6 +52,8 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
     var scopeMenu: () -> [UIMenuElement] = { [] }
     /// 换时间段的菜单项，每次打开菜单时生成
     var periodMenu: @MainActor () -> [UIMenuElement] = { [] }
+    /// 点搜索时不在这里展开，交给别处（支出卡片里那份：交给顶上那份平移上去再展开，`HomeSearchDock`）
+    var onSearchTap: (() -> Void)?
 
     static let height = GlassControls.size
     /// 「+」并进圆里之后搜索框才开始分出来
@@ -112,6 +87,8 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
     /// 左边有没有时间段标题：放在首页顶部时有，放进支出卡片时没有（`HomeCardButtons`）
     private let titled: Bool
     private(set) var isSearching = false
+    /// 「+」和搜索平时的位置挪开多远（`setDock`）：顶上那份从支出卡片的位置平移上来、平移回去时用；搜索时是 0
+    private var dock = CGPoint.zero
     private var scopeTitle = L("全部")
     /// 上一次展开开始的时间：还没停稳时合上要从半路接着走
     private var lastMorph: CFTimeInterval = 0
@@ -147,7 +124,10 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
 
         fieldIcon.tintColor = .secondaryLabel
         fieldIcon.contentMode = .center
-        searchButton.addAction(UIAction { [weak self] _ in self?.setSearching(true) }, for: .primaryActionTriggered)
+        searchButton.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            if let onSearchTap = self.onSearchTap { onSearchTap() } else { self.setSearching(true) }
+        }, for: .primaryActionTriggered)
         closeButton.addAction(UIAction { [weak self] _ in self?.setSearching(false) }, for: .primaryActionTriggered)
         scopeButton.showsMenuAsPrimaryAction = true
         scopeButton.menu = GlassControls.deferredMenu { [weak self] in self?.scopeMenu() ?? [] }
@@ -223,6 +203,53 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
         applyInteraction()
         applyLayout()
         applyContent()
+    }
+
+    /// 展开搜索（和点搜索按钮一样）
+    func startSearching() {
+        setSearching(true)
+    }
+
+    // MARK: 从支出卡片平移上来（`HomeSearchDock`）
+
+    /// 「+」和搜索挪开 `offset`。带动画时是一段不回弹的平移（像资产页打开卡片时按钮移到顶上那样）
+    func setDock(_ offset: CGPoint, animated: Bool, completion: ((Bool) -> Void)? = nil) {
+        dock = offset
+        guard animated, window != nil else {
+            UIView.performWithoutAnimation { applyLayout() }
+            completion?(true)
+            return
+        }
+        GlassControls.morph({ self.applyLayout() }, bounce: 0, completion: completion)
+    }
+
+    /// 要挪开多远，「+」和搜索才正好盖在 `other`（另一份）的「+」和搜索上
+    func dockOffset(toMatch other: HomeTopBarView) -> CGPoint {
+        let target = other.convert(other.restingCircleFrame, to: self)
+        let home = restingCircleFrame
+        return CGPoint(x: target.minX - home.minX, y: target.minY - home.minY)
+    }
+
+    /// 支出卡片不在屏幕上时，收起搜索后就地消散（玻璃和图标一起淡掉）
+    func dissolve(completion: @escaping () -> Void) {
+        UIView.animate(withDuration: 0.3, delay: 0, options: [.beginFromCurrentState]) {
+            self.circleGlass.effect = nil
+            self.addGlass.effect = nil
+            self.addButton.alpha = 0
+            self.searchButton.alpha = 0
+        } completion: { _ in
+            completion()
+        }
+    }
+
+    /// 再出来之前把消散掉的玻璃和图标放回去（不带动画；只在没在搜索时调用）
+    func resetIdleAppearance() {
+        UIView.performWithoutAnimation {
+            circleGlass.effect = GlassControls.glass(interactive: false)
+            addGlass.effect = GlassControls.glass()
+            addButton.alpha = 1
+            searchButton.alpha = 1
+        }
     }
 
     private func setSearching(_ searching: Bool) {
@@ -357,13 +384,21 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
         applyLayout()
     }
 
-    private var circleFrame: CGRect {
+    /// 右边的圆在这一行里平时的位置（没挪开时）
+    var restingCircleFrame: CGRect {
         CGRect(x: bounds.width - GlassControls.size, y: 0, width: GlassControls.size, height: GlassControls.size)
+    }
+
+    private var circleFrame: CGRect {
+        restingCircleFrame.offsetBy(dx: dock.x, dy: dock.y)
     }
 
     /// 「+」平时的位置：搜索按钮左边，隔开一个间距（不和圆连在一起）
     private var addFrame: CGRect {
-        CGRect(x: bounds.width - 2 * GlassControls.size - GlassControls.gap, y: 0, width: GlassControls.size, height: GlassControls.size)
+        CGRect(
+            x: bounds.width - 2 * GlassControls.size - GlassControls.gap + dock.x, y: dock.y,
+            width: GlassControls.size, height: GlassControls.size
+        )
     }
 
     /// 按当前状态摆放全部（不带动画的布局）

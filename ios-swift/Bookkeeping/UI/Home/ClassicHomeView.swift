@@ -69,7 +69,7 @@ struct ClassicHomeView: View {
                             .accessibilityHidden(true)
                     } else {
                         ConvertedTotalsView(
-                            total: store.monthStats?.converted, expenseTitle: "本月支出", incomeTitle: "本月收入",
+                            total: store.monthStats?.converted,
                             // 「+」和搜索两个圆，中间隔开 `GlassControls.gap`，再和大数空开一点
                             buttonsWidth: 2 * GlassControls.size + GlassControls.gap + 12
                         ) {

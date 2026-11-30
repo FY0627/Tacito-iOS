@@ -236,13 +236,7 @@ struct WalletPocketFace: View {
 
     /// 「● 资产 ¥…」：圆点是条上那一段的颜色
     private func legend(_ title: LocalizedStringKey, _ value: String, _ color: Color) -> some View {
-        HStack(alignment: .center, spacing: 5) {
-            Circle().fill(color).frame(width: 7, height: 7)
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(title).font(.footnote).foregroundStyle(.secondary)
-                Text(value).font(.subheadline).monospacedDigit()
-            }
-        }
+        BalanceLegendItem(title: title, value: value, color: color)
     }
 
     /// 货币符号（¥、US$、HK$）比数字小一号，负号、数字、分隔符照常
@@ -273,6 +267,24 @@ struct WalletPocketFace: View {
         let bold = UIFont.systemFont(ofSize: size, weight: .bold)
         let font = bold.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? bold
         return (font.capHeight, max(0, font.ascender - font.capHeight))
+    }
+}
+
+/// 条下面的一项「● 资产 ¥…」：圆点是条上那一段的颜色，小字标题后面跟着数。
+/// 首页和统计分开时的卡片（`ConvertedTotalsView`）写支出、收入也用它，和卡包正面一个样子
+struct BalanceLegendItem: View {
+    let title: LocalizedStringKey
+    let value: String
+    let color: Color
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 5) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(title).font(.footnote).foregroundStyle(.secondary)
+                Text(value).font(.subheadline).monospacedDigit()
+            }
+        }
     }
 }
 

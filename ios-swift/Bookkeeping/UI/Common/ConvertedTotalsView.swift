@@ -21,11 +21,6 @@ struct ConvertedTotalsView<Buttons: View>: View {
     /// 铺满卡片的宽度、44pt 高，按钮自己靠右排（搜索框展开时一直分到左边）
     @ViewBuilder let buttons: Buttons
 
-    /// 大数下面写这是什么的那一行离大数多远
-    private static let captionGap: CGFloat = 2
-    /// 收入、结余那一行离上面多远
-    private static let legendGap: CGFloat = 16
-
     var body: some View {
         let metrics = WalletPocketFace.figureMetrics()
         let margin = PocketGeometry.buttonMargin
@@ -71,7 +66,7 @@ struct ConvertedTotalsView<Buttons: View>: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .padding(.trailing, besideButtons)
-                .padding(.top, Self.captionGap)
+                .padding(.top, TotalsSpacing.caption)
             if let total {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     legend(incomeTitle, Fmt.money(total.incomeMinor, total.currency))
@@ -80,7 +75,7 @@ struct ConvertedTotalsView<Buttons: View>: View {
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .padding(.top, Self.legendGap)
+                .padding(.top, TotalsSpacing.legend)
                 if !total.unconverted.isEmpty {
                     Text(L("\(total.unconverted.map(\.localizedName).joined(separator: L("、")))没有汇率"))
                         .font(.footnote).foregroundStyle(.secondary).padding(.top, 8)
@@ -97,4 +92,12 @@ struct ConvertedTotalsView<Buttons: View>: View {
             Text(value).font(.subheadline).monospacedDigit()
         }
     }
+}
+
+/// `ConvertedTotalsView` 里几行字之间的距离（泛型类型里不能放静态存储属性，放在外面）
+private enum TotalsSpacing {
+    /// 大数下面写这是什么的那一行离大数多远
+    static let caption: CGFloat = 2
+    /// 收入、结余那一行离上面多远
+    static let legend: CGFloat = 16
 }

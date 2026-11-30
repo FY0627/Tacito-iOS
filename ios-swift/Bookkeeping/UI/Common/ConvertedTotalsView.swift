@@ -28,7 +28,7 @@ struct ConvertedTotalsView<Buttons: View>: View {
             .padding(.horizontal, inset)
             .padding(.top, max(0, inset - metrics.capInset))
             // 下边按最后一行字的基线算：减掉基线下面留的那一截
-            .padding(.bottom, max(0, inset + UIFont.preferredFont(forTextStyle: .subheadline).descender))
+            .padding(.bottom, max(0, inset + UIFont.preferredFont(forTextStyle: .headline).descender))
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .overlay(alignment: .top) {
                 buttons
@@ -56,10 +56,10 @@ struct ConvertedTotalsView<Buttons: View>: View {
             .minimumScaleFactor(0.5)
             .padding(.trailing, besideButtons)
             if let total {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    legend(expenseTitle, Fmt.money(total.expenseMinor, total.currency))
+                HStack(alignment: .top, spacing: 12) {
+                    stat(expenseTitle, Fmt.money(total.expenseMinor, total.currency), alignment: .leading)
                     Spacer(minLength: 0)
-                    legend(incomeTitle, Fmt.money(total.incomeMinor, total.currency))
+                    stat(incomeTitle, Fmt.money(total.incomeMinor, total.currency), alignment: .trailing)
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -70,23 +70,25 @@ struct ConvertedTotalsView<Buttons: View>: View {
                 }
             } else {
                 // 还没算出来：占着一样的高度，算出来时卡片不跳
-                Text(verbatim: " ").font(.subheadline).padding(.top, TotalsSpacing.legend).accessibilityHidden(true)
+                stat("", " ", alignment: .leading).padding(.top, TotalsSpacing.legend).accessibilityHidden(true)
             }
         }
         .accessibilityElement(children: .combine)
     }
 
-    /// 「支出 ¥…」：和卡包正面下面那一行一样，小字标题后面跟着数
-    private func legend(_ title: LocalizedStringKey, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(title).font(.footnote).foregroundStyle(.secondary)
-            Text(value).font(.subheadline).monospacedDigit()
+    /// 支出、收入：标题在上、数在下，比卡包正面的「资产」「负债」大一号（标题 15pt、数 17pt 半粗）。
+    /// 上下两行而不是写在一行：「本月支出 ¥…」「本月收入 ¥…」写一行放不下，会被缩小
+    private func stat(_ title: LocalizedStringKey, _ value: String, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 2) {
+            Text(title).font(.subheadline).foregroundStyle(.secondary)
+            Text(verbatim: value).font(.headline).monospacedDigit()
         }
     }
 }
 
 /// `ConvertedTotalsView` 里几行字之间的距离（泛型类型里不能放静态存储属性，放在外面）
 private enum TotalsSpacing {
-    /// 支出、收入那一行离大数多远：空开一大段，卡片高一些（和卡包正面一样，数在上、一行字在下）
-    static let legend: CGFloat = 56
+    /// 支出、收入离大数多远：空开一大段，卡片高一些（和卡包正面一样，数在上、支出收入在下）。
+    /// 支出、收入是两行字，空开的比一行字时少一些，卡片还是差不多高
+    static let legend: CGFloat = 36
 }

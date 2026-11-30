@@ -212,6 +212,9 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
 
     // MARK: 从支出卡片平移上来（`HomeSearchDock`）
 
+    /// 平移用的弹簧：比展开的弹簧（`GlassControls.morphDuration`）快，到了马上接着展开，中间不停顿
+    static let dockDuration = 0.4
+
     /// 「+」和搜索挪开 `offset`。带动画时是一段不回弹的平移（像资产页打开卡片时按钮移到顶上那样）
     func setDock(_ offset: CGPoint, animated: Bool, completion: ((Bool) -> Void)? = nil) {
         dock = offset
@@ -220,7 +223,15 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
             completion?(true)
             return
         }
-        GlassControls.morph({ self.applyLayout() }, bounce: 0, completion: completion)
+        let options: UIView.AnimationOptions = [.beginFromCurrentState, .allowUserInteraction]
+        if UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: 0.25, delay: 0, options: options, animations: { self.applyLayout() }, completion: completion)
+        } else {
+            UIView.animate(
+                springDuration: Self.dockDuration, bounce: 0, initialSpringVelocity: 0, delay: 0, options: options,
+                animations: { self.applyLayout() }, completion: completion
+            )
+        }
     }
 
     /// 要挪开多远，「+」和搜索才正好盖在 `other`（另一份）的「+」和搜索上

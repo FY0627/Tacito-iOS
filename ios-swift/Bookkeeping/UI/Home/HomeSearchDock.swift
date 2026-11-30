@@ -28,8 +28,8 @@ final class HomeSearchDock {
 
     /// 卡片淡出、淡入的动画
     static var animation: Animation { .smooth(duration: 0.35) }
-    /// 平移开始后多久展开搜索框：平移走了八九成
-    private static let expandDelay = 0.3
+    /// 平移开始后多久展开搜索框：平移（`HomeTopBarView.dockDuration` 的弹簧）走了八成，看起来刚到就展开，中间不停顿
+    private static let expandDelay = 0.2
     /// 点关闭后多久平移回卡片：搜索框缩回圆里、「+」分出来以后，卡片也回来了
     private static let returnDelay = 0.42
 

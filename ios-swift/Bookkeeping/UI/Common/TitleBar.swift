@@ -152,7 +152,8 @@ struct FirstBoxProbe: UIViewRepresentable {
 }
 
 /// 页面顶部一行：左边大标题，右边可以有几个玻璃胶囊下拉按钮（写着当前选的，点开是菜单）。
-/// 和首页、资产页的标题行一样高、一样的字号。统计页用它选看哪些数据和时间段（时间段和卡片详情的时间段胶囊一样）；「我的」只有标题。
+/// 和首页、资产页的标题行一样高、一样的字号。「我的」只有标题；首页和统计分开时，统计页的支出卡片里放一个没有标题的，
+/// 只有选时间段的胶囊（`StatsView`，和卡片详情的时间段胶囊一样）。
 struct TitleBar: UIViewRepresentable {
     struct Menu {
         /// 胶囊上写的字，例如「本月」
@@ -201,6 +202,8 @@ final class TitleBarView: UIView {
         titleLabel.text = title
         titleLabel.textColor = .label
         titleLabel.accessibilityTraits = .header
+        // 没有标题时只有胶囊（首页和统计分开时，统计页的时间段胶囊放在支出卡片里）
+        titleLabel.isHidden = title.isEmpty
         addSubview(titleLabel)
 
         container.frame = bounds
@@ -213,7 +216,7 @@ final class TitleBarView: UIView {
             button.menu = GlassControls.deferredMenu { [weak self] in self?.menuItems[index]() ?? [] }
             capsule.contentView.addSubview(button)
         }
-        accessibilityElements = [titleLabel as UIView] + (menuButtons as [UIView])
+        accessibilityElements = (title.isEmpty ? [] : [titleLabel as UIView]) + (menuButtons as [UIView])
     }
 
     required init?(coder: NSCoder) {

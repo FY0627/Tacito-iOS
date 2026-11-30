@@ -20615,6 +20615,28 @@
         }
       }
     },
+    "首页和统计分开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separate Home and Stats"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "首页和统计分开"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "首頁和統計分開"
+          }
+        }
+      }
+    },
     "香港上海汇丰银行" : {
       "localizations" : {
         "en" : {

@@ -810,6 +810,7 @@ t("咖啡店", "咖啡店", "Coffee Shop")
 t("画圈", "畫圈", "Ring")
 t("打勾", "打勾", "Checkmark")
 t("卡包弹一下", "卡包彈一下", "Wallet Bounce")
+t("首页和统计分开", "首頁和統計分開", "Separate Home and Stats")
 
 # MARK: 新手引导（OnboardingView）
 

@@ -95,6 +95,11 @@ enum GlassControls {
         max(size, ceil(button.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: size)).width))
     }
 
+    /// 写着这些字的胶囊多宽（SwiftUI 那边给胶囊留位置时用，和 `pillWidth(_:)` 一样算）
+    static func pillWidth(title: String) -> CGFloat {
+        pillWidth(UIButton(configuration: pillConfiguration(title)))
+    }
+
     /// 每次打开菜单时才生成菜单项，显示的永远是当时的状态
     static func deferredMenu(_ items: @escaping @MainActor () -> [UIMenuElement]) -> UIMenu {
         UIMenu(children: [

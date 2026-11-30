@@ -13,26 +13,41 @@ struct HomeTopBar: UIViewRepresentable {
     let add: () -> Void
 
     func makeUIView(context: Context) -> HomeTopBarView {
-        HomeTopBarView()
+        HomeTopBarView(titled: true)
     }
 
     func updateUIView(_ view: HomeTopBarView, context: Context) {
-        view.onQueryChange = { query = $0 }
-        view.onSearchingChange = { searching = $0 }
-        view.onAdd = add
-        view.onClose = {
-            query = ""
-            scope = .all
-        }
-        view.scopeMenu = {
-            HomeView.SearchScope.allCases.map { option -> UIMenuElement in
-                UIAction(title: option.title, state: option == scope ? .on : .off) { _ in scope = option }
-            }
-        }
+        view.bind(query: $query, scope: $scope, searching: $searching, add: add)
         view.periodMenu = periodMenu
-        view.setScopeTitle(scope.title)
         view.setTitle(title)
-        view.setQuery(query)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: HomeTopBarView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 320, height: HomeTopBarView.height)
+    }
+}
+
+/// 首页和统计分开时（`ClassicHomeView`），支出卡片右上角的「+」和搜索：和顶部一行同一个 `HomeTopBarView`
+/// （一样的玻璃、展开收起的动画、搜索和筛选），只是没有标题。点搜索时搜索框在卡片里从圆里向左分出来，
+/// 首页这时把卡片收成只剩这一行（`searching`，带动画）。
+struct HomeCardButtons: UIViewRepresentable {
+    @Binding var query: String
+    @Binding var scope: HomeView.SearchScope
+    @Binding var searching: Bool
+    let add: () -> Void
+
+    /// 卡片收起、展开的动画，和搜索框分出来的时间差不多
+    static var collapse: Animation { .smooth(duration: 0.35) }
+
+    func makeUIView(context: Context) -> HomeTopBarView {
+        let view = HomeTopBarView(titled: false)
+        // 列表里这一格滚出屏幕再回来时会重新建：接上还展开着的搜索
+        view.restoreSearching(searching)
+        return view
+    }
+
+    func updateUIView(_ view: HomeTopBarView, context: Context) {
+        view.bind(query: $query, scope: $scope, searching: $searching, searchingAnimation: Self.collapse, add: add)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: HomeTopBarView, context: Context) -> CGSize? {
@@ -47,6 +62,7 @@ struct HomeTopBar: UIViewRepresentable {
 /// 点搜索：「+」先像水滴一样并进右边的圆，紧接着搜索框从圆里向左分出来，最左边再分出「全部 / 支出 / 收入 / 转帐」的下拉按钮，
 /// 代替标题；右边的圆留在原地变成关闭按钮。
 /// 点关闭：把展开动画倒过来播放，搜索框和下拉按钮沿原路缩回圆里；快缩完时「+」从圆里分出来，冲过一点再弹回原处，标题回来。
+/// 放进支出卡片时（`titled: false`，`HomeCardButtons`）左边没有标题，其余一样。
 ///
 /// 右边的圆不用系统的交互玻璃：系统按住的效果会让它浮在上层、不和分出来的玻璃融合，
 /// 看起来像一个圆盖在水滴上面。按下的鼓起和松手的回弹由 `GlassControls.pressFeedback` 做。
@@ -93,6 +109,8 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
     ))
     private let textField = UITextField()
 
+    /// 左边有没有时间段标题：放在首页顶部时有，放进支出卡片时没有（`HomeCardButtons`）
+    private let titled: Bool
     private(set) var isSearching = false
     private var scopeTitle = L("全部")
     /// 上一次展开开始的时间：还没停稳时合上要从半路接着走
@@ -101,8 +119,9 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
     /// 搜索框里放大镜离左边的距离
     private static let iconInset: CGFloat = 14
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(titled: Bool) {
+        self.titled = titled
+        super.init(frame: .zero)
         titleButton.showsMenuAsPrimaryAction = true
         titleButton.menu = GlassControls.deferredMenu { [weak self] in self?.periodMenu() ?? [] }
         titleButton.contentHorizontalAlignment = .leading
@@ -112,7 +131,7 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
         container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(container)
         // 标题放在玻璃的上面：玻璃铺满这一行，放在下面的话点标题点到的是玻璃
-        addSubview(titleButton)
+        if titled { addSubview(titleButton) }
         // 圆在最上面：平时点到的是它
         for glass in [addGlass, scopeGlass, fieldGlass, circleGlass] {
             container.contentView.addSubview(glass)
@@ -166,7 +185,45 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
     // MARK: 状态
 
     private var searchContent: [UIView] { [scopeButton, closeButton, fieldIcon, textField] }
-    private var idleContent: [UIView] { [titleButton, addButton, searchButton] }
+    private var idleContent: [UIView] { titled ? [titleButton, addButton, searchButton] : [addButton, searchButton] }
+
+    /// 把首页那边的绑定接上（顶部一行和支出卡片里共用）。`searchingAnimation`：展开、收起搜索时首页跟着变的动画
+    func bind(
+        query: Binding<String>, scope: Binding<HomeView.SearchScope>, searching: Binding<Bool>,
+        searchingAnimation: Animation? = nil, add: @escaping () -> Void
+    ) {
+        onQueryChange = { query.wrappedValue = $0 }
+        onSearchingChange = { value in
+            if let searchingAnimation {
+                withAnimation(searchingAnimation) { searching.wrappedValue = value }
+            } else {
+                searching.wrappedValue = value
+            }
+        }
+        onAdd = add
+        onClose = {
+            query.wrappedValue = ""
+            scope.wrappedValue = .all
+        }
+        scopeMenu = {
+            HomeView.SearchScope.allCases.map { option -> UIMenuElement in
+                UIAction(title: option.title, state: option == scope.wrappedValue ? .on : .off) { _ in scope.wrappedValue = option }
+            }
+        }
+        setScopeTitle(scope.wrappedValue.title)
+        setQuery(query.wrappedValue)
+    }
+
+    /// 重新建出来时（列表里这一格滚出屏幕又回来）接上首页记着的搜索状态：不播动画、不弹键盘、不再告诉首页
+    func restoreSearching(_ searching: Bool) {
+        guard searching != isSearching else { return }
+        isSearching = searching
+        setSplit(searching)
+        GlassControls.setGlass([addGlass], !searching)
+        applyInteraction()
+        applyLayout()
+        applyContent()
+    }
 
     private func setSearching(_ searching: Bool) {
         guard searching != isSearching else { return }
@@ -260,6 +317,7 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
 
     /// 标题按 34pt（跟着系统字号）写，写不下时缩小，最小到一半
     private func layoutTitle() {
+        guard titled else { return }
         let size = GlassControls.size, gap = GlassControls.gap
         let room = max(0, bounds.width - 2 * size - 2 * gap - 4)
         let base = UIFontMetrics(forTextStyle: .largeTitle).scaledValue(for: 34)
@@ -360,7 +418,7 @@ final class HomeTopBarView: UIView, UITextFieldDelegate {
         closeButton.isUserInteractionEnabled = isSearching
         scopeButton.isUserInteractionEnabled = isSearching
         textField.isUserInteractionEnabled = isSearching
-        accessibilityElements = isSearching ? [scopeButton, textField, closeButton] : [titleButton, addButton, searchButton]
+        accessibilityElements = isSearching ? [scopeButton, textField, closeButton] as [UIView] : idleContent
         titleButton.isUserInteractionEnabled = !isSearching
     }
 

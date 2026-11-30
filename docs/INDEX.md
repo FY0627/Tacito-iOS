@@ -18,6 +18,7 @@
 | 灵动岛选分类（实时活动） | [0024](decisions/0024-ios-swift-dynamic-island-category-picker.md) | `ios-swift/CategoryActivity/`、`ios-swift/Shared/`、`BKModel/LiveCategoryPicker.swift`、`App/LiveCategoryActivity.swift` |
 | 支出 / 收入 / 转帐、分类管理、合成转帐、统计、首页、校准余额 | [0014](decisions/0014-ios-swift-entry-types-and-categories.md) | `BKModel/{Categories,Records}.swift`、`UI/{Common,Home}/`、`UI/Profile/CategoryManagerView.swift` |
 | 首页结余柱状图、时间段（周 / 月 / 季度 / 年）、左右翻、选中柱子看支出分类 | [ios-swift/README.md](../ios-swift/README.md) | `UI/Home/{HomeView,HomePeriod,BalancePager,BalanceChart,CategoryStats,HomeTopBar}.swift`、`BKBackend/LedgerBackend.swift`（`dailyBalances`） |
+| 首页和统计分开（开发与调试里切换）、支出卡片里的按钮 | [ios-swift/README.md](../ios-swift/README.md) | `UI/Home/ClassicHomeView.swift`、`UI/Stats/StatsView.swift`、`UI/Common/ConvertedTotalsView.swift`、`UI/Shell/RootView.swift`（`HomeLayout`） |
 | 修改 / 删除 / 搜索流水、外币扣款、按天存汇率、添加账户（名称联想类型：`UI/Assets/AccountSuggestions.swift`、`BKModel/AccountNameHints.swift`） | [0013](decisions/0013-ios-swift-record-editing-and-foreign-charges.md) | `UI/Common/{RecordRowView,RecordEditor,RecordSwipe}.swift`、`BKBackend/ChargeCalculator.swift` |
 | 多币种账户、主要币种、汇率导入 | [0011](decisions/0011-ios-swift-multi-currency-and-rates.md) | `App/ExchangeRateStore.swift`、`Intents/ImportExchangeRatesIntent.swift` |
 | 扣款币种、卡包换算成主要币种 | [0018](decisions/0018-ios-swift-charge-currency-and-converted-cards.md) | `BKModel/Records.swift`、`UI/Assets/` |

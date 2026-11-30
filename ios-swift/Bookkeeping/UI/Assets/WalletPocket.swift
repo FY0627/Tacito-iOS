@@ -266,8 +266,9 @@ struct WalletPocketFace: View {
         return result
     }
 
-    /// 大字的数字有多高（大写字母高度，数字和它一样高），这一行的顶端到数字顶端多远（上升高度减去大写字母高度）
-    private static func figureMetrics() -> (capHeight: CGFloat, capInset: CGFloat) {
+    /// 大字的数字有多高（大写字母高度，数字和它一样高），这一行的顶端到数字顶端多远（上升高度减去大写字母高度）。
+    /// 首页和统计分开时的支出卡片也照这个排（`ConvertedTotalsView`）
+    static func figureMetrics() -> (capHeight: CGFloat, capInset: CGFloat) {
         let size = UIFont.preferredFont(forTextStyle: .largeTitle).pointSize
         let bold = UIFont.systemFont(ofSize: size, weight: .bold)
         let font = bold.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? bold

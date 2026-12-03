@@ -6,7 +6,7 @@
 
 - **不设测试覆盖率指标。** 改动碰到哪条承诺，就带上守住这条承诺的检查。
 - **加一条承诺，要同时写清楚怎么查。** 查不了的就写「靠人看」，并写出缺什么。
-- **说完成时，要说出这次没查哪几条**（AGENTS.md 硬性规则 7）。
+- **说完成时，要说出这次没查哪几条**（AGENTS.md「验证」）。
 
 ## 承诺
 
@@ -14,8 +14,8 @@
 |---|---|---|---|---|
 | Q1 | 数据不丢 | 升级 App（数据库迁移）、导出再导入以后，账本里一笔不少 | BKCore 的 `DatabaseTests`（每个版本的迁移都有测试）、`DataExportTests`、`BackupImportTests`。改了 BKCore 时 CI 跑，本机用 Docker 跑 | — |
 | Q2 | 金额算对 | 识别金额、外币按汇率换算、各种合计 | BKCore 的 `AmountParserTests`、`RecordEditTests`、`LedgerTypeTests`、`IngestTests` 等，同上 | — |
-| Q3 | 不联网 | App 和两个扩展不发网络请求，账本不离开手机。汇率由快捷指令下载后导入（[ADR 0011](../decisions/0011-ios-swift-multi-currency-and-rates.md)）；反馈和添加快捷指令只是在 Safari 里打开链接 | `ios-swift/ci/test.sh` 每次都查：源码里出现 `URLSession`、`NSURLConnection`、`NWConnection` 这类，或者 `import Network`、`MultipeerConnectivity`、`WebKit`，CI 就失败 | 查不到用 `Data(contentsOf:)` 读网址这种写法 |
-| Q4 | 旧手机也流畅 | 2020 年左右的 60Hz 手机上，滑动不掉帧；主线程不做重活 | [真机验收清单](../guides/ios-swift-device-checklist.md)，靠人查；AGENTS.md 硬性规则 2、3 | 查完没有留下记录 |
+| Q3 | 不联网 | App 和两个扩展不发网络请求，账本不离开手机。汇率由快捷指令下载后导入（[ADR 0011](../decisions/0011-ios-swift-multi-currency-and-rates.md)）；反馈和添加快捷指令只是在 Safari 里打开链接 | `ios-swift/ci/source-checks.sh` 每次都查（CI 的 `test.sh` 和本机的 `check-local.sh` 都调用它）：源码里出现 `URLSession`、`NSURLConnection`、`NWConnection` 这类，或者 `import Network`、`MultipeerConnectivity`、`WebKit`，CI 就失败 | 查不到用 `Data(contentsOf:)` 读网址这种写法 |
+| Q4 | 旧手机也流畅 | 2020 年左右的 60Hz 手机上，滑动不掉帧；主线程不做重活 | [真机验收清单](../guides/ios-swift-device-checklist.md)，靠人查；AGENTS.md「代码边界」 | 查完没有留下记录 |
 | Q5 | 字不被切掉 | 简体、繁体、英文，正常和大号字，首页、统计、灵动岛的字都完整显示 | 靠人眼看 | 没有检查。能不能在 CI 里画出页面预览图，等首页定案后调研（[计划](../plans/app-layer-safety-net.md) R03） |
 
 ## 不算承诺的
@@ -25,4 +25,4 @@
 ## 什么时候重看
 
 - 加新功能、新扩展时，看看要不要加一条承诺。
-- 同一条承诺第二次出问题，就给它补检查（AGENTS.md 硬性规则 10）。
+- 同一条承诺第二次出问题，就给它补检查（AGENTS.md「维护」）。

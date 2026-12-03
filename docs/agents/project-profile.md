@@ -1,0 +1,86 @@
+# 项目画像
+
+核对日期：2026-12-03。每条后面括号里是出处。跟代码对不上时以代码为准，顺手改这里，并更新核对日期。
+
+规矩写在 [AGENTS.md](../../AGENTS.md)，这里只记项目是什么样的。
+
+## 是什么
+
+- 本地优先的记账 App，叫 Tacito（2026-11-19 改名，图标是卷饼）。iOS 原生 Swift，默认分支 `ios-swift`，公开仓库。（工作区根目录的 AGENTS.md、`git remote`）
+- **没有服务器**：数据存在手机本地的 SQLite 里。现在没有多设备同步，换手机靠导出、导入。「扫码配对 + 局域网直传」是 Flutter 旧版的设计。（[ADR 0019](../decisions/0019-ios-swift-export-and-import.md)、[ADR 0004](../decisions/0004-sync-qr-lan.md)）
+- **低端机优先**：目标设备包括 2020 年左右的 60Hz 手机，性能、资源占用和稳定性优先于视觉效果。（[质量标准](../quality/standard.md) Q4）
+- 这个仓库只有 `ios-swift` 一个分支（审核时临时开的 `review/<名字>` 除外）。早期的 Flutter 骨架和前端原型留在私有的旧仓库。（[ADR 0015](../decisions/0015-ios-swift-default-branch.md)）
+
+## 技术栈
+
+- 界面：SwiftUI；卡包和玻璃按钮用 UIKit + Core Animation。（[ADR 0006](../decisions/0006-ios-native-swift.md)、[ADR 0012](../decisions/0012-ios-swift-wallet-core-animation.md)）
+- 自动记账靠快捷指令调用 App Intents。（[ADR 0008](../decisions/0008-ios-swift-shortcuts-app-intent.md)）
+- 业务核心是纯 Swift 包 `BKCore`，分 `BKModel`、`BKDatabase`、`BKBackend` 三层，用系统自带的 SQLite。（[ADR 0007](../decisions/0007-ios-swift-sqlite.md)、`ios-swift/Packages/BKCore/Package.swift`）
+- 没有第三方依赖。（`Package.swift` 里没有 `.package(...)`）
+- 界面文字有简体中文、台湾繁体、英文三种。（[ADR 0022](../decisions/0022-ios-swift-languages.md)）
+
+## 目录
+
+| 目录 | 内容 | 模块 |
+|---|---|---|
+| `ios-swift/Bookkeeping/` | App target：SwiftUI 界面、App Intents、性能诊断 | `Bookkeeping` |
+| `ios-swift/NotificationContent/` | 通知内容扩展：长按记账结果通知选分类（ADR 0020），只链接 `BKModel` | `NotificationContent` |
+| `ios-swift/CategoryActivity/` | 小组件扩展：灵动岛上选分类的实时活动（ADR 0024），只链接 `BKModel` | `CategoryActivity` |
+| `ios-swift/Shared/` | App 和 `CategoryActivity` 都编译的文件：实时活动的内容、岛上按钮的动作 | — |
+| `ios-swift/Packages/BKCore/` | 纯 Swift 业务核心（ADR 0006–0009） | `BKModel` / `BKDatabase` / `BKBackend` |
+| `ios-swift/ci/` | GitHub Actions 调用的测试、构建、打包、校验脚本，还有本机总检查 `check-local.sh` | — |
+| `ios-swift/Localization/` | 界面文字的翻译表，生成 `Bookkeeping/Localizable.xcstrings`（ADR 0022） | — |
+| `docs/` | 文档，各文件夹放什么见下面「文件放哪」 | — |
+
+更细的说明见 [ios-swift/README.md](../../ios-swift/README.md)。
+
+## 命令
+
+在仓库根目录运行。
+
+| 做什么 | 命令 |
+|---|---|
+| 本机总检查（说完成之前跑） | `bash ios-swift/ci/check-local.sh` |
+| 只跑依赖方向和「不联网」两项检查 | `bash ios-swift/ci/source-checks.sh` |
+| 只跑 BKCore 测试（Docker，镜像构建方法见 `ios-swift/README.md`） | `docker run --rm -v "<仓库>/ios-swift/Packages/BKCore:/pkg" -w /pkg bk-swift swift test` |
+| 改了界面文字后生成翻译目录；`--check` 列出还没翻译的中文 | `python ios-swift/Localization/build_catalog.py` |
+
+App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 Windows 电脑编译不了。（`.github/workflows/ios-swift-build.yml`）
+
+## 验证基线
+
+- BKCore 有 460 个测试：`BKDatabaseTests` 20 个、`BKBackendTests` 440 个。在 Docker（Linux）里全部通过，`check-local.sh` 整个跑完约 41 秒。（2026-12-03 跑了一次 `check-local.sh`）
+- 推到 `ios-swift` 或 `review/**`、而且改了 `ios-swift/**` 或工作流文件时，CI 依次跑：看改了什么 → 依赖方向和「不联网」检查 → macOS 上的 `swift test`（只改了界面时跳过）→ 编译 Release → 打包并校验 IPA → 检查 App 图标、出预览图。（`ios-swift-build.yml`、`ci/test.sh`、`ci/changes.sh`）
+- 模拟器测试默认不跑，只在手动运行工作流时勾选才跑。（`ci/test.sh`）
+- 界面和性能靠真机看，方法见[真机验收清单](../guides/ios-swift-device-checklist.md)，查完没有留记录。（[质量标准](../quality/standard.md) Q4、Q5）
+
+## 文件放哪
+
+| 放什么 | 位置 |
+|---|---|
+| 理解文档：动手前先写清想要什么、为什么 | [docs/intent/](../intent/) |
+| 产品和设计规则 | [docs/product/](../product/) |
+| 计划（提议中 → 已确认 → 已完成） | [docs/plans/](../plans/) |
+| 决策（ADR），文件名就是标题 | [docs/decisions/](../decisions/) |
+| 功能说明 | [docs/features/](../features/) |
+| 操作指南（真机验收、安装） | [docs/guides/](../guides/) |
+| 质量标准 | [docs/quality/](../quality/) |
+| 验证记录：试跑、真机检查、截图对比的结果 | [docs/evidence/](../evidence/) |
+| 进度 | [docs/progress/STATUS.md](../progress/STATUS.md) |
+| 给 AI 助手看的：本文件 | [docs/agents/](./) |
+| 旧版（Flutter）文档，只查历史 | [docs/archive/](../archive/) |
+| 文档里用的图片 | [docs/assets/](../assets/) |
+
+找具体的文档，先搜 [docs/INDEX.md](../INDEX.md)。
+
+## 交付
+
+- 推到 `ios-swift` 后 CI 打出未签名的 IPA，用 iLoader 装到手机上。（[安装指南](../guides/ios-swift-windows-iloader.md)、[ADR 0016](../decisions/0016-ios-swift-iloader.md)）
+- TestFlight 有单独的工作流，只能手动运行。（`.github/workflows/ios-swift-testflight.yml`、[ADR 0023](../decisions/0023-ios-swift-testflight.md)）
+- 这台电脑没装 `gh`。（2026-12-03 `command -v gh`）
+
+## 还不知道或还没做的
+
+- 模块名 `BK*` 还没换成 Tacito 的。Bundle ID 已经是 `com.fy0627.rec`，在 App Store Connect 注册过，不能再改，代码里已经没有 `com.example`。（[ADR 0023](../decisions/0023-ios-swift-testflight.md)、2026-12-03 搜代码）
+- 首页留哪一套还没定。（[plans/home-layout.md](../plans/home-layout.md)）
+- 「不联网」检查查不到用 `Data(contentsOf:)` 读网址的写法。（[质量标准](../quality/standard.md) Q3）

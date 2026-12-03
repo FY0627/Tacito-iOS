@@ -2,57 +2,71 @@
 
 AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件，其他工具直接读取本文件。
 
-## 项目
+这里只写规矩。项目是什么、目录、命令、文档放哪，见[项目画像](docs/agents/project-profile.md)。规矩和用户的偏好都写在这里或 `docs/` 里，不只记在 AI 工具自己的记忆里。
 
-本地优先的记账 App。默认分支 `ios-swift` 是 iOS 原生 Swift 版。
+## 先读哪里
 
-- **没有服务器**：数据保存在手机本地的 SQLite 里。现在没有多设备同步，换手机靠导出、导入（[ADR 0019](docs/decisions/0019-ios-swift-export-and-import.md)）；「扫码配对 + 局域网直传」是 Flutter 旧版的设计（[ADR 0004](docs/decisions/0004-sync-qr-lan.md)）。
+- 现在做到哪、下一步：[docs/progress/STATUS.md](docs/progress/STATUS.md)。
+- 定位问题前先在 [docs/INDEX.md](docs/INDEX.md) 里搜关键词，只打开匹配行指向的文档和目录，不要通读整个仓库。超过 300 行的文件先搜标题或关键词，只读需要的那一段。
+
+## 先问的事
+
+不用问，直接做：
+
+- 做完一件事，提交并推到 `ios-swift`（见「提交和推送」）；
+- 用户说先别进主分支时，推到 `review/<名字>` 分支。
+
+先问用户，用户同意了再做：
+
+- 运行 TestFlight 工作流，或者在 App Store Connect 里改东西；
+- 把 `review/` 分支合并进 `ios-swift`；
+- 强制推送、删远端分支、改写已经推上去的历史；
+- 改 CI 工作流什么时候触发；
+- 改卡包的开合转场，或者分类详情（大类 → 小类）的流程；
+- 做 [docs/plans/](docs/plans/) 里还没确认的事（见「文档和进度」）。
+
+## 产品规矩
+
+- **没有服务器，不联网**：数据只存在手机本地的 SQLite 里，源码里不能有网络请求（CI 检查）。在 Safari 里打开链接不算联网。
 - **低端机优先**：目标设备包括 2020 年左右的 60Hz 手机，性能、资源占用和稳定性优先于视觉效果。
-- **其他分支**：这个仓库只有 `ios-swift`。早期的 Flutter 骨架和前端原型（见 [ADR 0015](docs/decisions/0015-ios-swift-default-branch.md)）留在私有的旧仓库。
+- **质量标准**：App 承诺用户的五件事（数据不丢、金额算对、不联网、旧手机流畅、字不被切掉），每件怎么查，见 [docs/quality/standard.md](docs/quality/standard.md)。改动碰到哪件，就带上守住它的检查。
+- **界面不放长的说明小字**：菜单、确认框、左滑按钮、弹窗里不写解释后果的句子。删除确认最多一行「删除后不能恢复」，加上红色的操作按钮（比如「删除这个账户」）。真要多写，先问用户。
+- **首页、统计、卡包**照 [docs/product/home-and-wallet.md](docs/product/home-and-wallet.md) 里用户定的规则做。
+- **这是公开仓库**：代码、文档、测试数据里不能有用户的真实数据（卡号、余额、人名、地址、在哪家银行开的卡），也不能放真实截图，例子都用编的。
 
-## 先查索引
+## 代码边界
 
-定位问题前先在 [docs/INDEX.md](docs/INDEX.md) 里搜关键词，只打开匹配行指向的文档和目录，不要通读整个仓库。超过 300 行的文件先搜标题或关键词，只读需要的那一段。
+- **依赖方向是单向的**：`App → BKBackend → BKDatabase → BKModel`。App 和扩展不能直接 import `BKDatabase`（CI 检查）；`BKCore` 不能依赖 SwiftUI / UIKit。
+- **主线程不做重活**：数据库访问和解析在专用串行队列上执行，不要假设 `async` 会自动离开 MainActor。
+- **性能改动**在真机上测量，一次只改一个变量，改动前后各录屏对照，方法见 [docs/guides/ios-swift-device-checklist.md](docs/guides/ios-swift-device-checklist.md)。
+- **引入新的第三方依赖、改变架构或技术选型**时，在 `docs/decisions/` 新增一份 ADR。
+- **App 层出了逻辑 bug**，能挪进 BKBackend 的就挪进去，先写一个会失败的测试，再修。
+- **模块名 `BK*` 是临时的**，会在项目改名时统一替换，不要再引入新的命名前缀。Bundle ID `com.fy0627.rec` 已经注册，不能改（[ADR 0023](docs/decisions/0023-ios-swift-testflight.md)）。
 
-## 结构
+## 文档和进度
 
-| 目录 | 内容 | 模块 |
-|---|---|---|
-| `ios-swift/Bookkeeping/` | App target：SwiftUI 界面、App Intents、性能诊断 | `Bookkeeping` |
-| `ios-swift/NotificationContent/` | 通知内容扩展：长按记账结果通知选分类（ADR 0020），只链接 `BKModel` | `NotificationContent` |
-| `ios-swift/CategoryActivity/` | 小组件扩展：灵动岛上选分类的实时活动（ADR 0024），只链接 `BKModel` | `CategoryActivity` |
-| `ios-swift/Shared/` | App 和 `CategoryActivity` 都编译的文件：实时活动的内容、岛上按钮的动作 | — |
-| `ios-swift/Packages/BKCore/` | 纯 Swift 业务核心（见 ADR 0006–0009） | `BKModel` / `BKDatabase` / `BKBackend` |
-| `ios-swift/ci/` | GitHub Actions 调用的测试、构建、打包、校验脚本 | — |
-| `ios-swift/Localization/` | 界面文字的翻译表（台湾繁体、英文），生成 `Bookkeeping/Localizable.xcstrings`（ADR 0022） | — |
-| `docs/` | 文档 | — |
+- 新文档放哪，见项目画像的「文件放哪」：理解文档放 `docs/intent/`，计划放 `docs/plans/`，验证记录放 `docs/evidence/`，产品和设计规则放 `docs/product/`。
+- **新增、移动或删除模块 / 文档 / 决策后**，同步更新 [docs/INDEX.md](docs/INDEX.md)。
+- **做完一块工作**，在 [docs/progress/STATUS.md](docs/progress/STATUS.md) 顶上加一条：做了什么、哪几个提交、没验证什么、下一步。
+- **[docs/plans/](docs/plans/) 里的计划**顶上写状态：提议中 → 已确认 → 已完成。
+  - 用户明确说「确认」并带上编号（比如「确认 R01–R03」）才算已确认；确认之前不改代码，确认后又有实质修改就退回提议中。
+  - 用户直接叫你做计划里还没确认的事（比如「直接照推荐改」，或者直接叫你做其中一条），先指出是哪份计划的哪几条，问一句「这算确认 R0x 吗？」，用户回复「确认」以后再动手。
 
-详细说明见 [ios-swift/README.md](ios-swift/README.md)。
+## 提交和推送
 
-## 命令
+- **提交都带前缀**：`feat`、`fix`、`docs`、`refactor`、`test`、`ci`、`chore`，照现在的写法，比如 `feat(ios-swift): …`，说明用中文。`fix` 只用在「原来能用，现在坏了」；界面调整、换个做法都用 `feat`。
+- **做完直接推**：改完、验证完，提交并推到 `ios-swift`，不用问「要不要推送」。推送会触发「iOS Swift Build」工作流打出 IPA。
+- **推完就停**：不盯 CI，不轮询、不汇报 CI 进度，有问题用户会说。
+- **要审核的改动**：用户说「先别进主分支，等我审核」时，从 `ios-swift` 拉一个 `review/<名字>` 分支推上去，工作流也会给它打包。用户同意后再合并进 `ios-swift`。
+- 模拟器测试不用开，macOS 上的 `swift test` 就够了。
 
-```sh
-# BKCore 测试：Windows 上用 Docker，镜像构建方法见 ios-swift/README.md
-docker run --rm -v "<仓库>/ios-swift/Packages/BKCore:/pkg" -w /pkg bk-swift swift test
-```
+## 验证
 
-App target 和 IPA 由 GitHub Actions 构建，见 `.github/workflows/ios-swift-build.yml`。
+- 说完成之前，在仓库根目录跑 `bash ios-swift/ci/check-local.sh`。它跑依赖方向和「不联网」两项检查（跟 CI 同一段脚本），再在 Docker 里跑 BKCore 测试。
+- 它不覆盖：App 和扩展的编译、打包（推送后 CI 才跑），界面和性能（要在真机上看）。说完成时，说出这次没查的，包括[质量标准](docs/quality/standard.md)里没查的那几件。
 
-## 质量标准
+## 维护
 
-App 承诺用户的五件事（数据不丢、金额算对、不联网、旧手机流畅、字不被切掉），每件怎么查，见 [docs/quality/standard.md](docs/quality/standard.md)。改动碰到哪件，就带上守住它的检查；说完成时，说出这次没查哪几件。
-
-## 硬性规则
-
-1. **依赖方向是单向的**：`App → BKBackend → BKDatabase → BKModel`。
-   - App 不能直接 import `BKDatabase`（CI 检查）。
-   - `BKCore` 不能依赖 SwiftUI / UIKit。
-2. **主线程不做重活**：数据库访问和解析在专用串行队列上执行，不要假设 `async` 会自动离开 MainActor。
-3. **性能改动**在真机上测量，一次只改一个变量，改动前后各录屏对照，方法见 [docs/guides/ios-swift-device-checklist.md](docs/guides/ios-swift-device-checklist.md)。
-4. **引入新的第三方依赖、改变架构或技术选型**时，在 `docs/decisions/` 新增一份 ADR。
-5. **新增、移动或删除模块 / 文档 / 决策后**，同步更新 [docs/INDEX.md](docs/INDEX.md)。
-6. **包名是临时的**：`BK*` 和 `com.example` 会在项目改名时统一替换，不要再引入新的命名前缀。
-7. **做完一块工作**，在 [docs/progress/STATUS.md](docs/progress/STATUS.md) 顶上加一条：做了什么、哪几个提交、没验证什么、下一步。项目进度写在仓库里，不只记在 AI 工具自己的记忆里。
-8. **[docs/plans/](docs/plans/) 里的计划**顶上写状态：提议中 → 已确认 → 已完成。用户明确说「确认」并带上编号（比如「确认 R01–R03」）才算已确认；确认之前不改代码，确认后又有实质修改就退回提议中。
-9. **提交都带前缀**：`feat`、`fix`、`docs`、`refactor`、`test`、`ci`、`chore`，照现在的写法，比如 `feat(ios-swift): …`。`fix` 只用在「原来能用，现在坏了」；界面调整、换个做法都用 `feat`。
-10. **App 层出了逻辑 bug**，能挪进 BKBackend 的就挪进去，先写一个会失败的测试，再修。同一类问题出了第二次，就在这里加一条最小的规则；如果碰到[质量标准](docs/quality/standard.md)里的承诺，就给那一条补上检查。
+- 同一类问题出了第二次，就在这里加一条最小的规则；如果碰到质量标准里的承诺，就给那一条补上检查。
+- 改了这份文件，只跑 app 的试题 T1–T4、T7；只改了一条规则，就只跑考这条规则的题。题目和及格标准在工作区根目录的 `docs/evidence/agents-trial-questions.md`（不在这个仓库里）。
+- 项目画像跟代码对不上时，改画像，并更新它的核对日期。

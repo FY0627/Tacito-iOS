@@ -1,13 +1,18 @@
 # 文档与代码索引
 
-按关键词找该读的文档和该看的目录。函数名直接搜代码，这里不列。新增、移动或删除模块、文档、决策时同步更新本文件；目录职责见 [AGENTS.md](../AGENTS.md)。
+按关键词找该读的文档和该看的目录。函数名直接搜代码，这里不列。新增、移动或删除模块、文档、决策时同步更新本文件；目录职责和 docs 下各文件夹放什么，见[项目画像](agents/project-profile.md)。
 
 代码路径：`App/`、`UI/`、`Intents/` 在 `ios-swift/Bookkeeping/` 下；`BKModel/`、`BKDatabase/`、`BKBackend/` 在 `ios-swift/Packages/BKCore/Sources/` 下。自动记账文档在 [features/ios-swift-auto-bookkeeping/](features/ios-swift-auto-bookkeeping/README.md)（下表简写 `自动记账/`）。
 
 | 关键词 | 文档 | 代码 |
 |---|---|---|
 | 现在做到哪、下一步、还没验证什么 | [progress/STATUS.md](progress/STATUS.md) | — |
-| 质量标准：App 承诺的五件事（数据不丢、金额算对、不联网、旧手机流畅、字不被切掉），每件怎么查 | [quality/standard.md](quality/standard.md) | `ios-swift/ci/test.sh` |
+| 质量标准：App 承诺的五件事（数据不丢、金额算对、不联网、旧手机流畅、字不被切掉），每件怎么查 | [quality/standard.md](quality/standard.md) | `ios-swift/ci/{source-checks,test}.sh` |
+| 本机总检查、改完怎么验证、它不覆盖什么 | [agents/project-profile.md](agents/project-profile.md)「命令」「验证基线」 | `ios-swift/ci/check-local.sh` |
+| 项目画像：是什么、技术栈、目录、命令、文档放哪 | [agents/project-profile.md](agents/project-profile.md) | — |
+| 首页、统计、卡包的设计规则（用户定的） | [product/home-and-wallet.md](product/home-and-wallet.md) | `UI/{Home,Stats,Assets}/` |
+| 理解文档（动手前写清想要什么） | [intent/](intent/) | — |
+| 验证记录（真机检查、截图对比） | [evidence/](evidence/) | — |
 | 计划（提议中 / 已确认）：首页分开还是合成一页、App 层的安全网（质量标准和界面检查） | [plans/](plans/) | — |
 | 整体结构、分层、构建、App 图标、卡片信息与卡面 | [ios-swift/README.md](../ios-swift/README.md)、[0006](decisions/0006-ios-native-swift.md) | `ios-swift/` |
 | 短信 / 邮件 / App 通知解析、哪些记成交易、Apple 钱包通知 | [自动记账/parsing](features/ios-swift-auto-bookkeeping/parsing.md)、[0008](decisions/0008-ios-swift-shortcuts-app-intent.md) | `Intents/`、`BKBackend/Parsing/`、`BKBackend/Ingest/` |

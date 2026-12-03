@@ -12,7 +12,7 @@
 ## 决定
 
 **Bundle ID 改成 `com.fy0627.rec`**，通知扩展 `com.fy0627.rec.NotificationContent`。
-在 App Store Connect 建好 App 以后就不能再改。`BK*` 模块名不在这次改（AGENTS.md 规则 6 的改名另做）。
+在 App Store Connect 建好 App 以后就不能再改。`BK*` 模块名不在这次改（AGENTS.md「代码边界」里说的改名另做）。
 
 **上传**：工作流 [`.github/workflows/ios-swift-testflight.yml`](../../.github/workflows/ios-swift-testflight.yml)，
 只能手动触发（Actions › iOS Swift TestFlight › Run workflow），脚本是 [`ios-swift/ci/archive-upload.sh`](../../ios-swift/ci/archive-upload.sh)：

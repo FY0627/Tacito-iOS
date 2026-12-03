@@ -2,6 +2,23 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-03：AGENTS.md 重新分节，加上项目画像和本机总检查（工作区 W6）
+
+- 用户确认了工作区计划 W6 的 R01–R08（计划在工作区根目录的 `docs/plans/agents-and-memory.md`，不在这个仓库里）。
+- AGENTS.md 只留规矩，分成：先读哪里、先问的事、产品规矩、代码边界、文档和进度、提交和推送、验证、维护。原来 10 条规则的内容都还在，另外：
+  - 从 AI 工具的记忆里搬进来两条：做完直接推 `ios-swift`、不盯 CI；界面不放长说明小字，删除只写「删除后不能恢复」；
+  - 计划的规则补了一句：用户直接叫你做计划里还没确认的事，先问「这算确认 R0x 吗？」；
+  - 改正了一处过期的说法：Bundle ID 早就是 `com.fy0627.rec`（ADR 0023），代码里已经没有 `com.example`。
+- 「项目」「结构」「命令」挪到新的[项目画像](../agents/project-profile.md)，每条写了出处。
+- 首页、统计和卡包的设计规则从记忆搬到 [product/home-and-wallet.md](../product/home-and-wallet.md)。
+- 新加 `docs/intent/`、`docs/product/`、`docs/evidence/`、`docs/agents/`，各有一份 README；INDEX 加了对应的行。
+- 新加本机总检查 `bash ios-swift/ci/check-local.sh`：依赖方向和「不联网」两项检查挪进 `ios-swift/ci/source-checks.sh`，CI 的 `test.sh` 和它都调用这一份；再在 Docker 里跑 BKCore 测试。
+- 验证过：`check-local.sh` 在本机跑通，460 个测试全部通过，约 41 秒；往源码里加一行 `URLSession` 会被拦住。
+- 没验证：
+  - 这次推送的 CI 结果没看，`test.sh` 改成调用 `source-checks.sh` 以后在 CI 上能不能跑通，要看下一次构建；
+  - 新的 AGENTS.md 管不管用，要等工作区那边重跑试题。
+- 下一步：重跑试题，结果记在工作区根目录的 `docs/evidence/`。
+
 ## 2026-12-03：质量标准和「不联网」检查（W5 的 R01、R02、R05、R06）
 
 - 用户确认了 W5 的 R01、R02、R04–R09；R03（在 CI 里画页面预览图）等首页定了再问。

@@ -7,7 +7,7 @@
 | 关键词 | 文档 | 代码 |
 |---|---|---|
 | 现在做到哪、下一步、还没验证什么 | [progress/STATUS.md](progress/STATUS.md) | — |
-| 计划（提议中 / 已确认）：首页分开还是合成一页、App 层的安全网 | [plans/](plans/) | — |
+| 计划（提议中 / 已确认）：首页分开还是合成一页、App 层的安全网（质量标准和界面检查） | [plans/](plans/) | — |
 | 整体结构、分层、构建、App 图标、卡片信息与卡面 | [ios-swift/README.md](../ios-swift/README.md)、[0006](decisions/0006-ios-native-swift.md) | `ios-swift/` |
 | 短信 / 邮件 / App 通知解析、哪些记成交易、Apple 钱包通知 | [自动记账/parsing](features/ios-swift-auto-bookkeeping/parsing.md)、[0008](decisions/0008-ios-swift-shortcuts-app-intent.md) | `Intents/`、`BKBackend/Parsing/`、`BKBackend/Ingest/` |
 | 账户匹配、电子钱包、去重、待处理 | [自动记账/accounts](features/ios-swift-auto-bookkeeping/accounts.md) | `BKBackend/Ingest/`、`UI/Pending/` |

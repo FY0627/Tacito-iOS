@@ -1,8 +1,10 @@
 # 架构总览
 
+> Flutter 旧版的文档，留着查历史。Flutter 代码在私有旧仓库（[ADR 0015](../../../decisions/0015-ios-swift-default-branch.md)），这个仓库只有 iOS 版，从 [INDEX](../../../INDEX.md) 看起。
+
 ## 定位
 
-- **本地优先、没有服务器**：手机上的数据就是主数据，离线可以完整使用，用户不需要部署任何东西。见 [ADR 0001](../decisions/0001-local-first-no-server.md)。
+- **本地优先、没有服务器**：手机上的数据就是主数据，离线可以完整使用，用户不需要部署任何东西。见 [ADR 0001](../../../decisions/0001-local-first-no-server.md)。
 - **只支持 Android + iOS**，用一套 Flutter 代码实现。
 - **低端机优先**：2020 年左右的 60Hz 手机要能流畅运行。见 [performance.md](performance.md)。
 
@@ -25,7 +27,7 @@ app ──▶ backend ──▶ database
 
 - 依赖方向是单向的，禁止反向依赖，也禁止跨层访问（例如 `app` 直接使用 `bk_database`）。
 - `backend` 和 `database` 保持纯 Dart，可以脱离 Flutter 做单元测试。
-- 后端技术栈的选型理由见 [ADR 0002](../decisions/0002-backend-dart.md)。
+- 后端技术栈的选型理由见 [ADR 0002](../../../decisions/0002-backend-dart.md)。
 
 ## 线程模型
 

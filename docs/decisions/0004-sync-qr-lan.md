@@ -1,6 +1,6 @@
 # 0004 多端同步：扫码配对 + 局域网点对点直传
 
-- 状态：已采纳
+- 状态：已采纳（只用于 Flutter 旧版；iOS 版现在没有多设备同步，换手机用导出和导入，见 [0019](0019-ios-swift-export-and-import.md)）
 - 日期：2026-10-20
 
 ## 背景
@@ -20,7 +20,7 @@
 
 ## 决定
 
-采用**扫码配对 + 局域网点对点直传**。设计细节见 [features/sync.md](../features/sync.md)。
+采用**扫码配对 + 局域网点对点直传**。设计细节见 [features/sync.md](../archive/flutter/features/sync.md)。
 
 ## 影响
 

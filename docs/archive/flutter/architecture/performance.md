@@ -1,5 +1,7 @@
 # 性能规范
 
+> Flutter 旧版的文档，留着查历史。Flutter 代码在私有旧仓库（[ADR 0015](../../../decisions/0015-ios-swift-default-branch.md)），这个仓库只有 iOS 版，从 [INDEX](../../../INDEX.md) 看起。
+
 ## 目标
 
 - **测试机**：2020 年购买的 60Hz 手机。

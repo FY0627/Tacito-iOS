@@ -6,7 +6,7 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 
 本地优先的记账 App。默认分支 `ios-swift` 是 iOS 原生 Swift 版。
 
-- **没有服务器**：数据保存在手机本地的 SQLite 里；多台设备之间通过「扫码配对 + 局域网直传」同步。
+- **没有服务器**：数据保存在手机本地的 SQLite 里。现在没有多设备同步，换手机靠导出、导入（[ADR 0019](docs/decisions/0019-ios-swift-export-and-import.md)）；「扫码配对 + 局域网直传」是 Flutter 旧版的设计（[ADR 0004](docs/decisions/0004-sync-qr-lan.md)）。
 - **低端机优先**：目标设备包括 2020 年左右的 60Hz 手机，性能、资源占用和稳定性优先于视觉效果。
 - **其他分支**：这个仓库只有 `ios-swift`。早期的 Flutter 骨架和前端原型（见 [ADR 0015](docs/decisions/0015-ios-swift-default-branch.md)）留在私有的旧仓库。
 

@@ -35,4 +35,4 @@
 | CI、IPA、iLoader 安装与续签 | [guides/ios-swift-windows-iloader.md](guides/ios-swift-windows-iloader.md)、[0009](decisions/0009-ios-swift-ci-sideloadly.md)、[0016](decisions/0016-ios-swift-iloader.md) | `.github/workflows/ios-swift-build.yml`、`ios-swift/ci/` |
 | TestFlight、Bundle ID、隐私清单 | [0023](decisions/0023-ios-swift-testflight.md) | `.github/workflows/ios-swift-testflight.yml`、`ios-swift/ci/archive-upload.sh` |
 | 为什么选 X 不选 Y | [decisions/](decisions/)（文件名就是标题） | — |
-| Flutter 旧版：架构、同步、截图记账、开发环境 | `architecture/`、`features/{sync,auto-bookkeeping}.md`、`guides/development.md` | 私有旧仓库（[0015](decisions/0015-ios-swift-default-branch.md)） |
+| Flutter 旧版：架构、同步、截图记账、开发环境（只留着查历史） | [archive/flutter/](archive/flutter/) | 私有旧仓库（[0015](decisions/0015-ios-swift-default-branch.md)） |

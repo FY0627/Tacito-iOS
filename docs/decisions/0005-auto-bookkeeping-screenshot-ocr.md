@@ -1,6 +1,6 @@
 # 0005 自动记账：截图 + OCR
 
-- 状态：已采纳
+- 状态：已采纳（只用于 Flutter 旧版，主要讲 Android；iOS 版见 [0008](0008-ios-swift-shortcuts-app-intent.md)、[0021](0021-ios-swift-payment-screenshots.md)）
 - 日期：2026-10-20
 
 ## 背景
@@ -26,7 +26,7 @@ iOS 不允许悬浮窗，也拿不到其他 App 的页面内容，用快捷指�
 - **Android**：点击悬浮窗触发截屏，在本地做 OCR，然后记账。
 - **iOS**：快捷指令完成截图和 OCR（使用系统的「从图像中提取文本」），再通过 App Intent 把文本交给 App 记账。
 
-细节见 [features/auto-bookkeeping.md](../features/auto-bookkeeping.md)。
+细节见 [features/auto-bookkeeping.md](../archive/flutter/features/auto-bookkeeping.md)。
 
 ## 影响
 

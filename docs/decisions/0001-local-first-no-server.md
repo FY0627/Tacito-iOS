@@ -21,6 +21,6 @@
 
 ## 影响
 
-- 仍然有前端、后端、数据库三层，只是后端运行在手机内（见 [architecture/overview.md](../architecture/overview.md)）。
+- 仍然有前端、后端、数据库三层，只是后端运行在手机内（见 [architecture/overview.md](../archive/flutter/architecture/overview.md)）。
 - 数据模型从第一天起就要支持多副本合并：UUIDv7、HLC 时间戳、删除标记。
 - 备份 / 导出属于另外的功能，以后单独决策。

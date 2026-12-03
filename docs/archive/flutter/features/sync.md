@@ -1,6 +1,8 @@
 # 多端同步：扫码配对 + 局域网直传
 
-选型理由见 [ADR 0004](../decisions/0004-sync-qr-lan.md)。代码位置：界面在 `app/lib/features/sync/`，逻辑在 `backend/lib/src/sync/`。
+> Flutter 旧版的文档，留着查历史。Flutter 代码在私有旧仓库（[ADR 0015](../../../decisions/0015-ios-swift-default-branch.md)），这个仓库只有 iOS 版，从 [INDEX](../../../INDEX.md) 看起。
+
+选型理由见 [ADR 0004](../../../decisions/0004-sync-qr-lan.md)。代码位置：界面在 `app/lib/features/sync/`，逻辑在 `backend/lib/src/sync/`。
 
 ## 用户流程
 

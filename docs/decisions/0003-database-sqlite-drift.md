@@ -1,6 +1,6 @@
 # 0003 本地数据库使用 SQLite + drift
 
-- 状态：已采纳
+- 状态：已采纳（只用于 Flutter 旧版；iOS 版直接用系统的 SQLite，见 [0007](0007-ios-swift-sqlite.md)）
 - 日期：2026-10-20
 
 ## 背景
@@ -27,5 +27,5 @@
 
 - `database/` 将依赖 `drift`（以及提供 SQLite 原生库的配套包），开发期依赖 `drift_dev` + `build_runner`。具体版本在编写表结构时确定。
 - 数据库连接运行在后台 isolate；统计查询用 SQL 聚合，列表查询分页。
-- 每张业务表都包含同步所需的公共字段（见 [overview.md](../architecture/overview.md#数据模型的共同约定)）。
+- 每张业务表都包含同步所需的公共字段（见 [overview.md](../archive/flutter/architecture/overview.md#数据模型的共同约定)）。
 - 表结构的每次修改都要附带迁移和迁移测试。

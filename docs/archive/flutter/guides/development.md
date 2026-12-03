@@ -1,5 +1,7 @@
 # 开发指南
 
+> Flutter 旧版的文档，留着查历史。Flutter 代码在私有旧仓库（[ADR 0015](../../../decisions/0015-ios-swift-default-branch.md)），这个仓库只有 iOS 版，从 [INDEX](../../../INDEX.md) 看起。
+
 ## 环境
 
 - Flutter 3.47.6（stable），Dart 3.13.5。CI 固定使用这个版本，见 `.github/workflows/ci.yml`。

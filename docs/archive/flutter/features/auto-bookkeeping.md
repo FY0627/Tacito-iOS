@@ -1,6 +1,8 @@
 # 自动记账：截图 + OCR
 
-选型理由见 [ADR 0005](../decisions/0005-auto-bookkeeping-screenshot-ocr.md)。
+> Flutter 旧版的文档，留着查历史。Flutter 代码在私有旧仓库（[ADR 0015](../../../decisions/0015-ios-swift-default-branch.md)），这个仓库只有 iOS 版，从 [INDEX](../../../INDEX.md) 看起。
+
+选型理由见 [ADR 0005](../../../decisions/0005-auto-bookkeeping-screenshot-ocr.md)。
 
 ## 流水线
 

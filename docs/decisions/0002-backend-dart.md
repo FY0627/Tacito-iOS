@@ -1,6 +1,6 @@
 # 0002 后端（手机内业务层）使用 Dart
 
-- 状态：已采纳
+- 状态：已采纳（只用于 Flutter 旧版，代码在私有旧仓库；iOS 版的业务层用 Swift，见 [0006](0006-ios-native-swift.md)）
 - 日期：2026-10-20
 
 ## 背景
@@ -23,5 +23,5 @@
 ## 影响
 
 - `backend/` 和 `database/` 是纯 Dart 包，不依赖 Flutter。
-- 约束：重计算不能占用 UI isolate（见 [overview.md](../architecture/overview.md#线程模型)）。
+- 约束：重计算不能占用 UI isolate（见 [overview.md](../archive/flutter/architecture/overview.md#线程模型)）。
 - 如果性能分析证明某个计算是热点（例如大量数据的同步合并），可以只针对那一处引入 Rust，届时新增一份 ADR。

@@ -38,6 +38,10 @@ docker run --rm -v "<仓库>/ios-swift/Packages/BKCore:/pkg" -w /pkg bk-swift sw
 
 App target 和 IPA 由 GitHub Actions 构建，见 `.github/workflows/ios-swift-build.yml`。
 
+## 质量标准
+
+App 承诺用户的五件事（数据不丢、金额算对、不联网、旧手机流畅、字不被切掉），每件怎么查，见 [docs/quality/standard.md](docs/quality/standard.md)。改动碰到哪件，就带上守住它的检查；说完成时，说出这次没查哪几件。
+
 ## 硬性规则
 
 1. **依赖方向是单向的**：`App → BKBackend → BKDatabase → BKModel`。
@@ -50,3 +54,5 @@ App target 和 IPA 由 GitHub Actions 构建，见 `.github/workflows/ios-swift-
 6. **包名是临时的**：`BK*` 和 `com.example` 会在项目改名时统一替换，不要再引入新的命名前缀。
 7. **做完一块工作**，在 [docs/progress/STATUS.md](docs/progress/STATUS.md) 顶上加一条：做了什么、哪几个提交、没验证什么、下一步。项目进度写在仓库里，不只记在 AI 工具自己的记忆里。
 8. **[docs/plans/](docs/plans/) 里的计划**顶上写状态：提议中 → 已确认 → 已完成。用户明确说「确认」并带上编号（比如「确认 R01–R03」）才算已确认；确认之前不改代码，确认后又有实质修改就退回提议中。
+9. **提交都带前缀**：`feat`、`fix`、`docs`、`refactor`、`test`、`ci`、`chore`，照现在的写法，比如 `feat(ios-swift): …`。`fix` 只用在「原来能用，现在坏了」；界面调整、换个做法都用 `feat`。
+10. **App 层出了逻辑 bug**，能挪进 BKBackend 的就挪进去，先写一个会失败的测试，再修。同一类问题出了第二次，就在这里加一条最小的规则；如果碰到[质量标准](docs/quality/standard.md)里的承诺，就给那一条补上检查。

@@ -48,3 +48,5 @@ App target 和 IPA 由 GitHub Actions 构建，见 `.github/workflows/ios-swift-
 4. **引入新的第三方依赖、改变架构或技术选型**时，在 `docs/decisions/` 新增一份 ADR。
 5. **新增、移动或删除模块 / 文档 / 决策后**，同步更新 [docs/INDEX.md](docs/INDEX.md)。
 6. **包名是临时的**：`BK*` 和 `com.example` 会在项目改名时统一替换，不要再引入新的命名前缀。
+7. **做完一块工作**，在 [docs/progress/STATUS.md](docs/progress/STATUS.md) 顶上加一条：做了什么、哪几个提交、没验证什么、下一步。项目进度写在仓库里，不只记在 AI 工具自己的记忆里。
+8. **[docs/plans/](docs/plans/) 里的计划**顶上写状态：提议中 → 已确认 → 已完成。用户明确说「确认」并带上编号（比如「确认 R01–R03」）才算已确认；确认之前不改代码，确认后又有实质修改就退回提议中。

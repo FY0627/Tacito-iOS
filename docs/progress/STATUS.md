@@ -14,9 +14,9 @@
 - 新加 `docs/intent/`、`docs/product/`、`docs/evidence/`、`docs/agents/`，各有一份 README；INDEX 加了对应的行。
 - 新加本机总检查 `bash ios-swift/ci/check-local.sh`：依赖方向和「不联网」两项检查挪进 `ios-swift/ci/source-checks.sh`，CI 的 `test.sh` 和它都调用这一份；再在 Docker 里跑 BKCore 测试。
 - 验证过：`check-local.sh` 在本机跑通，460 个测试全部通过，约 41 秒；往源码里加一行 `URLSession` 会被拦住。
-- 没验证：
-  - 这次推送的 CI 结果没看，`test.sh` 改成调用 `source-checks.sh` 以后在 CI 上能不能跑通，要看下一次构建；
+- CI：12-04 查了，这次推送的 iOS Swift Build 通过，`test.sh` 改成调用 `source-checks.sh` 以后在 macOS 上能跑通。
 - 试题：在新对话里重跑了 7 道，全部通过（之前在 `app/` 里开的对话读不到记忆，「做完直接推」「删除只写删除后不能恢复」没起作用；没确认的计划会被直接动手）。记录在工作区根目录的 `docs/evidence/`，不在这个仓库里。
+- 没验证：每道试题只跑了一次。
 - 下一步：给下一个功能写理解文档，放 [intent/](../intent/)。
 
 ## 2026-12-03：质量标准和「不联网」检查（W5 的 R01、R02、R05、R06）
@@ -30,7 +30,7 @@
   - 硬性规则 10：App 层的逻辑 bug 先写测试再修，同一类问题出第二次就加一条规则。
 - 没验证：
   - 「不联网」的检查只在本机（GNU grep）试过：现在的代码通过，往副本里加的四种联网写法都被拦住。
-  - 没看这次推送的 CI 结果，CI 上用的是 macOS 的 grep。
+  - 没看这次推送的 CI 结果，CI 上用的是 macOS 的 grep。（12-04 查了：`ac9c3c1` 的构建通过。）
 - 下一步：
   - 2026-12-17 前后数一次 fix 提交：真 bug 有几个、出在哪一层；
   - W4 定了以后，再问 W5 的 R03。

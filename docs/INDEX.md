@@ -12,6 +12,8 @@
 | 项目画像：是什么、技术栈、目录、命令、文档放哪 | [agents/project-profile.md](agents/project-profile.md) | — |
 | 首页、统计、卡包的设计规则（用户定的） | [product/home-and-wallet.md](product/home-and-wallet.md) | `UI/{Home,Stats,Assets}/` |
 | 理解文档（动手前写清想要什么） | [intent/](intent/) | — |
+| 漏记账、对余额（短信里的余额、余额页截图）、余额宝 / 零钱通 / 银行卡活期理财的收益（理解文档，等回答） | [intent/missed-records-and-interest.md](intent/missed-records-and-interest.md) | — |
+| 截图记账少靠模板：样本库和识别率、按版面读、选过一次就记住（理解文档，等回答） | [intent/screenshot-recognition.md](intent/screenshot-recognition.md) | — |
 | 验证记录（真机检查、截图对比） | [evidence/](evidence/) | — |
 | 计划（提议中 / 已确认）：首页分开还是合成一页、App 层的安全网（质量标准和界面检查） | [plans/](plans/) | — |
 | 整体结构、分层、构建、App 图标、卡片信息与卡面 | [ios-swift/README.md](../ios-swift/README.md)、[0006](decisions/0006-ios-native-swift.md) | `ios-swift/` |

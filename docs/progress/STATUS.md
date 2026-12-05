@@ -2,6 +2,11 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-05：截图识别的理解文档记下用户的回答
+
+- [intent/screenshot-recognition.md](../intent/screenshot-recognition.md) 记下了用户在另一个对话里的回答：问题 1、2、4 已答，「顺带发现」不用处理；问题 3（改一次就记住）、5（端侧大模型）用户问了是什么意思，已解释，等回复。只改了文档，没跑 `check-local.sh`。
+- 下一步：用户回复 3、5，再写计划。按回答排的先后：先做「改一次就记住」，再做微信、支付宝的读法，最后是银行 App 的转账页。
+
 ## 2026-12-05：几个对话同时改时怎么推（AGENTS.md）
 
 - 「提交和推送」加了一条：以 GitHub 上的 `ios-swift` 为准。推之前 `git fetch`、rebase 到 `origin/ios-swift`，冲突时 `STATUS.md` 两边都留；在 worktree 里用 `git push origin HEAD:ios-swift`，被权限拦下就停，请用户说「推」；在主文件夹里动手前 `git pull --ff-only`。

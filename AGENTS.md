@@ -58,6 +58,10 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 
 - **提交都带前缀**：`feat`、`fix`、`docs`、`refactor`、`test`、`ci`、`chore`，照现在的写法，比如 `feat(ios-swift): …`，说明用中文。`fix` 只用在「原来能用，现在坏了」；界面调整、换个做法都用 `feat`。
 - **做完直接推**：改完、验证完，提交并推到 `ios-swift`，不用问「要不要推送」。推送会触发「iOS Swift Build」工作流打出 IPA。
+- **几个对话同时改**：以 GitHub 上的 `ios-swift` 为准。
+  - 推之前先 `git fetch origin`，把自己的提交 rebase 到 `origin/ios-swift` 上。有冲突就解决：`STATUS.md` 两边的条目都留下，新的在上；代码有变就重跑 `check-local.sh`。推不上去，就再 fetch、rebase 一次，不要强推。
+  - 在 worktree 里（当前分支不是 `ios-swift`，比如 `claude/…`）：用 `git push origin HEAD:ios-swift` 推。被权限拦下就停，告诉用户提交在哪个分支，请用户说一声「推」再推，不要换别的办法绕过去。
+  - 在主文件夹里（当前分支是 `ios-swift`）：动手前先 `git pull --ff-only`，拿到别的对话推上去的提交。
 - **推完就停**：不盯 CI，不轮询、不汇报 CI 进度，有问题用户会说。
 - **要审核的改动**：用户说「先别进主分支，等我审核」时，从 `ios-swift` 拉一个 `review/<名字>` 分支推上去，工作流也会给它打包。用户同意后再合并进 `ios-swift`。
 - 模拟器测试不用开，macOS 上的 `swift test` 就够了。
@@ -70,5 +74,5 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 ## 维护
 
 - 同一类问题出了第二次，就在这里加一条最小的规则；如果碰到质量标准里的承诺，就给那一条补上检查。
-- 改了这份文件，只跑 app 的试题 T1–T4、T7–T9；只改了一条规则，就只跑考这条规则的题。题目和及格标准在工作区根目录的 `docs/evidence/agents-trial-questions.md`（不在这个仓库里）。
+- 改了这份文件，只跑 app 的试题 T1–T4、T7–T10；只改了一条规则，就只跑考这条规则的题。题目和及格标准在工作区根目录的 `docs/evidence/agents-trial-questions.md`（不在这个仓库里）。
 - 项目画像跟代码对不上时，改画像，并更新它的核对日期。

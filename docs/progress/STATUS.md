@@ -2,6 +2,18 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-06：两份理解文档记下用户的第二轮回答
+
+- [intent/screenshot-recognition.md](../intent/screenshot-recognition.md)：问题 5 答了，这次不用端侧大模型；问题 3 用户要例子，已用导出里 22 张要选账户、收支的截图举例，等回复。
+- [intent/missed-records-and-interest.md](../intent/missed-records-and-interest.md)：
+  - 已答：问题 5，活期理财和余额宝、零钱通都不拆账户；问题 6，不要提醒；问题 7，几处都有「累计收益」。
+  - 问题 2：只有一家银行的短信带余额，推荐这次不做短信核对。
+  - 问题 3、8 用户问了怎么做、是什么意思，已解释。新加问题 9：对余额时，要拿哪一页的合计来比。
+  - 改正一处事实：余额宝、零钱通默认算进钱包，不是单独的账户。
+- [plans/home-layout.md](../plans/home-layout.md)：还没有人反馈，继续等。
+- 只改了文档，没跑 `check-local.sh`。导出数据还在之前那个对话的临时文件夹里，没进仓库。
+- 下一步：等用户回复。截图识别等问题 3；漏记账等问题 1、2、3、4、8、9。
+
 ## 2026-12-05：截图识别的理解文档记下用户的回答
 
 - [intent/screenshot-recognition.md](../intent/screenshot-recognition.md) 记下了用户在另一个对话里的回答：问题 1、2、4 已答，「顺带发现」不用处理；问题 3（改一次就记住）、5（端侧大模型）用户问了是什么意思，已解释，等回复。只改了文档，没跑 `check-local.sh`。

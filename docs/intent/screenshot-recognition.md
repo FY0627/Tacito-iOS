@@ -1,6 +1,6 @@
 # 截图记账：少靠模板，多认自动（理解文档）
 
-- 状态：用户回答了问题 1、2、4、5 和「顺带发现」；问题 3 用户要一个例子，已经用导出里的情况举了，等回复（2026-12-06）
+- 状态：问题都答完了，写成了计划 [plans/screenshot-recognition.md](../plans/screenshot-recognition.md)（提议中，2026-12-06）
 - 涉及：[screenshots](../features/ios-swift-auto-bookkeeping/screenshots.md)、[templates](../features/ios-swift-auto-bookkeeping/templates.md)、[ADR 0021](../decisions/0021-ios-swift-payment-screenshots.md)、[ADR 0028](../decisions/0028-ios-swift-screenshot-templates.md)
 
 ## 想要什么
@@ -159,7 +159,8 @@ iOS 26 的 Foundation Models 能在手机上、不联网，把认出的字读成
      | 换汇页 | 1 | 好几个账户都有这两种钱 | 管用 |
 
    - 也就是说，这一个月每多一种「问账户、问收支」的页面，都是开发者看到截图、补一条规则、发新版，才不再问。有了「改一次就记住」，用户在待处理里点一次，下次就不问了，不用等更新。
-   - 等回复：同意这样做吗？按记住的选择记上的那几笔，记账结果通知里要不要写一句「按上次的选择」？
+   - **回答（12-06）**：可以这样做。要有让用户自己改账户的按钮，万一认错了。通知里不写「按上次的选择」，多余。
+   - 改账户：流水详情里点「账户」现在就能改（`RecordEditor`）。计划里加上：改了以后，记住的也跟着改。
 4. 训练用的真实样本：App 里加「导出识别样本」（只有去敏骨架和答案，没有截图），样本放工作区根目录、不进公开仓库，这样行吗？
    - **回答（12-05）**：同意。
 5. 端侧大模型这次先不做，同意吗？

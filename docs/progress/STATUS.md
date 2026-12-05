@@ -2,6 +2,14 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-05：几个对话同时改时怎么推（AGENTS.md）
+
+- 「提交和推送」加了一条：以 GitHub 上的 `ios-swift` 为准。推之前 `git fetch`、rebase 到 `origin/ios-swift`，冲突时 `STATUS.md` 两边都留；在 worktree 里用 `git push origin HEAD:ios-swift`，被权限拦下就停，请用户说「推」；在主文件夹里动手前 `git pull --ff-only`。
+- 起因：用户另开的对话在 worktree 里推 `HEAD:ios-swift`，被自动模式拦下了。
+- 提交：`012659a` 和这一条。
+- 验证：在工作区副本里开两个 app 的 worktree 同时改文档，远程换成本机的一个空仓库。后推的那个先 fetch、rebase，解决了 `STATUS.md` 的冲突再推，历史是一条直线，没强推。记录在工作区根目录的 `docs/evidence/`。
+- 没验证：推到真的 GitHub 会不会被自动模式拦（这次推的是本机仓库，没被拦），被拦以后会不会停下请用户说「推」；主文件夹里的 `git pull --ff-only` 没测。
+
 ## 2026-12-05：两份理解文档：漏记账和活期理财的收益、截图记账少靠模板
 
 - 这两份是用户在另外两个对话里让写的。那两个对话开在工作区根目录的 worktree 里，那里没有 app 仓库，文档没进 `ios-swift`；这次搬进来。

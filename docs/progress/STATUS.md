@@ -2,6 +2,12 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-06：截图计划的 Q1、Q2 答了；漏记记下 Apple Pay 不做和上次撤回的原因
+
+- [plans/screenshot-recognition.md](../plans/screenshot-recognition.md)：Q1（字少的页面连续选 3 次才记住）、Q2（不做管理页面）用户都同意。还是提议中，等「确认 R0x」。
+- [intent/missed-records-and-interest.md](../intent/missed-records-and-interest.md)：Apple Pay「钱包」触发写了怎么用，用户说大陆朋友很少用 Apple Pay，不做（问题 12）。用户更正：上次撤回导入主要是电脑和手机读 PDF 不一样、准确率差；已对照 ADR 0029 记下，C 只读表格，不受这条影响。问题 10、11 等回答。
+- 只改了文档，没跑 `check-local.sh`。
+
 ## 2026-12-06：截图识别、收益写成计划（提议中），漏记换个思路
 
 - 截图识别的问题都答完了（3：可以做，通知不写「按上次的选择」，要能自己改账户）。写了计划 [plans/screenshot-recognition.md](../plans/screenshot-recognition.md)：R01 改一次就记住 → R02 样本库 → R03 微信支付宝按版面读 → R04 模板管一类 → R05 银行转账页，R06 三个小毛病。等「确认 R0x」。

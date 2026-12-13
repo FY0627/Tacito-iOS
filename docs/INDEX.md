@@ -10,12 +10,15 @@
 | 质量标准：App 承诺的五件事（数据不丢、金额算对、不联网、旧手机流畅、字不被切掉），每件怎么查 | [quality/standard.md](quality/standard.md) | `ios-swift/ci/{source-checks,test}.sh` |
 | 本机总检查、改完怎么验证、它不覆盖什么 | [agents/project-profile.md](agents/project-profile.md)「命令」「验证基线」 | `ios-swift/ci/check-local.sh` |
 | 项目画像：是什么、技术栈、目录、命令、文档放哪 | [agents/project-profile.md](agents/project-profile.md) | — |
-| 首页、统计、卡包的设计规则（用户定的） | [product/home-and-wallet.md](product/home-and-wallet.md) | `UI/{Home,Stats,Assets}/` |
-| 理解文档（动手前写清想要什么） | [intent/](intent/) | — |
+| 产品承诺「少记账，多省心」、不做清单（N1–N7） | [product/promise.md](product/promise.md) | — |
+| 比方案、定要不要做：硬门（G1–G10）、打分权重、敏感性分析、盖字测试 | [product/choosing.md](product/choosing.md) | — |
+| 首页、统计、卡包的设计规则（用户定的；首页的编了 P1–P18） | [product/home-and-wallet.md](product/home-and-wallet.md) | `UI/{Home,Stats,Assets}/` |
+| 界面、动作、流程的编号（S、A、L），界面状态表的标准行 | [product/screens.md](product/screens.md) | `UI/` |
+| 理解文档（动手前写清想要什么；要写哪几节见 README） | [intent/](intent/README.md) | — |
 | 漏记账（少漏、差额记一笔、导入微信支付宝账单表格补漏）、余额宝 / 零钱通 / 银行卡活期理财的收益（理解文档，漏记那一半等回答） | [intent/missed-records-and-interest.md](intent/missed-records-and-interest.md) | — |
 | 截图记账少靠模板：样本库和识别率、按版面读、选过一次就记住（理解文档，已答完） | [intent/screenshot-recognition.md](intent/screenshot-recognition.md) | — |
 | 项目规范：产品承诺和不做清单、硬门、打分和敏感性分析、编号前缀、界面状态表、ADR / 探针 / 理解文档模板（理解文档，已答完，写成了计划） | [intent/project-norms.md](intent/project-norms.md) | — |
-| 验证记录（真机检查、截图对比） | [evidence/](evidence/) | — |
+| 验证记录（真机检查、截图对比）、探针（拿不准时的小实验）怎么写 | [evidence/](evidence/README.md) | — |
 | 计划（提议中 / 已确认）：首页分开还是合成一页、App 层的安全网（质量标准和界面检查）、截图记账少靠模板、活期理财的收益、项目规范（承诺、硬门、打分） | [plans/](plans/) | — |
 | 整体结构、分层、构建、App 图标、卡片信息与卡面 | [ios-swift/README.md](../ios-swift/README.md)、[0006](decisions/0006-ios-native-swift.md) | `ios-swift/` |
 | 短信 / 邮件 / App 通知解析、哪些记成交易、Apple 钱包通知 | [自动记账/parsing](features/ios-swift-auto-bookkeeping/parsing.md)、[0008](decisions/0008-ios-swift-shortcuts-app-intent.md) | `Intents/`、`BKBackend/Parsing/`、`BKBackend/Ingest/` |
@@ -45,5 +48,23 @@
 | 真机验收、性能改动怎么测 | [guides/ios-swift-device-checklist.md](guides/ios-swift-device-checklist.md) | — |
 | CI、IPA、iLoader 安装与续签 | [guides/ios-swift-windows-iloader.md](guides/ios-swift-windows-iloader.md)、[0009](decisions/0009-ios-swift-ci-sideloadly.md)、[0016](decisions/0016-ios-swift-iloader.md) | `.github/workflows/ios-swift-build.yml`、`ios-swift/ci/` |
 | TestFlight、Bundle ID、隐私清单 | [0023](decisions/0023-ios-swift-testflight.md) | `.github/workflows/ios-swift-testflight.yml`、`ios-swift/ci/archive-upload.sh` |
-| 为什么选 X 不选 Y | [decisions/](decisions/)（文件名就是标题） | — |
+| 为什么选 X 不选 Y；写 ADR 的模板（why / reject / revisit when） | [decisions/](decisions/README.md)（文件名就是标题） | — |
 | Flutter 旧版：架构、同步、截图记账、开发环境（只留着查历史） | [archive/flutter/](archive/flutter/) | 私有旧仓库（[0015](decisions/0015-ios-swift-default-branch.md)） |
+
+## 编号前缀
+
+在文档里看到不认识的编号，按前缀找。编号不重用；删掉的条目留着编号，写「已删」。新前缀不补零（S1、G1），R 照旧写 R01。
+
+| 前缀 | 是什么 | 范围 | 在哪 |
+|---|---|---|---|
+| R | 计划条目、待定问题 | 每份计划各自从 R01 起 | [plans/](plans/) |
+| F | 查到的事实 | 每份计划、理解文档各自从 F1 起 | [plans/](plans/)、[intent/](intent/) |
+| Q | 质量承诺 | 全局 | [quality/standard.md](quality/standard.md) |
+| N | 不做什么 | 全局 | [product/promise.md](product/promise.md) |
+| G | 硬门 | 全局 | [product/choosing.md](product/choosing.md) |
+| P | 用户定的产品和设计规则 | 全局 | [product/](product/) 下各文件 |
+| S | 界面 | 全局 | [product/screens.md](product/screens.md) |
+| A | 界面上的动作 | 每个界面从 A1 起，别处引用写 S1-A2 | [product/screens.md](product/screens.md) |
+| L | 用户感知得到的流程（课上叫 F，跟事实撞了） | 全局 | [product/screens.md](product/screens.md) |
+| W、T | 工作区的计划、AGENTS.md 的试题 | 工作区根目录 | 不在这个仓库 |
+| 0001… | ADR | 全局 | [decisions/](decisions/) |

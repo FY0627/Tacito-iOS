@@ -7,6 +7,8 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 ## 先读哪里
 
 - 现在做到哪、下一步：[docs/progress/STATUS.md](docs/progress/STATUS.md)。
+- 在几个做法里挑一个、或者定要不要做一个功能之前，读 [docs/product/choosing.md](docs/product/choosing.md)：先过硬门，再打分。
+- 写理解文档、ADR、探针之前，读对应文件夹的 README（[intent](docs/intent/README.md)、[decisions](docs/decisions/README.md)、[evidence](docs/evidence/README.md)），照里面的节写。
 - 定位问题前先在 [docs/INDEX.md](docs/INDEX.md) 里搜关键词，只打开匹配行指向的文档和目录，不要通读整个仓库。超过 300 行的文件先搜标题或关键词，只读需要的那一段。
 
 ## 先问的事

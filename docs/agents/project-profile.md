@@ -59,13 +59,13 @@ App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 W
 | 放什么 | 位置 |
 |---|---|
 | 理解文档：动手前先写清想要什么、为什么 | [docs/intent/](../intent/) |
-| 产品和设计规则 | [docs/product/](../product/) |
+| 产品和设计规则：承诺和不做清单、怎么比方案、界面编号和状态表 | [docs/product/](../product/) |
 | 计划（提议中 → 已确认 → 已完成） | [docs/plans/](../plans/) |
 | 决策（ADR），文件名就是标题 | [docs/decisions/](../decisions/) |
 | 功能说明 | [docs/features/](../features/) |
 | 操作指南（真机验收、安装） | [docs/guides/](../guides/) |
 | 质量标准 | [docs/quality/](../quality/) |
-| 验证记录：试跑、真机检查、截图对比的结果 | [docs/evidence/](../evidence/) |
+| 验证记录：试跑、真机检查、截图对比的结果，探针的结论 | [docs/evidence/](../evidence/) |
 | 进度 | [docs/progress/STATUS.md](../progress/STATUS.md) |
 | 给 AI 助手看的：本文件 | [docs/agents/](./) |
 | 旧版（Flutter）文档，只查历史 | [docs/archive/](../archive/) |

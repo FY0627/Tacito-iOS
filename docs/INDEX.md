@@ -47,7 +47,7 @@
 | 语言、翻译表 | [0022](decisions/0022-ios-swift-languages.md) | `App/AppLanguage.swift`、`ios-swift/Localization/` |
 | 真机验收、性能改动怎么测 | [guides/ios-swift-device-checklist.md](guides/ios-swift-device-checklist.md) | — |
 | CI、IPA、iLoader 安装与续签 | [guides/ios-swift-windows-iloader.md](guides/ios-swift-windows-iloader.md)、[0009](decisions/0009-ios-swift-ci-sideloadly.md)、[0016](decisions/0016-ios-swift-iloader.md) | `.github/workflows/ios-swift-build.yml`、`ios-swift/ci/` |
-| TestFlight、Bundle ID、隐私清单 | [0023](decisions/0023-ios-swift-testflight.md) | `.github/workflows/ios-swift-testflight.yml`、`ios-swift/ci/archive-upload.sh` |
+| TestFlight、Bundle ID、隐私清单；不点手机自动安装（探针，没测） | [0023](decisions/0023-ios-swift-testflight.md)、[探针](evidence/2026-12-13-probe-auto-install.md) | `.github/workflows/ios-swift-testflight.yml`、`ios-swift/ci/archive-upload.sh` |
 | 为什么选 X 不选 Y；写 ADR 的模板（why / reject / revisit when） | [decisions/](decisions/README.md)（文件名就是标题） | — |
 | Flutter 旧版：架构、同步、截图记账、开发环境（只留着查历史） | [archive/flutter/](archive/flutter/) | 私有旧仓库（[0015](decisions/0015-ios-swift-default-branch.md)） |
 

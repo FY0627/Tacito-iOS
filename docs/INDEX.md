@@ -14,6 +14,7 @@
 | 理解文档（动手前写清想要什么） | [intent/](intent/) | — |
 | 漏记账（少漏、差额记一笔、导入微信支付宝账单表格补漏）、余额宝 / 零钱通 / 银行卡活期理财的收益（理解文档，漏记那一半等回答） | [intent/missed-records-and-interest.md](intent/missed-records-and-interest.md) | — |
 | 截图记账少靠模板：样本库和识别率、按版面读、选过一次就记住（理解文档，已答完） | [intent/screenshot-recognition.md](intent/screenshot-recognition.md) | — |
+| 项目规范：产品承诺和不做清单、硬门、打分和敏感性分析、编号前缀、界面状态表、ADR / 探针 / 理解文档模板（理解文档，5 个问题等回答） | [intent/project-norms.md](intent/project-norms.md) | — |
 | 验证记录（真机检查、截图对比） | [evidence/](evidence/) | — |
 | 计划（提议中 / 已确认）：首页分开还是合成一页、App 层的安全网（质量标准和界面检查）、截图记账少靠模板、活期理财的收益 | [plans/](plans/) | — |
 | 整体结构、分层、构建、App 图标、卡片信息与卡面 | [ios-swift/README.md](../ios-swift/README.md)、[0006](decisions/0006-ios-native-swift.md) | `ios-swift/` |

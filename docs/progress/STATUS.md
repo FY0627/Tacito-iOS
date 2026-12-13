@@ -2,6 +2,12 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-13：R03 截图探针的证据契约
+
+- 用户确认安全网计划 R03（没等 W4），范围缩小成一个探针：CI 模拟器上用演示数据截首页、统计（三种语言 × 正常和大号字 × 浅深色），哪些问题程序能判断，每次多花多久。契约写在 [evidence/2026-12-13-probe-ui-snapshots.md](../evidence/2026-12-13-probe-ui-snapshots.md)，计划 R03 改成已确认。大号字取不开「更大字体」时最大的一档。
+- 只改了文档，没跑 `check-local.sh`。
+- 下一步：在 `review/probe-ui-snapshots` 分支上做，不合并。
+
 ## 2026-12-13：探针「不点手机自动安装」不做
 
 - 用户定了选 TestFlight 打开自动更新，不管试出来怎样都选它，区分度自检不过，记成没测：[evidence/2026-12-13-probe-auto-install.md](../evidence/2026-12-13-probe-auto-install.md)。只改了文档，没跑 `check-local.sh`。

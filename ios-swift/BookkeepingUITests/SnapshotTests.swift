@@ -120,7 +120,7 @@ final class SnapshotTests: XCTestCase {
         start = Date()
         let lightLuminance = page(app, light, "home")
         let lightHome = Date().timeIntervalSince(start)
-        expectAppearance(light, lightLuminance)
+        expectAppearance(light, "home", lightLuminance)
 
         start = Date()
         let statsTab = tabBar.buttons.element(boundBy: 2)
@@ -132,7 +132,7 @@ final class SnapshotTests: XCTestCase {
             statsTab.tap()
             _ = app.staticTexts.element(boundBy: 0).waitForExistence(timeout: 5)
             Thread.sleep(forTimeInterval: 1.0)
-            page(app, light, "stats")
+            expectAppearance(light, "stats", page(app, light, "stats"))
         } else {
             record(light, "stats", "SETUP", "", .zero, "stats tab not found")
         }
@@ -150,10 +150,12 @@ final class SnapshotTests: XCTestCase {
         if !setAppearance("dark") {
             record(dark, "stats", "SETUP", "", .zero, "could not switch the simulator to dark")
         }
-        Thread.sleep(forTimeInterval: 1.0)
+        if !waitForScreen(dark: true) {
+            record(dark, "stats", "SETUP", "", .zero, "screen did not turn dark")
+        }
         let switchSeconds = Date().timeIntervalSince(start)
         start = Date()
-        page(app, dark, "stats")
+        expectAppearance(dark, "stats", page(app, dark, "stats"))
         let darkStats = Date().timeIntervalSince(start)
         start = Date()
         let homeTab = tabBar.buttons.element(boundBy: 0)
@@ -161,7 +163,7 @@ final class SnapshotTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.0)
         let darkLuminance = page(app, dark, "home")
         let darkHome = Date().timeIntervalSince(start)
-        expectAppearance(dark, darkLuminance)
+        expectAppearance(dark, "home", darkLuminance)
         timings.append(Timing(
             combo: dark.name, launch: switchSeconds, home: darkHome, stats: darkStats,
             statsTabLabel: statsTabLabel, textHeight: textHeight, homeLuminance: darkLuminance,
@@ -205,15 +207,30 @@ final class SnapshotTests: XCTestCase {
         return false
     }
 
+    /// 切完深浅色，等屏幕真的变过来再截：simctl 回了话，模拟器有时还要好几秒才变
+    /// （第 11 次两组深色截成了浅色：繁体大号字的首页、统计，英文正常字的统计）。30 秒还没变，再请一次切换
+    @MainActor
+    private func waitForScreen(dark: Bool) -> Bool {
+        for attempt in 0..<2 {
+            if attempt == 1 { _ = setAppearance(dark ? "dark" : "light") }
+            let deadline = Date().addingTimeInterval(30)
+            repeat {
+                if (Self.averageLuminance(XCUIScreen.main.screenshot().image) < 0.5) == dark { return true }
+                Thread.sleep(forTimeInterval: 0.5)
+            } while Date() < deadline
+        }
+        return false
+    }
+
     private func resetCheckSeconds() {
         treeSeconds = 0
         hittableSeconds = 0
         auditSeconds = 0
     }
 
-    private func expectAppearance(_ combo: Combo, _ luminance: Double) {
+    private func expectAppearance(_ combo: Combo, _ page: String, _ luminance: Double) {
         if (combo.appearance == "dark") != (luminance < 0.5) {
-            record(combo, "home", "EXPECT", "", .zero, "appearance looks wrong: luminance \(String(format: "%.2f", luminance))")
+            record(combo, page, "EXPECT", "", .zero, "appearance looks wrong: luminance \(String(format: "%.2f", luminance))")
         }
     }
 
@@ -297,14 +314,19 @@ final class SnapshotTests: XCTestCase {
         return luminance
     }
 
-    /// C4、C5 苹果的无障碍检查。返回 true：记下来，不让测试失败。每处只取一次元素
+    /// C5 苹果的无障碍检查。返回 true：记下来，不让测试失败。每处只取一次元素
     @MainActor
     private func audit(_ app: XCUIApplication, _ combo: Combo, _ page: String, _ types: XCUIAccessibilityAuditType) {
         let checkStart = Date()
+        // 第 11 次真深色的 C5 全在屏幕最底下：列表滚到玻璃标签栏后面、被盖住一半的那几行，本来就看不清。
+        // 碰到标签栏的单独记成 C5BAR，只数，不标红
+        let tabBar = app.tabBars.firstMatch
+        let barTop = tabBar.exists ? tabBar.frame.minY : .greatestFiniteMagnitude
         do {
             try app.performAccessibilityAudit(for: types) { issue in
-                let check = issue.auditType == .textClipped ? "C4" : (issue.auditType == .contrast ? "C5" : "AUDIT")
+                var check = issue.auditType == .textClipped ? "C4" : (issue.auditType == .contrast ? "C5" : "AUDIT")
                 let element = try? issue.element?.snapshot()
+                if check == "C5", let frame = element?.frame, frame.maxY > barTop { check = "C5BAR" }
                 self.record(combo, page, check, element?.label ?? "", element?.frame ?? .zero, issue.compactDescription)
                 return true
             }

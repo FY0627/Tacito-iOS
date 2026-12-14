@@ -150,12 +150,14 @@
   - 搬进来的：UI 测试 target `BookkeepingUITests`、BKCore 里生成演示账本的 `DemoFixture`（不进 App），`ios-swift/ci/` 下的截图（`ui-snapshots.sh`）、文字识别（`ocr-ellipsis.swift`）、拼图（`contact-sheet.swift`）、判标红（`ui-snapshots-summary.py`）。
   - 出 24 张图和两张拼图，放进运行的诊断产物，留 14 天。
   - 标红：C1 出屏幕、C2 重叠、C3TAP 真点「记一笔」打不开、C4b 金额被省略号截断、截得不对（语言、字号、深浅色跟要的不一样），有一处就算。
-  - C5 深色对比度：不在 `ios-swift/ci/ui-snapshots-contrast-allowed.txt` 里的标红。白名单按一类字写，不按具体的字（演示流水按今天往前排，日期、露在屏幕上的是哪几笔每天都变）。现在是暂定的 5 类，照探针第 10 次的 16 处归的，等你看图定。
-  - C4c 其他省略号：只数，不标红。
+  - C5 深色对比度：不在 `ios-swift/ci/ui-snapshots-contrast-allowed.txt` 里的标红。白名单按一类字写，不按具体的字（演示流水按今天往前排，日期、露在屏幕上的是哪几笔每天都变）。
+    - 第 11 次（12-14）看图：真深色截图里报的全是滚到玻璃标签栏后面、被盖住一半的字。碰到标签栏的改成单独记 C5BAR，只数，不标红；白名单暂时一条也没有，等你看图定。
+  - C4c 其他省略号（商户名、流水小字、分类名）：只数，不标红，要看拼图。
+  - 每张图都按亮度核对深浅色；切完深浅色，等屏幕真的变过来再截（第 11 次两组深色截成了浅色）。
   - 都过了，你看一眼拼图，再推 TestFlight。
 - 先修了：英文大号字下首页、统计卡片底下的支出、收入被截断。一行放不下时分成上下两行（`UI/Common/ConvertedTotalsView.swift`）。
 - 手动跑：GitHub 上 Actions → iOS Swift UI Snapshots → Run workflow，选分支。
-- 「界面相关」的文件，就是工作流里的 `paths`，改一边要同步改另一边。路径都在 `ios-swift/` 下：
+- 「界面相关」的文件，就是工作流里的 `paths`，改一边要同步改另一边。路径都在 `ios-swift/` 下。原来拿不准的三项，用户 12-14 定了：工程设置算，App 图标、灵动岛和通知不算。
 
 | 算不算 | 文件 | 为什么 |
 |---|---|---|
@@ -163,10 +165,10 @@
 | 算 | `Bookkeeping/App/BookkeepingApp.swift`、`Bookkeeping/App/AppLanguage.swift` | 根视图、深浅色、主题色、换语言 |
 | 算 | `Bookkeeping/Localizable.xcstrings`、`Localization/**` | 翻译，和生成翻译表的脚本 |
 | 算 | `Bookkeeping/Assets.xcassets/**` | 颜色和图片 |
-| 算（拿不准） | `Bookkeeping.xcodeproj/**`、`Config/Info.plist` | 工程设置、App 支持哪些语言。工程按文件夹同步，加文件不改它，到现在一共改过 8 次 |
+| 算（用户定的） | `Bookkeeping.xcodeproj/**`、`Config/Info.plist` | 工程设置、App 支持哪些语言。工程按文件夹同步，加文件不改它，到现在一共改过 8 次 |
 | 算 | `BookkeepingUITests/**`、`Packages/BKCore/Sources/DemoFixture/**`、`ci/ui-snapshots*`、`ci/ocr-ellipsis.swift`、`ci/contact-sheet.swift`、`ci/pick-simulator.sh`，还有这个工作流 | 截图和检查本身，改了要跑一次看还好不好用 |
-| 不算（拿不准） | `Bookkeeping/*.icon`（App 图标） | 首页、统计的截图里看不到；图标有自己的预览（`ci/icon-preview.sh`） |
-| 不算（拿不准） | `CategoryActivity/**`、`NotificationContent/**`、`Shared/**`（灵动岛、通知） | 是界面，可这套只截首页、统计，跑了也看不到 |
+| 不算（用户定的） | `Bookkeeping/*.icon`（App 图标） | 首页、统计的截图里看不到；图标有自己的预览（`ci/icon-preview.sh`） |
+| 不算（用户定的） | `CategoryActivity/**`、`NotificationContent/**`、`Shared/**`（灵动岛、通知） | 是界面，可这套只截首页、统计，跑了也看不到 |
 | 不算 | `Bookkeeping/App/` 里其他的（`LedgerStore`、导入、汇率等）、`Bookkeeping/Intents/**`、`Packages/BKCore` 里其他的 | 逻辑，BKCore 测试管 |
 | 不算 | 文档、其他 CI 脚本 | 跟界面无关 |
 

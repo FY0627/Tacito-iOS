@@ -24,7 +24,8 @@ let files = (try FileManager.default.contentsOfDirectory(at: directory, includin
 let amount = try NSRegularExpression(pattern: "([¥$€£]\\s?-?[0-9][0-9,.]*|[0-9],[0-9]*)\\s?(…|\\.{2,})")
 // 第 3 次：文字识别常把「…」丢掉，读成「¥10,30」。App 的金额都带两位小数，带货币符号、小数不满两位的算被截断
 // 第 7 次：「¥ 12%」（百分比被认成金额）误报，后面跟 % 的不算
-let cutAmount = try NSRegularExpression(pattern: "[¥$€£]\\s?-?[0-9][0-9,]*(\\.[0-9]?)?(?![0-9.,%])")
+// 第 11 次：只认英文的识别把中文认成「¥1n?Rn」「£4K£ts」误报。截断的金额在一行字的末尾，后面只能是空白或行尾
+let cutAmount = try NSRegularExpression(pattern: "[¥$€£]\\s?-?[0-9][0-9,]*(\\.[0-9]?)?(?=\\s|$)")
 var amountsSeen = 0
 
 /// 识别一张图里的字。第 3–5 次：CI 虚拟机上「精确」识别报 CRImageReaderError，只能用「快速」识别（只认英文和数字，找金额够用）。

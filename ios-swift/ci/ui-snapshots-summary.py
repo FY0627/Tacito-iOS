@@ -6,7 +6,8 @@
   图不到 24 张；截得不对（EXPECT：语言、字号、深浅色跟要的不一样）；
   C1 字或按钮出屏幕；C2 两段字叠在一起；C3TAP 点「记一笔」打不开（按钮被盖住）；C4b 金额被省略号截断；
   C5 深色下对比度不够，又不在 ui-snapshots-contrast-allowed.txt 里；SETUP 里切深浅色以外的问题。
-只数、不标红：C4c 别的省略号（长商户名、流水下面那行小字，设计上允许）。
+只数、不标红：C4c 别的省略号（长商户名、流水下面那行小字，设计上允许）；
+  C5BAR 深色下对比度不够、但碰到了标签栏的字（列表滚到玻璃标签栏后面，本来就看不清）。
 这几样查法怎么来的、哪些查不出来，见 docs/evidence/2026-12-13-probe-ui-snapshots.md
 用法：python3 ios-swift/ci/ui-snapshots-summary.py <输出目录>"""
 import collections
@@ -22,6 +23,7 @@ NAMES = {
     "EXPECT": "screenshot not as asked", "SETUP": "setup problem",
     "C1": "past screen edge", "C2": "texts overlap", "C3TAP": "tap did not open add sheet",
     "C4b": "amount cut with ellipsis (OCR)", "C4c": "other ellipsis (OCR, allowed)", "C5": "contrast in dark (audit)",
+    "C5BAR": "contrast in dark, behind the tab bar (allowed)",
 }
 
 lines = []
@@ -135,7 +137,7 @@ md("### Findings per check")
 md()
 md("| Check | What | Count | Screenshots | Marks red |")
 md("|---|---|---|---|---|")
-for check in ["EXPECT", "C1", "C2", "C3TAP", "C4b", "C5", "C4c", "SETUP"]:
+for check in ["EXPECT", "C1", "C2", "C3TAP", "C4b", "C5", "C5BAR", "C4c", "SETUP"]:
     hits = [f for f in findings if f["check"] == check]
     shots = {f["combo"] + "/" + f["page"] for f in hits}
     red = sum(1 for f in hits if blocks(f))

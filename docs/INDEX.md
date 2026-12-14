@@ -44,7 +44,8 @@
 | 演示数据 | [0025](decisions/0025-ios-swift-demo-ledger.md) | `App/DemoMode.swift`、`BKBackend/DemoLedger.swift` |
 | 「我的」页、快捷指令页、通知页、语言、主题色、反馈、新手引导 | [ios-swift/README.md](../ios-swift/README.md) | `UI/Profile/`（`ShortcutsView`、`NotificationSettingsView`）、`UI/Shell/OnboardingView.swift` |
 | 语言、翻译表 | [0022](decisions/0022-ios-swift-languages.md) | `App/AppLanguage.swift`、`ios-swift/Localization/` |
-| 真机验收、性能改动怎么测 | [guides/ios-swift-device-checklist.md](guides/ios-swift-device-checklist.md) | — |
+| 真机验收、性能改动怎么测、性能记录怎么写 | [guides/ios-swift-device-checklist.md](guides/ios-swift-device-checklist.md)、[evidence/](evidence/README.md)「性能记录」 | — |
+| 更新日志：每个 TestFlight 构建改了什么、对应哪个提交；tag `testflight/<构建号>`；版本号什么时候改 | [CHANGELOG.md](../CHANGELOG.md) | `.github/workflows/ios-swift-testflight.yml` |
 | CI、IPA、iLoader 安装与续签 | [guides/ios-swift-windows-iloader.md](guides/ios-swift-windows-iloader.md)、[0009](decisions/0009-ios-swift-ci-sideloadly.md)、[0016](decisions/0016-ios-swift-iloader.md) | `.github/workflows/ios-swift-build.yml`、`ios-swift/ci/` |
 | TestFlight、Bundle ID、隐私清单；不点手机自动安装（探针，没测） | [0023](decisions/0023-ios-swift-testflight.md)、[探针](evidence/2026-12-13-probe-auto-install.md) | `.github/workflows/ios-swift-testflight.yml`、`ios-swift/ci/archive-upload.sh` |
 | 为什么选 X 不选 Y；写 ADR 的模板（why / reject / revisit when） | [decisions/](decisions/README.md)（文件名就是标题） | — |

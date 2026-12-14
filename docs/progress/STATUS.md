@@ -2,6 +2,15 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-14：加了 CHANGELOG、TestFlight 打 tag、性能记录的格式（工作区 W7 计划 R01–R06）
+
+- 用户确认了工作区 W7 计划（工作区根目录的 `docs/plans/changelog-and-performance.md`，不在这个仓库）的 R01–R06。
+- [CHANGELOG.md](../../CHANGELOG.md)：一个 TestFlight 构建写一节，开头写了怎么写、版本号什么时候改（上架前一直用 0.1.0）。当时没记的 221–351 这 13 个照提交补写，只写改了什么，性能都写「没量」；11–201 照官网的更新日志搬过来，补上了提交号。
+- TestFlight 工作流加了一个任务：上传成功后打 tag `testflight/<构建号>`。只有这个任务能写 tag，带签名密钥的那个任务照旧只读。11–351 这 32 个 tag 已经补打、推上去。
+- AGENTS.md 加了发完 TestFlight 要做的四件事：写 CHANGELOG、看 tag、提醒改官网、真机清单标构建号。性能改动量了就照 evidence 的「性能记录」写一份，没量就不写数字。evidence/README 加了「性能记录」的格式，decisions/README、真机清单、项目画像、INDEX 也跟着改了。项目画像里两处过时的顺手改了：这台电脑装了 `gh`；首页定了分开。
+- 没验证：tag 任务还没真跑过，要等下一次发 TestFlight。只改了文档和工作流，没跑 `check-local.sh`。新题 T13（发完 TestFlight 以后做什么）在工作区根目录跑，结果记在那边。
+- 下一步：W7 的 R07、R08、R10、R11 还是提议中。R11（App 里的诊断日志）是 app 的事，在 app 里开窗口时先写理解文档。
+
 ## 2026-12-14：真机清单两处笔误
 
 - 第二个 G10（「拆开」）改成 G11；B5 的结果「✅ 8mm」改成「✅ 8 ms」。工作区 W7 计划顺手发现的，用户说直接改。只改了文档，没跑 `check-local.sh`。

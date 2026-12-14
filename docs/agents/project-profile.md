@@ -69,6 +69,7 @@ App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 W
 | 质量标准 | [docs/quality/](../quality/) |
 | 验证记录：试跑、真机检查、截图对比的结果，探针的结论 | [docs/evidence/](../evidence/) |
 | 进度 | [docs/progress/STATUS.md](../progress/STATUS.md) |
+| 更新日志：每个 TestFlight 构建改了什么、对应哪个提交，版本号什么时候改 | [CHANGELOG.md](../../CHANGELOG.md) |
 | 给 AI 助手看的：本文件 | [docs/agents/](./) |
 | 旧版（Flutter）文档，只查历史 | [docs/archive/](../archive/) |
 | 文档里用的图片 | [docs/assets/](../assets/) |
@@ -78,11 +79,11 @@ App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 W
 ## 交付
 
 - 推到 `ios-swift` 后 CI 打出未签名的 IPA，用 iLoader 装到手机上。（[安装指南](../guides/ios-swift-windows-iloader.md)、[ADR 0016](../decisions/0016-ios-swift-iloader.md)）
-- TestFlight 有单独的工作流，只能手动运行。（`.github/workflows/ios-swift-testflight.yml`、[ADR 0023](../decisions/0023-ios-swift-testflight.md)）
-- 这台电脑没装 `gh`。（2026-12-03 `command -v gh`）
+- TestFlight 有单独的工作流，只能手动运行。上传成功后自动在那个提交上打 tag `testflight/<构建号>`，11–351 已经补上。版本号一直是 0.1.0。（`.github/workflows/ios-swift-testflight.yml`、[ADR 0023](../decisions/0023-ios-swift-testflight.md)、[CHANGELOG](../../CHANGELOG.md)）
+- 这台电脑装了 `gh`，已登录。连 GitHub 常断，推不上去就再推一次。（2026-12-14 `gh auth status`）
 
 ## 还不知道或还没做的
 
 - 模块名 `BK*` 还没换成 Tacito 的。Bundle ID 已经是 `com.fy0627.rec`，在 App Store Connect 注册过，不能再改，代码里已经没有 `com.example`。（[ADR 0023](../decisions/0023-ios-swift-testflight.md)、2026-12-03 搜代码）
-- 首页留哪一套还没定。（[plans/home-layout.md](../plans/home-layout.md)）
+- 首页定了分开，合成一页那套 12-14 删了；分开那套还没在真机上看。（[plans/home-layout.md](../plans/home-layout.md)、[STATUS](../progress/STATUS.md)）
 - 「不联网」检查查不到用 `Data(contentsOf:)` 读网址的写法。（[质量标准](../quality/standard.md) Q3）

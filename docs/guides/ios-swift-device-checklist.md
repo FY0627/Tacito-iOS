@@ -138,4 +138,6 @@ CI 只能证明「代码能编译、核心逻辑测试通过、IPA 结构完整�
 
 只在真机上测，不用模拟器下结论。同一操作在改动前后的构建上各录屏一次，一次只改一个地方。
 
-转场可以在 Instruments 的 Points of Interest 里看 `DetailOpen` / `DetailClose` 区间内的 hitch。
+转场可以在 Instruments 的 Points of Interest 里看 `DetailOpen` / `DetailClose` 区间内的 hitch（要 Mac，现在没有）。
+
+量了就照 [evidence 的「性能记录」](../evidence/README.md)写一份：设备、改前改后的构建、操作、每边至少 5 次、变化百分比。

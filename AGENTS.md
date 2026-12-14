@@ -20,7 +20,7 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 
 先问用户，用户同意了再做：
 
-- 运行 TestFlight 工作流，或者在 App Store Connect 里改东西；
+- 运行 TestFlight 工作流，或者在 App Store Connect 里改东西（发完以后要做的事见「文档和进度」）；
 - 把 `review/` 分支合并进 `ios-swift`；
 - 强制推送、删远端分支、改写已经推上去的历史；
 - 改 CI 工作流什么时候触发；
@@ -41,7 +41,7 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 
 - **依赖方向是单向的**：`App → BKBackend → BKDatabase → BKModel`。App 和扩展不能直接 import `BKDatabase`（CI 检查）；`BKCore` 不能依赖 SwiftUI / UIKit。
 - **主线程不做重活**：数据库访问和解析在专用串行队列上执行，不要假设 `async` 会自动离开 MainActor。
-- **性能改动**在真机上测量，一次只改一个变量，改动前后各录屏对照，方法见 [docs/guides/ios-swift-device-checklist.md](docs/guides/ios-swift-device-checklist.md)。
+- **性能改动**在真机上测量，一次只改一个变量，改动前后各录屏对照，方法见 [docs/guides/ios-swift-device-checklist.md](docs/guides/ios-swift-device-checklist.md)。量了就照 [evidence 的「性能记录」](docs/evidence/README.md)写一份，提交正文写「改前 → 改后（变化 %），测法见 evidence/…」；没量就不写数字，也不写「更快」「更流畅」。
 - **引入新的第三方依赖、改变架构或技术选型**时，在 `docs/decisions/` 新增一份 ADR。
 - **App 层出了逻辑 bug**，能挪进 BKBackend 的就挪进去，先写一个会失败的测试，再修。
 - **模块名 `BK*` 是临时的**，会在项目改名时统一替换，不要再引入新的命名前缀。Bundle ID `com.fy0627.rec` 已经注册，不能改（[ADR 0023](docs/decisions/0023-ios-swift-testflight.md)）。
@@ -50,6 +50,13 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 
 - 新文档放哪，见项目画像的「文件放哪」：理解文档放 `docs/intent/`，计划放 `docs/plans/`，验证记录放 `docs/evidence/`，产品和设计规则放 `docs/product/`。
 - **新功能或大改动**（加新功能或新界面、改数据库结构、一次改好几个界面）：先在 `docs/intent/` 写理解文档，写清想要什么、为什么、查到的事实、要用户回答的问题，在对话里把问题问出来，停下来等用户回答。用户认可以后再在 `docs/plans/` 写计划（提议中），确认以后才改代码。改文字、修 bug、调一个界面细节这类小改动不用写，直接做。
+- **发完 TestFlight**（工作流跑成功以后）：
+  1. 在 [CHANGELOG.md](CHANGELOG.md) 顶上加一节，照它开头的「怎么写」；没量的数字写「没量」，不要估；
+  2. 看工作流有没有打上 `testflight/<构建号>` 这个 tag（`git fetch --tags`），没打上就在那个提交上补打、推上去；
+  3. 提醒用户更新官网的更新日志（工作区根目录的 `website/assets/changelog.js`，不在这个仓库），用户说了再改；
+  4. 真机清单里为这一版新加的行，标上构建号。
+
+  CHANGELOG 和 STATUS 放在同一个提交里推。
 - **新增、移动或删除模块 / 文档 / 决策后**，同步更新 [docs/INDEX.md](docs/INDEX.md)。
 - **每次推到 `ios-swift` 或 `review/` 分支**，都在 [docs/progress/STATUS.md](docs/progress/STATUS.md) 顶上加一条，跟改动放在同一个提交里：做了什么、哪几个提交、没验证什么、下一步。改文字、修一个小 bug 这类小改动，写一行做了什么就够。
 - **[docs/plans/](docs/plans/) 里的计划**顶上写状态：提议中 → 已确认 → 已完成。

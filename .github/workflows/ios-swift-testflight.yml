@@ -26,13 +26,20 @@ jobs:
     env:
       OUT: ${{ github.workspace }}/ci-out
       XCODE_APP: ${{ inputs.xcode_app }}
+    # 上传用的构建号传给 tag 任务。只重跑失败的 tag 任务时，这个任务不重跑，tag 照旧用第一次上传的那个数
+    outputs:
+      build: ${{ steps.build.outputs.number }}
     steps:
       - uses: actions/checkout@v7
+
+      # 构建号 = 运行次数 × 10 + 重跑次数：重跑同一次也不会和已上传的重复。只在这里算一次，下面都用它
+      - name: Build number
+        id: build
+        run: echo "number=$(( ${{ github.run_number }} * 10 + ${{ github.run_attempt }} ))" >> "$GITHUB_OUTPUT"
 
       - name: Toolchain
         run: bash ios-swift/ci/toolchain.sh "$OUT"
 
-      # 构建号 = 运行次数 × 10 + 重跑次数：重跑同一次也不会和已上传的重复
       - name: Archive and upload
         id: upload
         env:
@@ -40,7 +47,7 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: bash ios-swift/ci/archive-upload.sh "$OUT" "$(( ${{ github.run_number }} * 10 + ${{ github.run_attempt }} ))"
+        run: bash ios-swift/ci/archive-upload.sh "$OUT" "${{ steps.build.outputs.number }}"
 
       - name: Report errors as annotations
         if: failure()
@@ -53,7 +60,7 @@ jobs:
             echo "## TestFlight upload"
             echo
             echo "- Commit: \`${GITHUB_SHA}\`"
-            echo "- Version: ${{ steps.upload.outputs.version }} ($(( ${{ github.run_number }} * 10 + ${{ github.run_attempt }} )))"
+            echo "- Version: ${{ steps.upload.outputs.version }} (${{ steps.build.outputs.number }})"
             echo
             echo '```'
             cat "$OUT/toolchain.txt" 2>/dev/null || echo "toolchain.txt missing"
@@ -84,8 +91,13 @@ jobs:
       - name: Tag testflight/<build>
         env:
           GH_TOKEN: ${{ github.token }}
+          # 用上传任务真正用的构建号，不自己再算：自己算的话，只重跑这个任务时重跑次数变了，会对不上
+          BUILD: ${{ needs.upload.outputs.build }}
         run: |
-          BUILD=$(( ${{ github.run_number }} * 10 + ${{ github.run_attempt }} ))
+          if [ -z "$BUILD" ]; then
+            echo "没拿到上传任务的构建号" >&2
+            exit 1
+          fi
           TAG="testflight/${BUILD}"
           if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
             echo "${TAG} 已经有了，不动"

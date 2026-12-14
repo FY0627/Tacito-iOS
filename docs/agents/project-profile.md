@@ -50,7 +50,7 @@ App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 W
 
 ## 验证基线
 
-- BKCore 有 460 个测试：`BKDatabaseTests` 20 个、`BKBackendTests` 440 个。在 Docker（Linux）里全部通过，`check-local.sh` 整个跑完约 41 秒。（2026-12-03 跑了一次 `check-local.sh`）
+- BKCore 有 461 个测试：`BKDatabaseTests` 20 个、`BKBackendTests` 441 个（2026-12-14 CI 打包第 246 次的 `swift-test.xml`）。在 Docker（Linux）里全部通过，`check-local.sh` 整个跑完约 41 秒（2026-12-03 跑了一次）。
 - 推到 `ios-swift` 或 `review/**`、而且改了 `ios-swift/**` 或工作流文件时，CI 依次跑：看改了什么 → 依赖方向和「不联网」检查 → macOS 上的 `swift test`（只改了界面时跳过）→ 编译 Release → 打包并校验 IPA → 检查 App 图标、出预览图。（`ios-swift-build.yml`、`ci/test.sh`、`ci/changes.sh`）
 - 模拟器测试默认不跑，只在手动运行工作流时勾选才跑。（`ci/test.sh`）
 - 改了界面相关的文件（清单见[安全网计划](../plans/app-layer-safety-net.md) R10）时，另一个工作流同时在模拟器上截首页、统计 24 张图，查出屏幕、叠字、金额被截断等，有问题就标红；也能在 Actions 页面手动跑。整个 job 15–18 分钟。（`ios-swift-ui-snapshots.yml`、`ci/ui-snapshots.sh`、`ci/ui-snapshots-summary.py`）

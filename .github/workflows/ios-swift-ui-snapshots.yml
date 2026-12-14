@@ -1,0 +1,92 @@
+name: iOS Swift UI Snapshots
+
+# 模拟器上截首页、统计（简体、繁体、英文 × 正常和大号字 × 浅色和深色，24 张），程序查明显的问题，
+# 有问题就标红（判法见 ios-swift/ci/ui-snapshots-summary.py）。跟 ios-swift-build.yml 同时跑，各占一台机器。
+# 只在改了界面相关的文件时跑，其他改动只走 ios-swift-build.yml，不开模拟器；也能在 Actions 页面手动跑。
+# 「界面相关」的清单和为什么见 docs/plans/app-layer-safety-net.md R10，改下面 paths 要同步改计划。
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-swift, "review/**"]
+    paths:
+      # 界面代码；根视图、深浅色、主题色和换语言
+      - "ios-swift/Bookkeeping/UI/**"
+      - "ios-swift/Bookkeeping/App/BookkeepingApp.swift"
+      - "ios-swift/Bookkeeping/App/AppLanguage.swift"
+      # 翻译
+      - "ios-swift/Bookkeeping/Localizable.xcstrings"
+      - "ios-swift/Localization/**"
+      # 颜色和图片
+      - "ios-swift/Bookkeeping/Assets.xcassets/**"
+      # 工程设置、App 支持哪些语言
+      - "ios-swift/Bookkeeping.xcodeproj/**"
+      - "ios-swift/Config/Info.plist"
+      # 截图和检查本身
+      - "ios-swift/BookkeepingUITests/**"
+      - "ios-swift/Packages/BKCore/Sources/DemoFixture/**"
+      - "ios-swift/ci/ui-snapshots*"
+      - "ios-swift/ci/ocr-ellipsis.swift"
+      - "ios-swift/ci/contact-sheet.swift"
+      - "ios-swift/ci/pick-simulator.sh"
+      - ".github/workflows/ios-swift-ui-snapshots.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-swift-ui-snapshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snapshots:
+    name: Screenshots (home, stats) and checks
+    runs-on: xcode-27
+    # 探针里 10 次跑了 11–23 分钟（同一套设置，机器快慢差很多）
+    timeout-minutes: 50
+    env:
+      OUT: ${{ github.workspace }}/ci-out
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Toolchain
+        run: bash ios-swift/ci/toolchain.sh "$OUT"
+
+      # 单独给这一步设超时：超时算这一步失败，后面的拼图、上传、摘要还会跑
+      - name: Snapshots and checks
+        timeout-minutes: 40
+        run: bash ios-swift/ci/ui-snapshots.sh "$OUT"
+
+      - name: OCR ellipsis check
+        if: ${{ !cancelled() }}
+        run: |
+          start=$(date +%s)
+          if [[ -x "$OUT/tools/ocr-ellipsis" ]]; then ocr=("$OUT/tools/ocr-ellipsis"); else ocr=(swift ios-swift/ci/ocr-ellipsis.swift); fi
+          "${ocr[@]}" "$OUT/snapshots" | tee "$OUT/logs/ocr.log" || echo "::warning title=OCR::文字识别失败"
+          echo "ocr	$(( $(date +%s) - start ))" >> "$OUT/timings.txt"
+
+      - name: Contact sheets
+        if: ${{ !cancelled() }}
+        run: |
+          start=$(date +%s)
+          if [[ -x "$OUT/tools/contact-sheet" ]]; then sheet=("$OUT/tools/contact-sheet"); else sheet=(swift ios-swift/ci/contact-sheet.swift); fi
+          "${sheet[@]}" "$OUT/snapshots" "$OUT/sheets" || echo "::warning title=Sheets::拼图失败"
+          echo "sheets	$(( $(date +%s) - start ))" >> "$OUT/timings.txt"
+
+      - name: Upload snapshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-snapshots-${{ github.run_number }}
+          path: |
+            ci-out/snapshots/
+            ci-out/sheets/
+            ci-out/timings.txt
+            ci-out/logs/
+            ci-out/toolchain.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      # 最后一步：写摘要，有问题就让这个 job 失败（标红）。放在上传后面，标红时图也已经传上去了
+      - name: Summary and verdict
+        if: ${{ !cancelled() }}
+        run: python3 ios-swift/ci/ui-snapshots-summary.py "$OUT"

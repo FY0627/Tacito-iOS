@@ -26,6 +26,8 @@ let package = Package(
             ]
         ),
         .target(name: "BKBackend", dependencies: ["BKModel", "BKDatabase"]),
+        // 生成截图用的演示账本（ios-swift/ci/ui-snapshots.sh 用），不进 App
+        .executableTarget(name: "DemoFixture", dependencies: ["BKBackend", "BKModel"]),
         .testTarget(name: "BKDatabaseTests", dependencies: ["BKDatabase", "BKModel"]),
         .testTarget(name: "BKBackendTests", dependencies: ["BKBackend", "BKDatabase", "BKModel"]),
     ],

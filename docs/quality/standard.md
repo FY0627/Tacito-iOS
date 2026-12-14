@@ -16,7 +16,7 @@
 | Q2 | 金额算对 | 识别金额、外币按汇率换算、各种合计 | BKCore 的 `AmountParserTests`、`RecordEditTests`、`LedgerTypeTests`、`IngestTests` 等，同上 | — |
 | Q3 | 不联网 | App 和两个扩展不发网络请求，账本不离开手机。汇率由快捷指令下载后导入（[ADR 0011](../decisions/0011-ios-swift-multi-currency-and-rates.md)）；反馈和添加快捷指令只是在 Safari 里打开链接 | `ios-swift/ci/source-checks.sh` 每次都查（CI 的 `test.sh` 和本机的 `check-local.sh` 都调用它）：源码里出现 `URLSession`、`NSURLConnection`、`NWConnection` 这类，或者 `import Network`、`MultipeerConnectivity`、`WebKit`，CI 就失败 | 查不到用 `Data(contentsOf:)` 读网址这种写法 |
 | Q4 | 旧手机也流畅 | 2020 年左右的 60Hz 手机上，滑动不掉帧；主线程不做重活 | [真机验收清单](../guides/ios-swift-device-checklist.md)，靠人查；AGENTS.md「代码边界」 | 查完没有留下记录 |
-| Q5 | 字不被切掉 | 简体、繁体、英文，正常和大号字，首页、统计、灵动岛的字都完整显示 | 靠人眼看 | 没有检查。能不能在 CI 里画出页面预览图，等首页定案后调研（[计划](../plans/app-layer-safety-net.md) R03） |
+| Q5 | 字不被切掉 | 简体、繁体、英文，正常和大号字，首页、统计、灵动岛的字都完整显示 | 首页、统计：推送改了界面文件时 CI 在模拟器上截 24 张图（简繁英 × 正常和大号字 × 深浅色），出屏幕、叠字、金额被省略号截断、按钮被盖住就标红（`.github/workflows/ios-swift-ui-snapshots.yml`，[探针](../evidence/2026-12-13-probe-ui-snapshots.md)）。灵动岛靠人眼看 | 字被裁掉一半、没有省略号的查不出来，要看拼图；灵动岛、其他页面没有截图 |
 
 ## 不算承诺的
 

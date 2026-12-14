@@ -1,6 +1,6 @@
 # App 层的安全网：质量标准和界面检查
 
-状态：R01、R02、R03、R05、R06 **已完成**；R04、R07–R09 **已确认**（用户 2026-12-03 回复「确认 R01、R02、R04–R09」，2026-12-13 回复「确认 R03」）；R10 **提议中**
+状态：R01、R02、R03、R05、R06 **已完成**；R04、R07–R09 **已确认**（用户 2026-12-03 回复「确认 R01、R02、R04–R09」，2026-12-13 回复「确认 R03」）、R10 **已确认**（2026-12-14 回复「确认 R10」，范围照用户改的）
 
 > 怎么改状态：用户明确回复「确认」并带上编号（比如「确认 R01、R02」），对应的条目才算已确认；沉默、「嗯」、「看起来不错」都不算。确认之前不改代码；确认之后又有实质修改，退回「提议中」。
 
@@ -142,18 +142,33 @@
 - **推荐**：不改。11 天里出了 4 次，CI 每次都报出来了，修起来也快。
 - 默认值：不改。
 
-### R10 推 `review/` 时 CI 截图、跑检查（开放选择）· 提议中
+### R10 改了界面文件时 CI 截图、跑检查（开放选择）· 已确认（2026-12-14，范围照用户改的）
 
-- **推荐**：把探针分支上的东西搬进 `ios-swift`：UI 测试 target、BKCore 里生成演示账本的 `DemoFixture`、`ios-swift/ci/` 下的截图、文字识别、拼图脚本，再加一个工作流，推 `review/**` 时跟现在的构建同时跑。
-  - 出 24 张图和两张拼图，放进运行的诊断产物。
-  - C1 出屏幕、C2 重叠、C3TAP 真点「记一笔」、C4b 金额被省略号截断：有一处就让这个 job 失败（标红）。
-  - C5 深色对比度：跟白名单（现在那 16 处）比，多出来的标红。白名单先等你看图定下哪些是真看不清。
+用户 2026-12-14 回复「确认 R10」，范围改成：只有改了界面相关的文件才截图、跑检查，其他改动照旧只走原来那套、不开模拟器；留一个手动按钮；推 `ios-swift` 还是 `review/` 都按这个规则。
+
+- 做法：把探针分支上的东西搬进 `ios-swift`，加一个工作流 `ios-swift-ui-snapshots.yml`，跟现在的构建同时跑，各占一台机器。
+  - 搬进来的：UI 测试 target `BookkeepingUITests`、BKCore 里生成演示账本的 `DemoFixture`（不进 App），`ios-swift/ci/` 下的截图（`ui-snapshots.sh`）、文字识别（`ocr-ellipsis.swift`）、拼图（`contact-sheet.swift`）、判标红（`ui-snapshots-summary.py`）。
+  - 出 24 张图和两张拼图，放进运行的诊断产物，留 14 天。
+  - 标红：C1 出屏幕、C2 重叠、C3TAP 真点「记一笔」打不开、C4b 金额被省略号截断、截得不对（语言、字号、深浅色跟要的不一样），有一处就算。
+  - C5 深色对比度：不在 `ios-swift/ci/ui-snapshots-contrast-allowed.txt` 里的标红。白名单按一类字写，不按具体的字（演示流水按今天往前排，日期、露在屏幕上的是哪几笔每天都变）。现在是暂定的 5 类，照探针第 10 次的 16 处归的，等你看图定。
   - C4c 其他省略号：只数，不标红。
   - 都过了，你看一眼拼图，再推 TestFlight。
-- 要先办的：英文大号字下首页、统计卡片底下的支出、收入被截断（探针里 C4b 每次都报），不修的话每次都标红。
-- 要问你的：这条要改 CI 工作流什么时候触发。
-- 其他选项：只出图、不标红；只手动触发。
-- 默认值：不做。
+- 先修了：英文大号字下首页、统计卡片底下的支出、收入被截断。一行放不下时分成上下两行（`UI/Common/ConvertedTotalsView.swift`）。
+- 手动跑：GitHub 上 Actions → iOS Swift UI Snapshots → Run workflow，选分支。
+- 「界面相关」的文件，就是工作流里的 `paths`，改一边要同步改另一边。路径都在 `ios-swift/` 下：
+
+| 算不算 | 文件 | 为什么 |
+|---|---|---|
+| 算 | `Bookkeeping/UI/**` | 界面代码。首页、统计用到 `Common`、`Theme`、`Shell`，卡片上的支出收入条在 `Assets/WalletPocket.swift`，按子目录分不干净，整个 `UI` 都算 |
+| 算 | `Bookkeeping/App/BookkeepingApp.swift`、`Bookkeeping/App/AppLanguage.swift` | 根视图、深浅色、主题色、换语言 |
+| 算 | `Bookkeeping/Localizable.xcstrings`、`Localization/**` | 翻译，和生成翻译表的脚本 |
+| 算 | `Bookkeeping/Assets.xcassets/**` | 颜色和图片 |
+| 算（拿不准） | `Bookkeeping.xcodeproj/**`、`Config/Info.plist` | 工程设置、App 支持哪些语言。工程按文件夹同步，加文件不改它，到现在一共改过 8 次 |
+| 算 | `BookkeepingUITests/**`、`Packages/BKCore/Sources/DemoFixture/**`、`ci/ui-snapshots*`、`ci/ocr-ellipsis.swift`、`ci/contact-sheet.swift`、`ci/pick-simulator.sh`，还有这个工作流 | 截图和检查本身，改了要跑一次看还好不好用 |
+| 不算（拿不准） | `Bookkeeping/*.icon`（App 图标） | 首页、统计的截图里看不到；图标有自己的预览（`ci/icon-preview.sh`） |
+| 不算（拿不准） | `CategoryActivity/**`、`NotificationContent/**`、`Shared/**`（灵动岛、通知） | 是界面，可这套只截首页、统计，跑了也看不到 |
+| 不算 | `Bookkeeping/App/` 里其他的（`LedgerStore`、导入、汇率等）、`Bookkeeping/Intents/**`、`Packages/BKCore` 里其他的 | 逻辑，BKCore 测试管 |
+| 不算 | 文档、其他 CI 脚本 | 跟界面无关 |
 
 ## 确认以后怎么验收
 
@@ -169,6 +184,10 @@
     - 本机用的是 GNU grep；CI 上是 macOS 的 grep，推送后会跑一遍，但没有去看结果。
 - R03：`docs/evidence/` 有一份调研记录，回答上面四个问题，附上 CI 运行的链接。
   - 结果：已完成，见[探针](../evidence/2026-12-13-probe-ui-snapshots.md)：答了首页、统计和样例流水、耗时三样；「记一笔」和灵动岛按缩小的范围没答。
+- R10：
+  - 改一个界面文件推上去，这个工作流跑，24 张图都在、没有标红；英文大号字下卡片的支出、收入不再报 C4b。
+  - 只改文档推上去，它不跑。
+  - Actions 页面上能手动跑。
 - R05、R06：AGENTS.md 各多一句。
   - 结果：已完成，是 [AGENTS.md](../../AGENTS.md) 硬性规则 9、10。
 - 2026-12-17 前后数一次 fix 提交：真 bug 有几个、出在哪一层，记进 [STATUS](../progress/STATUS.md)。两周里 App 层出现 3 个以上单元测试能拦住的逻辑 bug，就另写一份补测试的计划；少于 3 个，就维持现状。

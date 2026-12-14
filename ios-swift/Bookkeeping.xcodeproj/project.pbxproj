@@ -30,6 +30,13 @@
 			remoteGlobalIDString = B0C0DE00000000000000002A;
 			remoteInfo = CategoryActivity;
 		};
+		B0C0DE000000000000000049 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B0C0DE000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B0C0DE00000000000000000B;
+			remoteInfo = Bookkeeping;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -54,6 +61,7 @@
 		B0C0DE000000000000000024 /* NotificationContent-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "NotificationContent-Info.plist"; sourceTree = "<group>"; };
 		B0C0DE000000000000000027 /* CategoryActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CategoryActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B0C0DE000000000000000036 /* CategoryActivity-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "CategoryActivity-Info.plist"; sourceTree = "<group>"; };
+		B0C0DE000000000000000040 /* BookkeepingUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BookkeepingUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -75,6 +83,11 @@
 		B0C0DE000000000000000029 /* Shared */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Shared;
+			sourceTree = "<group>";
+		};
+		B0C0DE000000000000000041 /* BookkeepingUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = BookkeepingUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -105,6 +118,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B0C0DE000000000000000044 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -115,6 +135,7 @@
 				B0C0DE000000000000000017 /* NotificationContent */,
 				B0C0DE000000000000000028 /* CategoryActivity */,
 				B0C0DE000000000000000029 /* Shared */,
+				B0C0DE000000000000000041 /* BookkeepingUITests */,
 				B0C0DE000000000000000015 /* Config */,
 				B0C0DE000000000000000003 /* Products */,
 			);
@@ -126,6 +147,7 @@
 				B0C0DE000000000000000005 /* Bookkeeping.app */,
 				B0C0DE000000000000000018 /* NotificationContent.appex */,
 				B0C0DE000000000000000027 /* CategoryActivity.appex */,
+				B0C0DE000000000000000040 /* BookkeepingUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -218,6 +240,27 @@
 			productReference = B0C0DE000000000000000027 /* CategoryActivity.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		B0C0DE000000000000000042 /* BookkeepingUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B0C0DE000000000000000046 /* Build configuration list for PBXNativeTarget "BookkeepingUITests" */;
+			buildPhases = (
+				B0C0DE000000000000000043 /* Sources */,
+				B0C0DE000000000000000044 /* Frameworks */,
+				B0C0DE000000000000000045 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B0C0DE00000000000000004A /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B0C0DE000000000000000041 /* BookkeepingUITests */,
+			);
+			name = BookkeepingUITests;
+			productName = BookkeepingUITests;
+			productReference = B0C0DE000000000000000040 /* BookkeepingUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -236,6 +279,10 @@
 					};
 					B0C0DE00000000000000002A = {
 						CreatedOnToolsVersion = 26.0;
+					};
+					B0C0DE000000000000000042 = {
+						CreatedOnToolsVersion = 26.0;
+						TestTargetID = B0C0DE00000000000000000B;
 					};
 				};
 			};
@@ -261,6 +308,7 @@
 				B0C0DE00000000000000000B /* Bookkeeping */,
 				B0C0DE000000000000000019 /* NotificationContent */,
 				B0C0DE00000000000000002A /* CategoryActivity */,
+				B0C0DE000000000000000042 /* BookkeepingUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -281,6 +329,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		B0C0DE00000000000000002D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B0C0DE000000000000000045 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -311,6 +366,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B0C0DE000000000000000043 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -323,6 +385,11 @@
 			isa = PBXTargetDependency;
 			target = B0C0DE00000000000000002A /* CategoryActivity */;
 			targetProxy = B0C0DE000000000000000032 /* PBXContainerItemProxy */;
+		};
+		B0C0DE00000000000000004A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B0C0DE00000000000000000B /* Bookkeeping */;
+			targetProxy = B0C0DE000000000000000049 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -558,6 +625,42 @@
 			};
 			name = Release;
 		};
+		B0C0DE000000000000000047 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fy0627.rec.UITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Bookkeeping;
+			};
+			name = Debug;
+		};
+		B0C0DE000000000000000048 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fy0627.rec.UITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Bookkeeping;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -593,6 +696,15 @@
 			buildConfigurations = (
 				B0C0DE000000000000000013 /* Debug */,
 				B0C0DE000000000000000014 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B0C0DE000000000000000046 /* Build configuration list for PBXNativeTarget "BookkeepingUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B0C0DE000000000000000047 /* Debug */,
+				B0C0DE000000000000000048 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

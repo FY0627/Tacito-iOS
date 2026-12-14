@@ -2,6 +2,7 @@ name: iOS Swift TestFlight
 
 # 手动触发：签名、归档，上传到 App Store Connect，处理完出现在 TestFlight（ADR 0023）。
 # 平时推送仍由 ios-swift-build.yml 测试、出未签名 IPA，不会每次推送都传一版。
+# 上传成功后打 tag testflight/<构建号>（下面的 tag 任务）；发完要做的事见 AGENTS.md「先问的事」。
 on:
   workflow_dispatch:
     inputs:
@@ -69,3 +70,27 @@ jobs:
             ci-out/toolchain.txt
           if-no-files-found: warn
           retention-days: 14
+
+  # 上传成功后在这个提交上打 testflight/<构建号>，CHANGELOG 用它写提交范围（工作区 W7 计划 R02）。
+  # 单独一个任务：只有它能写 tag，上面带签名密钥的任务照旧只读。
+  tag:
+    name: Tag the uploaded commit
+    needs: upload
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Tag testflight/<build>
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BUILD=$(( ${{ github.run_number }} * 10 + ${{ github.run_attempt }} ))
+          TAG="testflight/${BUILD}"
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+            echo "${TAG} 已经有了，不动"
+          else
+            gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${GITHUB_SHA}" >/dev/null
+            echo "打上 ${TAG} → ${GITHUB_SHA}"
+          fi
+          echo "- Tag: \`${TAG}\`" >> "$GITHUB_STEP_SUMMARY"

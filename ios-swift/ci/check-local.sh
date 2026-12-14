@@ -21,12 +21,22 @@ if ! docker image inspect bk-swift >/dev/null 2>&1; then
   exit 1
 fi
 PKG="$(pwd)/ios-swift/Packages/BKCore"
+# 截图的真实样本只在本机：工作区根目录的 screenshot-samples/（哪个仓库都不进），有就挂进去跑（截图计划 R02）
+SAMPLES="$(pwd)/../screenshot-samples"
+HAS_SAMPLES=""
+[ -f "$SAMPLES/samples.json" ] && HAS_SAMPLES=1
 if command -v cygpath >/dev/null 2>&1; then
   # Windows 的 Git Bash：换成 Windows 路径，并且别让它改写 /pkg
   PKG="$(cygpath -w "$PKG")"
+  SAMPLES="$(cygpath -w "$SAMPLES")"
   export MSYS_NO_PATHCONV=1
 fi
-docker run --rm -v "$PKG:/pkg" -w /pkg bk-swift swift test
+EXTRA=()
+if [ -n "$HAS_SAMPLES" ]; then
+  echo "（带上本机的截图样本）"
+  EXTRA=(-v "$SAMPLES:/samples" -e SCREENSHOT_SAMPLES_DIR=/samples -e SCREENSHOT_SAMPLES_UPDATE)
+fi
+docker run --rm -v "$PKG:/pkg" ${EXTRA[@]+"${EXTRA[@]}"} -w /pkg bk-swift swift test
 
 cat <<'MSG'
 == 本机检查都通过了。没覆盖的：

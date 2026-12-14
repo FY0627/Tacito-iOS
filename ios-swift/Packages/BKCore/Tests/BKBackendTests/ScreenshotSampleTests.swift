@@ -42,6 +42,8 @@ final class ScreenshotSampleTests: XCTestCase {
         var automatic: Bool
         var accountID: String?
         var createdAt: Double
+        /// 做模板那张截图的版面骨架：每段字的位置和大小，数字换成了示例（R03 拼带位置的样本用）
+        var layout: ScreenTemplateLayout?
     }
 
     /// 一笔：要认的截图（`target`），加上跟它配对的通知，按时间先后交给 App
@@ -102,17 +104,24 @@ final class ScreenshotSampleTests: XCTestCase {
         var now = Date(timeIntervalSince1970: 0)
     }
 
-    static func run(_ corpus: Corpus, withTemplates: Bool) async throws -> [Outcome] {
+    /// `positions`：只跑模板认得出、能拼出位置的那几笔（第一批），截图带上位置交给入账（按版面读）
+    static func run(_ corpus: Corpus, withTemplates: Bool, positions: Bool = false) async throws -> [Outcome] {
         let templates = corpus.templates.map { t in
             ScreenTemplate(
                 id: t.id, name: t.name, anchors: t.anchors, fields: t.fields, kind: TransactionKind(rawValue: t.kind) ?? .other,
                 direction: FlowDirection(rawValue: t.direction) ?? .outflow, accountID: t.accountID,
-                createdAt: Date(timeIntervalSince1970: t.createdAt), automatic: t.automatic
+                createdAt: Date(timeIntervalSince1970: t.createdAt), layout: t.layout, automatic: t.automatic
             )
         }
         var outcomes: [Outcome] = []
         for group in corpus.groups where ["known", "skip"].contains(group.answer.status) {
             guard let target = group.inputs.first(where: \.target) else { continue }
+            var targetLines: [ScreenTextLine]?
+            if positions {
+                guard let skeleton = ScreenTemplates.firstHit(templates, text: target.text)?.template.layout?.lines,
+                      let lines = positioned(target.text, skeleton: skeleton) else { continue }
+                targetLines = lines
+            }
             let clock = Clock()
             let backend = LedgerBackend(database: try Database.inMemory(), calendar: ParserSampleTests.calendar, clock: { clock.now })
             var ids: [String: String] = [:]
@@ -135,9 +144,10 @@ final class ScreenshotSampleTests: XCTestCase {
             var targetIngest: String?
             for input in group.inputs {
                 clock.now = Date(timeIntervalSince1970: input.processedAt)
+                let lines = input.target ? targetLines : nil
                 let result = try await backend.ingest(IngestRequest(
-                    text: input.text, source: input.source == "screenshot" ? .screenshot : .auto, sender: input.sender,
-                    receivedAt: input.receivedAt.map(Date.init(timeIntervalSince1970:))
+                    text: lines.map(ScreenLayout.text) ?? input.text, source: input.source == "screenshot" ? .screenshot : .auto, sender: input.sender,
+                    receivedAt: input.receivedAt.map(Date.init(timeIntervalSince1970:)), lines: lines
                 ))
                 if input.target { targetIngest = result.ingestID }
             }
@@ -163,6 +173,47 @@ final class ScreenshotSampleTests: XCTestCase {
             ))
         }
         return outcomes
+    }
+
+    /// 带位置的样本（R03）：用户做模板那张截图的版面骨架（每段字的位置和大小，数字换成了示例）配上同一种页面的真实文字。
+    /// 两边各段去掉数字、逗号、小数点（骨架把「零」也换成了 0）后按先后对齐（最长公共子序列），对上的真实文字放到骨架那段的位置；
+    /// 对不上的（对方名称、长短不一样的广告）跟在同一行对上的那段右边，同一行都没对上的放在前后两段中间。对上不到六成的不用
+    static func positioned(_ text: String, skeleton: [ScreenTextLine]) -> [ScreenTextLine]? {
+        func key(_ s: String) -> String { String(s.filter { !$0.isWhitespace && !$0.isNumber && $0 != "," && $0 != "." && $0 != "零" }) }
+        let skel = ScreenLayout.grid(skeleton).flatMap { $0 }
+        var real: [(text: String, row: Int)] = []
+        for (row, line) in text.split(separator: "\n").enumerated() {
+            for part in line.components(separatedBy: "  ") where !part.trimmingCharacters(in: .whitespaces).isEmpty {
+                real.append((part.trimmingCharacters(in: .whitespaces), row))
+            }
+        }
+        guard !skel.isEmpty, !real.isEmpty else { return nil }
+        let a = skel.map { key($0.text) }, b = real.map { key($0.text) }
+        var dp = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
+        for i in stride(from: a.count - 1, through: 0, by: -1) {
+            for j in stride(from: b.count - 1, through: 0, by: -1) {
+                dp[i][j] = a[i] == b[j] ? dp[i + 1][j + 1] + 1 : max(dp[i + 1][j], dp[i][j + 1])
+            }
+        }
+        var matched: [Int: ScreenTextLine] = [:]
+        var i = 0, j = 0
+        while i < a.count, j < b.count {
+            if a[i] == b[j] { matched[j] = skel[i]; i += 1; j += 1 } else if dp[i + 1][j] >= dp[i][j + 1] { i += 1 } else { j += 1 }
+        }
+        guard Double(matched.count) >= Double(real.count) * 0.6 else { return nil }
+        let medianHeight = skel.map(\.height).sorted()[skel.count / 2]
+        return real.indices.map { index in
+            if var line = matched[index] { line.text = real[index].text; return line }
+            if let anchor = real.indices.filter({ real[$0].row == real[index].row && matched[$0] != nil }).last(where: { $0 < index })
+                ?? real.indices.first(where: { real[$0].row == real[index].row && matched[$0] != nil }), let line = matched[anchor] {
+                let step = Double(index - anchor) * 0.05
+                return ScreenTextLine(text: real[index].text, x: line.x + line.width + step, y: line.y, width: 0.2, height: line.height)
+            }
+            let before = (0..<index).reversed().first { matched[$0] != nil }.flatMap { matched[$0] }
+            let after = (index + 1..<real.count).first { matched[$0] != nil }.flatMap { matched[$0] }
+            let mid = ((before?.midY ?? 0.06) + (after?.midY ?? 0.98)) / 2
+            return ScreenTextLine(text: real[index].text, x: 0.1, y: mid - medianHeight / 2, width: 0.3, height: medianHeight)
+        }
     }
 
     static func judge(_ answer: Answer, records: [LedgerRecord], pending: [PendingItem], ids: [String: String], hasPartner: Bool) -> (Tier, String) {
@@ -232,6 +283,7 @@ final class ScreenshotSampleTests: XCTestCase {
             SampleAccount(id: "a", name: "支付宝", bankID: "alipay", bankName: "支付宝", last4: "0000", cardType: "wallet", currency: "CNY"),
             SampleAccount(id: "c1", name: "", bankID: "icbc", bankName: "工商银行", last4: "0427", cardType: "debit", currency: "CNY"),
             SampleAccount(id: "c2", name: "", bankID: "abc", bankName: "农业银行", last4: "3815", cardType: "debit", currency: "CNY"),
+            SampleAccount(id: "h", name: "", bankID: "dahsing", bankName: "大新银行", last4: "7702", cardType: "debit", currency: "HKD", extraCurrencies: ["CNY"]),
         ]
         let base = 1_796_870_000.0 // 2026-12-10 前后
         func shot(_ text: String, sender: String? = nil, at minutes: Double = 0) -> Input {
@@ -433,6 +485,104 @@ final class ScreenshotSampleTests: XCTestCase {
             交易方式  余额宝（转出资金付款）
             完成
             """, sender: "支付宝")], answer: expect(990, "outflow", "a", "expense")),
+            // 自定义封面的红包：「可转入零钱通赚收益」是广告，不是转进零钱通
+            Group(id: "微信收封面红包", inputs: [shot("""
+            8:15  ！！！！  の  80
+            ＊ 我也要制作
+            封面由个人制作
+            “示例同学发出的红包
+            天天开心
+            16.80
+            元
+            w  已存入零钱，可转入零钱通赚收益＞
+            G 回复表情到聊天
+            """)], answer: expect(1_680, "inflow", "w", "income")),
+            // 以下是银行 App 的页面（R03 按标签读）：版面照真实的，银行、卡号、人名、金额都是编的
+            // 动账提醒详情：「您尾号为…的储蓄账户」是自己的卡；「财付通提现」「零钱理财」不能把它认成微信的
+            Group(id: "银行动账详情收入", inputs: [shot("""
+            8:22  ：！！！5G 79分
+            详情
+            收入
+            ¥+318.00
+            您尾号为0427的储蓄账户最新交易提醒：
+            交易币种：  人民币
+            交易时间：  2026/11/27 08:21:37
+            交易类型：  收入
+            交易金额：  318.00
+            交易对象：  财付通支付科技有限公司
+            交易摘要：  财付通提现
+            可用余额：  842.19
+            账户查询  明细查询  零钱理财  更多
+            """)], answer: expect(31_800, "inflow", "c1", "income")),
+            Group(id: "银行动账详情支出", inputs: [shot("""
+            15:42
+            详情
+            支出
+            ¥-12.00
+            您尾号为0427的储蓄账户最新交易提醒：
+            交易币种：  人民币
+            交易时间：  2026/11/27 15:42:08
+            交易类型：  支出
+            交易金额：  12.00
+            交易对象：  微信支付-示例科技
+            交易摘要：  消费
+            可用余额：  73.20
+            账户查询  明细查询  更多
+            """)], answer: expect(1_200, "outflow", "c1", "expense")),
+            // 交易详情：「交易卡号」是自己的卡，收款账号是别人的；金额右边的 ⓘ 认成了「0」，单独一段
+            Group(id: "银行交易详情转给别人", inputs: [shot("""
+            21:08  80分
+            交易详情  -
+            l0  李四
+            -￥66.00  0
+            余额¥0.00
+            交易卡号  借记卡6228********3815
+            交易时间  2026-11-27 21:07:19
+            收款银行  工商银行
+            收款账号  6222***********9988
+            转账附言  转账
+            银行交易类型  转账汇款
+            不计入本月收支
+            """)], answer: expect(6_600, "outflow", "c2", "expense")),
+            // 以前的截图金额后面的 ⓘ 粘在金额上认成了「0」（R06 第 2 条）
+            Group(id: "银行交易详情退款", inputs: [shot("""
+            11:02  …！！！川  80分
+            交易详情  •R4
+            示例商户 REFUND
+            + ¥4.200
+            余额¥4.20
+            交易卡号  借记卡6228********3815
+            交易时间  2026-11-27 10:26:51
+            银行交易类型  境外POS消费退款
+            不计入本月收支
+            """)], answer: expect(420, "inflow", "c2", "expense")),
+            // 转账记录：支出时「付款账户」是自己的卡
+            Group(id: "银行转账记录", inputs: [shot("""
+            19:33  ：！！！5G 80
+            转账记录查询  -
+            转给王五
+            -￥1,200.00
+            收款账户  6222 0000 1111 2222 998
+            收款银行  工商银行
+            付款账户  6228 **** **** 3815
+            转账附言  转账
+            转账渠道  手机银行
+            •转帐完成
+            再转一笔
+            """)], answer: expect(120_000, "outflow", "c2", "expense")),
+            // 香港银行的入账通知书：没写自己的卡号，按页面上的银行和币种找账户
+            Group(id: "银行入账通知书", inputs: [shot("""
+            16:24  ：！！！今80
+            ←
+            大新银行
+            转入电子通知书
+            通知书生成日期：2026-11-27
+            交易日期  2026-11-27
+            交易金额  +CNY 380.00
+            服务收费  CNY 0.00
+            付款方  CHAN TAI MAN
+            付款银行账号  123*****4567
+            """)], answer: Answer(status: "known", records: [Expected(amountMinor: 38_000, currency: "CNY", direction: "inflow", account: "h", entry: "income")])),
         ]
         return Corpus(accounts: accounts, templates: [], groups: groups)
     }()
@@ -458,10 +608,14 @@ final class ScreenshotSampleTests: XCTestCase {
         if !corpus.templates.isEmpty {
             report += ["== 通用识别 + \(corpus.templates.count) 个模板", Self.summary(try await Self.run(corpus, withTemplates: true))]
         }
+        let positioned = try await Self.run(corpus, withTemplates: false, positions: true)
+        report += ["== 按版面读：第一批里拼得出位置的 \(positioned.count) 笔（模板骨架的位置配真实文字）", Self.summary(positioned)]
         let skipped = corpus.groups.filter { !["known", "skip"].contains($0.answer.status) }
         report.append("没算进去的：" + Dictionary(grouping: skipped, by: \.answer.status).map { "\($0.key) \($0.value.count) 笔" }.sorted().joined(separator: "，"))
         report.append("== 每一笔（只用通用识别）")
         report += generic.map { "\($0.group) \($0.firstBatch ? "第一批 " : "")\($0.tier.rawValue) \($0.reason) | \($0.actual)" }
+        report.append("== 每一笔（按版面读）")
+        report += positioned.map { "\($0.group) \($0.tier.rawValue) \($0.reason) | \($0.actual)" }
         let text = report.joined(separator: "\n")
         print(text)
         try text.write(to: dir.appendingPathComponent("report.txt"), atomically: true, encoding: .utf8)
@@ -471,7 +625,7 @@ final class ScreenshotSampleTests: XCTestCase {
 
         // 认对名单：名单里的一笔都不能变错
         let passingURL = dir.appendingPathComponent("passing.txt")
-        let right = Set(generic.filter { $0.tier == .right }.map(\.group))
+        let right = Set(generic.filter { $0.tier == .right }.map(\.group) + positioned.filter { $0.tier == .right }.map { "位置:" + $0.group })
         if let old = try? String(contentsOf: passingURL, encoding: .utf8), env["SCREENSHOT_SAMPLES_UPDATE"] != "1" {
             let before = Set(old.split(separator: "\n").map(String.init))
             let broken = before.subtracting(right).sorted()

@@ -423,6 +423,30 @@ final class DatabaseTests: XCTestCase {
         XCTAssertEqual(try db.readSync { try TemplateDAO.all($0) }.first?.accountID, "a1")
     }
 
+    /// 截图上字的位置（截图计划 R03）：以前的输入没有，是空的；新的跟原文一起存
+    func testMigrationFromVersion15AddsScreenshotLayout() throws {
+        let path = tempPath()
+        let processed = Date(timeIntervalSince1970: 1_790_000_000)
+        do {
+            let old = try SQLiteConnection(path: path)
+            for step in Migrations.steps where step.version <= 15 { try old.execute(step.sql) }
+            try old.setUserVersion(15)
+            try old.run(
+                """
+                INSERT INTO ingests (id, fingerprint, source, processed_at, raw_text, classification, outcome, detail, parser_version) \
+                VALUES (?, ?, ?, ?, ?, ?, ?, '', 1)
+                """,
+                ["i1", "f1", "screenshot", processed, "支付成功\n¥12.00", "transaction", "recorded"]
+            )
+        }
+        let db = try Database(path: path)
+        XCTAssertEqual(try db.readSync { $0.userVersion }, Migrations.latestVersion)
+        XCTAssertNil(try db.readSync { try IngestDAO.rawLayout($0, id: "i1") }, "以前的截图没有位置")
+        XCTAssertEqual(try db.readSync { try IngestDAO.all($0) }.first?.rawText, "支付成功\n¥12.00", "原文还在")
+        try db.writeSync { try $0.run("UPDATE ingests SET raw_layout = ? WHERE id = ?", ["[]", "i1"]) }
+        XCTAssertEqual(try db.readSync { try IngestDAO.rawLayout($0, id: "i1") }, "[]")
+    }
+
     func testWallClockCodecRoundTrip() {
         let clock = WallClock(year: 2026, month: 10, day: 4, hour: 9, minute: 5, second: nil)
         XCTAssertEqual(WallClockCodec.encode(clock), "2026-10-04T09:05")

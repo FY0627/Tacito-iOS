@@ -97,7 +97,7 @@ struct IngestEngine {
     private func process(_ request: IngestRequest, ingestID: String, fingerprint: String?, processedAt: Date) throws -> IngestResult {
         // 付款页截图（ADR 0021）走自己的解析：认页面、按标签读，不按银行通知的写法
         let screenshot = request.source == .screenshot
-            ? ScreenshotParser.parse(request.text, referenceDate: request.receivedAt ?? processedAt, calendar: calendar, sender: request.sender) : nil
+            ? ScreenshotParser.parse(request.text, lines: request.lines, referenceDate: request.receivedAt ?? processedAt, calendar: calendar, sender: request.sender) : nil
         var parsed = screenshot?.message ?? MessageParser.parse(MessageContext(
             text: request.text, source: request.source, sender: request.sender, subject: request.subject,
             referenceDate: request.receivedAt ?? processedAt, calendar: calendar
@@ -166,10 +166,12 @@ struct IngestEngine {
         // 验证码和空输入不保存正文；其余按保留期限保存，便于核对和处理待处理项
         let storeRaw = classification != .verificationCode && classification != .empty
         let rawText = storeRaw ? String(request.text.prefix(20_000)) : nil
+        // 截图上每段字的位置跟原文一起存（截图计划 R03）
+        let rawLayout = storeRaw && screenshot != nil ? ScreenLines.encode(request.lines) : nil
         let purgeAfter = storeRaw ? now.addingTimeInterval(Double(retention) * 86_400) : nil
         if let fingerprint {
             try IngestDAO.insert(
-                db, id: ingestID, fingerprint: fingerprint, request: request, processedAt: processedAt, rawText: rawText,
+                db, id: ingestID, fingerprint: fingerprint, request: request, processedAt: processedAt, rawText: rawText, rawLayout: rawLayout,
                 rawPurgeAfter: purgeAfter, classification: classification, outcome: .filtered, detail: "", parserVersion: MessageParser.version
             )
         } else {
@@ -448,7 +450,9 @@ struct IngestEngine {
             guard let first = items.first, first.source == .screenshot, let raw = first.rawText,
                   try !PendingDAO.ingestHasRecords(db, ingestID: ingestID), let meta = try IngestDAO.meta(db, id: ingestID),
                   let hit = ScreenTemplates.match(template, text: raw) else { continue }
-            let reading = ScreenshotParser.parse(raw, referenceDate: meta.receivedAt ?? meta.processedAt, calendar: calendar, sender: meta.sender)
+            let reading = ScreenshotParser.parse(
+                raw, lines: try screenLines(ingestID), referenceDate: meta.receivedAt ?? meta.processedAt, calendar: calendar, sender: meta.sender
+            )
             var draft = ScreenTemplates.draft(hit, template: template, parsed: reading.message)
             draft.partIndex = try PendingDAO.nextPartIndex(db, ingestID: ingestID)
             // 没点卡号：页面上写着已添加的卡的尾号就是它（和 `process` 一样）
@@ -807,7 +811,9 @@ struct IngestEngine {
             if let found = ScreenTemplates.firstHit(screenTemplates, text: raw) {
                 return found.template.accountID == nil ? nil : found.hit.cardTail
             }
-            let reading = ScreenshotParser.parse(raw, referenceDate: evidence.receivedAt ?? evidence.processedAt, calendar: calendar, sender: evidence.sender)
+            let reading = ScreenshotParser.parse(
+                raw, lines: try screenLines(evidence.ingestID), referenceDate: evidence.receivedAt ?? evidence.processedAt, calendar: calendar, sender: evidence.sender
+            )
             return reading.message.events.first { $0.draft.partIndex == record.partIndex }?.draft.counterpartyTail
         }
     }
@@ -951,13 +957,18 @@ struct IngestEngine {
         return !covers(x, y) && !covers(y, x)
     }
 
+    /// 截图入账时存下的每段字的位置；没存（快捷指令交的字、R03 以前的截图）或已经清掉时是 nil
+    func screenLines(_ ingestID: String) throws -> [ScreenTextLine]? {
+        ScreenLines.decode(try IngestDAO.rawLayout(db, id: ingestID))
+    }
+
     /// 以前那笔截图的钱包是不是猜的：看它的截图原文写没写用什么付的。有一张写明了就不是；原文已经清掉的不算猜的
     func screenshotAssumed(_ record: LedgerRecord) throws -> Bool {
         guard record.source == .screenshot else { return false }
         var unstated = false
         for shot in try RecordDAO.evidence(db, recordID: record.id) where shot.source == .screenshot {
             guard let raw = shot.rawText else { continue }
-            if ScreenshotParser.statesMethod(raw, calendar: calendar) { return false }
+            if ScreenshotParser.statesMethod(raw, lines: try screenLines(shot.ingestID), calendar: calendar) { return false }
             unstated = true
         }
         return unstated

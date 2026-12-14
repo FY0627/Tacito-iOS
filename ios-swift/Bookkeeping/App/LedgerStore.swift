@@ -673,6 +673,8 @@ final class LedgerStore {
         var extras: [String: Data] = [:]
         if choice.faceImages { extras = await Task.detached(priority: .userInitiated) { Self.faceImageFiles() }.value }
         if choice.settings { extras[BackupExtras.settingsName] = try AppSettingsBackup.current().encoded() }
+        // 「没认出的截图」读出的字和位置跟表格一起导出（不带图片），算识别率时没认出的也数得到（截图计划 R03）
+        if choice.tables, let screenshots = await ScreenshotInbox.exportFile() { extras[BackupExtras.unrecognizedScreenshotsName] = screenshots }
         return (url, try await backend.exportData(to: url, parts: choice.parts, extras: extras))
     }
 

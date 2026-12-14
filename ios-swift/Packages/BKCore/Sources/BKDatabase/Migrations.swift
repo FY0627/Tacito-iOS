@@ -5,7 +5,7 @@
 /// - 每个迁移在一个事务里执行，失败整体回滚，版本号不变；
 /// - 每次修改表结构都要在 `DatabaseTests` 里补迁移测试。
 public enum Migrations {
-    public static let latestVersion = 15
+    public static let latestVersion = 16
 
     static let steps: [(version: Int, sql: String)] = [
         (1, """
@@ -268,6 +268,10 @@ public enum Migrations {
         // 通知模板也能选记到哪个账户（2026-11-22，和截图模板一样）。导入备份时换成这台手机上的账户
         (15, """
         ALTER TABLE message_templates ADD COLUMN account_id TEXT;
+        """),
+        // 截图入账时存每段字的位置和大小（截图计划 R03）：JSON，坐标 4 位小数，跟原文（`raw_text`）同一个保留期限、一起清
+        (16, """
+        ALTER TABLE ingests ADD COLUMN raw_layout TEXT;
         """),
     ]
 

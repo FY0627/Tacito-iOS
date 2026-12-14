@@ -868,19 +868,24 @@ public enum IngestDAO {
 
     public static func insert(
         _ db: SQLiteConnection, id: String, fingerprint: String, request: IngestRequest, processedAt: Date,
-        rawText: String?, rawPurgeAfter: Date?, classification: MessageClassification, outcome: IngestOutcome,
+        rawText: String?, rawLayout: String? = nil, rawPurgeAfter: Date?, classification: MessageClassification, outcome: IngestOutcome,
         detail: String, parserVersion: Int
     ) throws {
         try db.run(
             """
             INSERT INTO ingests (id, fingerprint, source, sender, subject, received_at, message_id, bound_account_id, processed_at, raw_text, \
-            raw_purge_after, classification, outcome, detail, parser_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            raw_layout, raw_purge_after, classification, outcome, detail, parser_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 id, fingerprint, request.source.rawValue, request.sender, request.subject, request.receivedAt, request.messageID,
-                request.boundAccountID, processedAt, rawText, rawPurgeAfter, classification.rawValue, outcome.rawValue, detail, parserVersion,
+                request.boundAccountID, processedAt, rawText, rawLayout, rawPurgeAfter, classification.rawValue, outcome.rawValue, detail, parserVersion,
             ]
         )
+    }
+
+    /// 截图上每段字的位置（JSON），没存或已经清掉时是 nil
+    public static func rawLayout(_ db: SQLiteConnection, id: String) throws -> String? {
+        try db.queryOne("SELECT raw_layout FROM ingests WHERE id = ?", [id]) { $0.optionalString(0) } ?? nil
     }
 
     public static func updateResult(_ db: SQLiteConnection, id: String, classification: MessageClassification, outcome: IngestOutcome, detail: String, rawPurgeAfter: Date?) throws {
@@ -901,13 +906,14 @@ public enum IngestDAO {
         )
     }
 
-    static let logColumns = "id, source, sender, subject, received_at, processed_at, classification, outcome, detail, raw_text, bound_account_id"
+    static let logColumns = "id, source, sender, subject, received_at, processed_at, classification, outcome, detail, raw_text, bound_account_id, raw_layout"
 
     static func mapLog(_ row: SQLiteConnection.Row) -> IngestLogEntry {
         IngestLogEntry(
             id: row.string(0), source: SourceKind(rawValue: row.string(1)) ?? .other, sender: row.optionalString(2), subject: row.optionalString(3),
             receivedAt: row.optionalDate(4), processedAt: row.date(5), classification: MessageClassification(rawValue: row.string(6)) ?? .unrecognized,
-            outcome: IngestOutcome(rawValue: row.string(7)) ?? .filtered, detail: row.string(8), rawText: row.optionalString(9), boundAccountID: row.optionalString(10)
+            outcome: IngestOutcome(rawValue: row.string(7)) ?? .filtered, detail: row.string(8), rawText: row.optionalString(9), boundAccountID: row.optionalString(10),
+            rawLayout: row.optionalString(11)
         )
     }
 
@@ -944,23 +950,24 @@ public enum IngestDAO {
 
     public static func setParserVersion(_ db: SQLiteConnection, id: String, _ version: Int, clearRaw: Bool) throws {
         try db.run("UPDATE ingests SET parser_version = ? WHERE id = ?", [version, id])
-        if clearRaw { try db.run("UPDATE ingests SET raw_text = NULL WHERE id = ?", [id]) }
+        if clearRaw { try db.run("UPDATE ingests SET raw_text = NULL, raw_layout = NULL WHERE id = ?", [id]) }
     }
 
     /// 重读后发现不是动账通知：清掉正文，只留指纹（同一条再交过来仍然认得出）
     public static func discard(_ db: SQLiteConnection, id: String, classification: MessageClassification, detail: String, parserVersion: Int) throws {
         try db.run(
-            "UPDATE ingests SET classification = ?, outcome = ?, detail = ?, raw_text = NULL, raw_purge_after = NULL, parser_version = ? WHERE id = ?",
+            "UPDATE ingests SET classification = ?, outcome = ?, detail = ?, raw_text = NULL, raw_layout = NULL, raw_purge_after = NULL, parser_version = ? WHERE id = ?",
             [classification.rawValue, IngestOutcome.filtered.rawValue, detail, parserVersion, id]
         )
     }
 
-    /// 清理到期的原始内容：只清空正文，保留指纹（用于幂等去重）和处理结果。
+    /// 清理到期的原始内容：只清空正文和截图上字的位置，保留指纹（用于幂等去重）和处理结果。
     @discardableResult
     public static func purgeRaw(_ db: SQLiteConnection, now: Date) throws -> Int {
         try db.run(
             """
-            UPDATE ingests SET raw_text = NULL WHERE raw_text IS NOT NULL AND raw_purge_after IS NOT NULL AND raw_purge_after <= ?
+            UPDATE ingests SET raw_text = NULL, raw_layout = NULL WHERE (raw_text IS NOT NULL OR raw_layout IS NOT NULL) \
+              AND raw_purge_after IS NOT NULL AND raw_purge_after <= ?
               AND id NOT IN (SELECT ingest_id FROM pending_items WHERE status = 'open')
             """,
             [now]

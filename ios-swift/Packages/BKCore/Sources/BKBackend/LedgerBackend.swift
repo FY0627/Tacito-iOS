@@ -75,8 +75,11 @@ public final class LedgerBackend: Sendable {
 
     /// 付款页截图（ADR 0021）：App 在手机上识别出的文字行和位置，`capturedAt` 是截图的时间（没有就是现在）。
     /// `iconApp` 是成功页对勾的颜色认出的 App（`ScreenshotIcon`）
+    /// 截图上识别出的每段字和位置：排成行当原文，位置跟原文一起存（截图计划 R03），按版面读用它
     public func ingestScreenshot(lines: [ScreenTextLine], capturedAt: Date?, iconApp: String? = nil) async throws -> IngestResult {
-        try await ingestScreenshot(text: ScreenLayout.text(lines), capturedAt: capturedAt, iconApp: iconApp)
+        try await ingest(IngestRequest(
+            text: ScreenLayout.text(lines), source: .screenshot, sender: WalletDirectory.profile(id: iconApp)?.name, receivedAt: capturedAt ?? clock(), lines: lines
+        ))
     }
 
     /// 付款页截图的文字：快捷指令「从图像中提取文本」交过来的也一样，一行一行。
@@ -1290,7 +1293,9 @@ public final class LedgerBackend: Sendable {
         for item in try PendingDAO.open(db) {
             // 截图记到的钱包还没添加（ADR 0021）：按截图重新找账户，找到一个就记
             if item.reason == .noWalletAccount, let draft = item.draft, let raw = item.rawText, let meta = try IngestDAO.meta(db, id: item.ingestID) {
-                let reading = ScreenshotParser.parse(raw, referenceDate: meta.receivedAt ?? meta.processedAt, calendar: engine.calendar, sender: meta.sender)
+                let reading = ScreenshotParser.parse(
+                    raw, lines: try engine.screenLines(item.ingestID), referenceDate: meta.receivedAt ?? meta.processedAt, calendar: engine.calendar, sender: meta.sender
+                )
                 let route = engine.screenshotRoute(draft, reading: reading, accounts: accounts)
                 guard let account = route.account else { continue }
                 let outcome = try engine.commit(

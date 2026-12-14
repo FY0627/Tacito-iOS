@@ -316,9 +316,10 @@ enum DataExport {
         ]
     }
 
-    static let ingestHeader = ["编号", "来源", "发件人", "主题", "接收时间", "处理时间", "认成", "结果", "说明", "原文"]
+    static let ingestHeader = ["编号", "来源", "发件人", "主题", "接收时间", "处理时间", "认成", "结果", "说明", "原文", "字的位置"]
 
-    /// 原文过了保留天数会删掉，验证码不保存，这些「原文」一列是空的
+    /// 原文过了保留天数会删掉，验证码不保存，这些「原文」一列是空的。
+    /// 「字的位置」只有截图有：每段字和它在截图上的位置、大小（JSON，按截图宽高归一化到 0…1），跟原文一起清
     static func ingestRow(_ entry: IngestLogEntry, date: (Date?) -> String) -> [String] {
         let outcome = switch entry.outcome {
         case .recorded: "已入账"
@@ -329,7 +330,7 @@ enum DataExport {
         }
         return [
             entry.id, entry.source.displayName, entry.sender ?? "", entry.subject ?? "", date(entry.receivedAt), date(entry.processedAt),
-            entry.classification.displayName, outcome, entry.detail, entry.rawText ?? "",
+            entry.classification.displayName, outcome, entry.detail, entry.rawText ?? "", entry.rawLayout ?? "",
         ]
     }
 

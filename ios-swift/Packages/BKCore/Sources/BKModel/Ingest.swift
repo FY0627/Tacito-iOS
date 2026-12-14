@@ -9,8 +9,13 @@ public struct IngestRequest: Sendable, Hashable {
     public var receivedAt: Date?
     public var messageID: String?
     public var boundAccountID: String?
+    /// 截图上每段字的位置和大小（截图计划 R03）：`text` 是按它排好的行。跟原文一起存、一起清，按版面读用它
+    public var lines: [ScreenTextLine]?
 
-    public init(text: String, source: SourceKind, sender: String? = nil, subject: String? = nil, receivedAt: Date? = nil, messageID: String? = nil, boundAccountID: String? = nil) {
+    public init(
+        text: String, source: SourceKind, sender: String? = nil, subject: String? = nil, receivedAt: Date? = nil, messageID: String? = nil,
+        boundAccountID: String? = nil, lines: [ScreenTextLine]? = nil
+    ) {
         self.text = text
         self.source = source
         self.sender = sender
@@ -18,6 +23,7 @@ public struct IngestRequest: Sendable, Hashable {
         self.receivedAt = receivedAt
         self.messageID = messageID
         self.boundAccountID = boundAccountID
+        self.lines = lines
     }
 }
 
@@ -157,8 +163,13 @@ public struct IngestLogEntry: Identifiable, Hashable, Sendable {
     public var detail: String
     public var rawText: String?
     public var boundAccountID: String?
+    /// 截图上每段字的位置（JSON，`ScreenLines`），跟原文一起清
+    public var rawLayout: String?
 
-    public init(id: String, source: SourceKind, sender: String?, subject: String?, receivedAt: Date?, processedAt: Date, classification: MessageClassification, outcome: IngestOutcome, detail: String, rawText: String?, boundAccountID: String?) {
+    public init(
+        id: String, source: SourceKind, sender: String?, subject: String?, receivedAt: Date?, processedAt: Date, classification: MessageClassification,
+        outcome: IngestOutcome, detail: String, rawText: String?, boundAccountID: String?, rawLayout: String? = nil
+    ) {
         self.id = id
         self.source = source
         self.sender = sender
@@ -170,6 +181,7 @@ public struct IngestLogEntry: Identifiable, Hashable, Sendable {
         self.detail = detail
         self.rawText = rawText
         self.boundAccountID = boundAccountID
+        self.rawLayout = rawLayout
     }
 }
 

@@ -84,7 +84,7 @@ final class DataExportTests: XCTestCase {
 
         let ingests = try read("原始通知.csv")
         XCTAssertTrue(ingests[1].hasPrefix("\(row.record.ingestID),短信,"), ingests[1])
-        XCTAssertTrue(ingests[1].hasSuffix(",\(text)"), "原文在最后一列")
+        XCTAssertTrue(ingests[1].hasSuffix(",\(text),"), "原文后面是字的位置，短信没有")
 
         let screenTemplates = try read("截图模板.csv")
         XCTAssertTrue(

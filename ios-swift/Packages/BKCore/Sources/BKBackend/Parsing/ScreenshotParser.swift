@@ -68,7 +68,7 @@ public enum ScreenLayout {
             let ownHeight = own.bottom - own.top + 1
             let rest = others.map { extent($0) }
             let restHeight = (rest.map(\.bottom).max() ?? 0) - (rest.map(\.top).min() ?? 0) + 1
-            // 不到其他字的 75% 高（招行「+ ¥3.55 ⓘ」的 ⓘ 是数字的 66%），宽不超过高的两倍（一串小字不算）
+            // 不到其他字的 75% 高（银行 App「+ ¥4.20 ⓘ」的 ⓘ 是数字的 66%），宽不超过高的两倍（一串小字不算）
             return Double(ownHeight) < Double(restHeight) * 0.75 && cluster.count <= ownHeight * 2
         }
         let width = Double(ink.count)
@@ -164,7 +164,8 @@ enum ScreenshotParser {
     private static let failedWords = Rx(#"支付失败|交易失败|交易关闭|已关闭|已撤销|已取消|已退还|已退回|已过期"#)
     /// 钱转进、转出零钱通、余额宝（「余额宝-单次转入」「转出到零钱通」）。和零钱、余额之间挪钱不是收支，不记；
     /// 从银行卡转进来、转出到银行卡的照常记（`fundCardMove`）
-    private static let fundMove = Rx(#"(零钱通|余额宝)\s*[-—]?\s*(?:单次|自动|定期|预约)?\s*(转入|转出)|(转入|转出到?)\s*(零钱通|余额宝)|(零钱通)-"#)
+    /// 「可转入零钱通赚收益」是红包页、收款页上的广告，不算
+    private static let fundMove = Rx(#"(零钱通|余额宝)\s*[-—]?\s*(?:单次|自动|定期|预约)?\s*(转入|转出)|(?<!可)(转入|转出到?)\s*(零钱通|余额宝)|(零钱通)-"#)
     /// 转入、转出完成页的标题（支付宝余额宝：「转入成功」，下面写「开始计算收益」「收益到账」，付款方式是卡）
     private static let fundResult = Rx(#"^(转入|转出)成功$"#)
     private static let withdraw = Rx(#"(?:零钱|余额)提现|提现-到|提现到|^提现"#)
@@ -220,8 +221,23 @@ enum ScreenshotParser {
         return rows.filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
-    /// `sender` 是截图这条输入的发送方：成功页对勾的颜色认出的 App（「微信支付」「支付宝」，`ScreenshotIcon`），页面上的字认不出时用它
-    static func parse(_ text: String, referenceDate: Date, calendar: Calendar, sender inputSender: String? = nil) -> ScreenshotReading {
+    /// `sender` 是截图这条输入的发送方：成功页对勾的颜色认出的 App（「微信支付」「支付宝」，`ScreenshotIcon`），页面上的字认不出时用它。
+    /// `lines` 是截图上每段字的位置（截图入账时存的）：有就按版面读，先去掉状态栏、灵动岛，金额取字最大的（截图计划 R03）。
+    ///
+    /// 先看是不是银行 App 写着自己卡号的页面（`BankPage`），是就按标签读；再走微信、支付宝的规则；规则认不出的再按标签读一遍
+    static func parse(_ text: String, lines: [ScreenTextLine]? = nil, referenceDate: Date, calendar: Calendar, sender inputSender: String? = nil) -> ScreenshotReading {
+        let page = ScreenPage(text: text, lines: lines)
+        if let bank = BankPage.read(page, referenceDate: referenceDate, calendar: calendar, requireOwnCard: true) { return bank }
+        let reading = rules(page.text, bigAmount: page.positioned ? page.bigAmount()?.digits : nil, referenceDate: referenceDate, calendar: calendar, sender: inputSender)
+        if [.unrecognized, .noFinancialContent].contains(reading.message.classification),
+           let bank = BankPage.read(page, referenceDate: referenceDate, calendar: calendar, requireOwnCard: false) {
+            return bank
+        }
+        return reading
+    }
+
+    /// 微信、支付宝付款页的规则。`bigAmount`：按版面找到的字最大的金额，有就先用它
+    private static func rules(_ text: String, bigAmount: String?, referenceDate: Date, calendar: Calendar, sender inputSender: String?) -> ScreenshotReading {
         let cleaned = cleaned(text)
         let rows = cleaned.split(separator: "\n").map(String.init)
         func result(_ classification: MessageClassification, _ events: [ParsedEvent] = [], wallet: String? = nil, bank: String? = nil, tails: [String] = [],
@@ -281,17 +297,18 @@ enum ScreenshotParser {
             return reading
         }
 
-        // 2. 金额：第一行只有金额的；没有就看「付款金额 ¥12.00」
+        // 2. 金额：第一行只有金额的（有位置时字最大的那个）；没有就看「付款金额 ¥12.00」
         var amountRow: Int?
         var sign: String?
         var digits: String?
+        var found: [(row: Int, sign: String?, digits: String)] = []
         for (index, row) in rows.enumerated() where !labelRows.contains(index) {
             let ns = NSString(string: row)
             guard let m = amountOnly.first(ns) else { continue }
-            amountRow = index
-            sign = m.group(1, in: ns) ?? m.group(2, in: ns)
-            digits = (m.group(3, in: ns) ?? "") + "." + (m.group(4, in: ns) ?? "00")
-            break
+            found.append((index, m.group(1, in: ns) ?? m.group(2, in: ns), (m.group(3, in: ns) ?? "") + "." + (m.group(4, in: ns) ?? "00")))
+        }
+        if let pick = found.first(where: { bigAmount != nil && $0.digits.replacingOccurrences(of: ",", with: "") == bigAmount }) ?? found.first {
+            (amountRow, sign, digits) = (pick.row, pick.sign, pick.digits)
         }
         if digits == nil, let labeled = values[.amount]?.value {
             let ns = NSString(string: labeled)
@@ -434,8 +451,8 @@ enum ScreenshotParser {
     }
 
     /// 页面写没写用什么付的（入账时判断以前那笔截图的钱包是不是猜的）
-    static func statesMethod(_ text: String, calendar: Calendar) -> Bool {
-        parse(text, referenceDate: Date(), calendar: calendar).methodStated
+    static func statesMethod(_ text: String, lines: [ScreenTextLine]? = nil, calendar: Calendar) -> Bool {
+        parse(text, lines: lines, referenceDate: Date(), calendar: calendar).methodStated
     }
 
     /// 换汇页卖出、买入的币种和金额。先看「卖出 (USD)  买入 (HKD)」和上一行的两个金额，再看「-USD 5.00」「+HKD 39.02」。
@@ -601,7 +618,7 @@ enum ScreenshotParser {
     }
 
     /// 「招商银行储蓄卡(1234)」「建行信用卡」里的银行
-    private static func bank(in text: String) -> String? {
+    static func bank(in text: String) -> String? {
         var best: (id: String, length: Int)?
         for bank in BankDirectory.all {
             for name in [bank.name] + bank.signatures where text.contains(name) {
@@ -613,7 +630,7 @@ enum ScreenshotParser {
         return BankCatalog.entry(signature: name)?.id
     }
 
-    private static func clock(in text: String, reference: Date, calendar: Calendar) -> WallClock? {
+    static func clock(in text: String, reference: Date, calendar: Calendar) -> WallClock? {
         let ns = NSString(string: text)
         if let m = fullDate.first(ns) {
             let n = (1...6).map { m.group($0, in: ns).flatMap(Int.init) }

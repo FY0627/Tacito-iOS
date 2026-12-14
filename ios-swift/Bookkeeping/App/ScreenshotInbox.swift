@@ -8,7 +8,8 @@ import BKModel
 /// 在「待处理」里点出金额、卡号做成截图模板，做完就删；也可以自己删。
 /// 和通知原文一样按保留期限清掉（「我的 › 数据」里的天数）。
 ///
-/// 只在这台手机上：不跟别的设备同步，不进导出和备份。每张存两个文件：截图原样（`.img`）和识别出的文字、位置（`.json`）。
+/// 只在这台手机上：不跟别的设备同步，截图图片不进导出和备份；识别出的文字和位置在导出里（勾了表格时，`exportFile`，
+/// ADR 0028 修订 2026-12-14）。每张存两个文件：截图原样（`.img`）和识别出的文字、位置（`.json`）。
 /// 文件在 App 的数据目录里，开机解锁过一次以后后台也能写（快捷指令在锁屏时也会跑）
 enum ScreenshotInbox {
     struct Entry: Identifiable, Hashable, Codable, Sendable {
@@ -92,6 +93,16 @@ enum ScreenshotInbox {
             try? FileManager.default.removeItem(at: directory)
             return true
         }
+    }
+
+    /// 导出用：留着的每张截图读出的字和位置，不带图片（`BackupExtras.unrecognizedScreenshotsName`）。一张都没有时是 nil
+    static func exportFile() async -> Data? {
+        let items = await all().map { entry in
+            BackupExtras.UnrecognizedScreenshot(
+                id: entry.id, savedAt: entry.savedAt, capturedAt: entry.capturedAt, iconApp: entry.iconApp, ingestID: entry.ingestID, lines: entry.lines
+            )
+        }
+        return BackupExtras.unrecognizedScreenshots(items)
     }
 
     /// 存了超过 `days` 天的删掉（和通知原文的保留期限一样）

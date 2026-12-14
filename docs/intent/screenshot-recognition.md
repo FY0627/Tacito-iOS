@@ -1,6 +1,6 @@
 # 截图记账：少靠模板，多认自动（理解文档）
 
-- 状态：问题都答完了，写成了计划 [plans/screenshot-recognition.md](../plans/screenshot-recognition.md)（提议中，2026-12-06）。2026-12-14 用户改了方向：App 自己认为主，模板只兜底；加了自动合成转帐、模板和通用识别谁先。改的 5 条和新查的事实（F8–F16）写在计划里
+- 状态：问题都答完了，写成了计划 [plans/screenshot-recognition.md](../plans/screenshot-recognition.md)（提议中，2026-12-06）。2026-12-14 用户改了方向：App 自己认为主，模板只兜底（模板做了就优先）；加了自动合成转帐、入账时存位置。改的 5 条、用户的回答和新查的事实（F8–F17）写在计划里
 - 涉及：[screenshots](../features/ios-swift-auto-bookkeeping/screenshots.md)、[templates](../features/ios-swift-auto-bookkeeping/templates.md)、[ADR 0021](../decisions/0021-ios-swift-payment-screenshots.md)、[ADR 0028](../decisions/0028-ios-swift-screenshot-templates.md)
 
 ## 想要什么

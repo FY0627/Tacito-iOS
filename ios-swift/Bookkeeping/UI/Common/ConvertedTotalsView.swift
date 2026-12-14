@@ -63,10 +63,17 @@ struct ConvertedTotalsView<Buttons: View>: View {
             BalanceBar(assets: total?.expenseMinor ?? 0, liabilities: total?.incomeMinor ?? 0, tint: tint)
                 .accessibilityHidden(true)
                 .padding(.top, TotalsSpacing.bar)
-            HStack(alignment: .center, spacing: 12) {
-                BalanceLegendItem(title: "支出", value: expense, color: tint)
-                Spacer(minLength: 0)
-                BalanceLegendItem(title: "收入", value: income, color: tint.opacity(BalanceBar.liabilityOpacity))
+            // 一行放不下就分成两行：英文、大号字下金额上 10 万时，缩到 0.7 倍还放不下，被截成「¥10,30…」
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 12) {
+                    BalanceLegendItem(title: "支出", value: expense, color: tint)
+                    Spacer(minLength: 0)
+                    BalanceLegendItem(title: "收入", value: income, color: tint.opacity(BalanceBar.liabilityOpacity))
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    BalanceLegendItem(title: "支出", value: expense, color: tint)
+                    BalanceLegendItem(title: "收入", value: income, color: tint.opacity(BalanceBar.liabilityOpacity))
+                }
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 首页和统计分开时（`ClassicHomeView`），首页的「+」和搜索有两份，都是没有标题的 `HomeTopBarView`，看起来一模一样：
+/// 首页（`ClassicHomeView`）的「+」和搜索有两份，都是 `HomeTopBarView`，看起来一模一样：
 /// 平时在支出卡片的右上角（`HomeCardButtons`，跟着列表滚）；搜索时在原来顶部一行的位置（`HomeFloatingSearchBar`，固定在上面）。
 ///
 /// 点卡片上的搜索：顶上那份先摆到卡片上那份的位置、把它换下来，再平移到顶部一行的位置（像资产页打开卡片时按钮移到顶上），
@@ -113,7 +113,7 @@ struct HomeCardButtons: UIViewRepresentable {
     let add: () -> Void
 
     func makeUIView(context: Context) -> HomeTopBarView {
-        let view = HomeTopBarView(titled: false)
+        let view = HomeTopBarView()
         view.onSearchTap = { [weak dock] in dock?.open() }
         dock.attach(card: view)
         return view
@@ -131,13 +131,13 @@ struct HomeCardButtons: UIViewRepresentable {
 /// 顶部一行位置上的那份：平时藏着，搜索时在这里展开搜索框（和原来首页顶部一行同样的位置、同样的搜索和筛选）
 struct HomeFloatingSearchBar: UIViewRepresentable {
     @Binding var query: String
-    @Binding var scope: HomeView.SearchScope
+    @Binding var scope: ClassicHomeView.SearchScope
     @Binding var searching: Bool
     let dock: HomeSearchDock
     let add: () -> Void
 
     func makeUIView(context: Context) -> HomeTopBarView {
-        let view = HomeTopBarView(titled: false)
+        let view = HomeTopBarView()
         view.restoreSearching(searching)
         dock.attach(bar: view)
         return view

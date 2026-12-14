@@ -4,7 +4,6 @@ import Observation
 enum AppTab: Hashable {
     case home
     case assets
-    /// 只在首页和统计分开时有（`HomeLayout`）
     case stats
     case profile
 
@@ -24,12 +23,6 @@ enum AppTab: Hashable {
         case .profile: "person"
         }
     }
-}
-
-/// 首页和统计：分开两个标签（`ClassicHomeView` + `StatsView`，合成之前的样子，按钮放进支出卡片），
-/// 还是合成一页（`HomeView`：时间段标题、结余柱状图，三个标签）。「开发与调试」里切换，真机上对比哪种好用；默认分开
-enum HomeLayout {
-    static let splitKey = "home.splitStats"
 }
 
 /// 资产页当前展开的卡片；详情展开时资产页隐藏标签栏。
@@ -62,6 +55,7 @@ enum ActiveSheet: Identifiable {
 }
 
 /// 系统原生 `TabView`：iOS 26 起标签栏自动使用液态玻璃，尺寸、字号、动效和无障碍都由系统提供。
+/// 四个标签：首页（`ClassicHomeView`）、资产、统计（`StatsView`）、我的。
 /// 添加账户的「+」在资产页右上角。
 /// 切换标签按 iOS 的默认做法：每个页面保留自己的状态（滚动位置、打开的详情）。
 /// 资产页打开卡片详情时，资产页用系统的方式隐藏标签栏（随打开 / 关闭的动画滑出 / 滑入）。
@@ -72,7 +66,6 @@ struct RootView: View {
     @State private var sheet: ActiveSheet?
     @State private var assetsReselectCount = 0
     @AppStorage(OnboardingView.doneKey) private var onboardingDone = false
-    @AppStorage(HomeLayout.splitKey) private var splitStats = true
     /// 换语言时首页、资产、统计按新语言重建（里面有 UIKit 画的字、算好的日期标题）；
     /// 「我的」不重建，原地换字：用户就在这一页换语言，列表停在原处，选错了马上能改回来（`AppLanguage`）
     @AppStorage(AppLanguage.key) private var language = AppLanguage.system.rawValue
@@ -95,34 +88,22 @@ struct RootView: View {
     var body: some View {
         TabView(selection: selection) {
             Tab(AppTab.home.title, systemImage: AppTab.home.symbol, value: AppTab.home) {
-                Group {
-                    if splitStats {
-                        ClassicHomeView(openPending: { sheet = .pending })
-                    } else {
-                        HomeView(openPending: { sheet = .pending })
-                    }
-                }
-                .id(language)
+                ClassicHomeView(openPending: { sheet = .pending })
+                    .id(language)
             }
             Tab(AppTab.assets.title, systemImage: AppTab.assets.symbol, value: AppTab.assets) {
                 AssetsView(openAddAccount: { sheet = .addAccount }, reselectCount: assetsReselectCount)
                     .id(language)
             }
-            if splitStats {
-                Tab(AppTab.stats.title, systemImage: AppTab.stats.symbol, value: AppTab.stats) {
-                    StatsView()
-                        .id(language)
-                }
+            Tab(AppTab.stats.title, systemImage: AppTab.stats.symbol, value: AppTab.stats) {
+                StatsView()
+                    .id(language)
             }
             Tab(AppTab.profile.title, systemImage: AppTab.profile.symbol, value: AppTab.profile) {
                 ProfileView()
             }
         }
         .tabBarMinimizeBehavior(.never)
-        // 合成一页时没有统计这个标签
-        .onChange(of: splitStats) { _, split in
-            if !split, tab == .stats { tab = .home }
-        }
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .addAccount:

@@ -261,7 +261,7 @@ struct WalletPocketFace: View {
     }
 
     /// 大字的数字有多高（大写字母高度，数字和它一样高），这一行的顶端到数字顶端多远（上升高度减去大写字母高度）。
-    /// 首页和统计分开时的支出卡片也照这个排（`ConvertedTotalsView`）
+    /// 首页、统计的支出卡片也照这个排（`ConvertedTotalsView`）
     static func figureMetrics() -> (capHeight: CGFloat, capInset: CGFloat) {
         let size = UIFont.preferredFont(forTextStyle: .largeTitle).pointSize
         let bold = UIFont.systemFont(ofSize: size, weight: .bold)
@@ -271,7 +271,7 @@ struct WalletPocketFace: View {
 }
 
 /// 条下面的一项「● 资产 ¥…」：圆点是条上那一段的颜色，小字标题后面跟着数。
-/// 首页和统计分开时的卡片（`ConvertedTotalsView`）写支出、收入也用它，和卡包正面一个样子
+/// 首页、统计的卡片（`ConvertedTotalsView`）写支出、收入也用它，和卡包正面一个样子
 struct BalanceLegendItem: View {
     let title: LocalizedStringKey
     let value: String

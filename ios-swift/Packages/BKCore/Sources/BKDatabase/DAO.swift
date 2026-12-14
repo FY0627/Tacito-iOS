@@ -859,10 +859,6 @@ public enum RecordDAO {
             "SELECT \(columns) FROM records r WHERE r.account_id = ? AND r.effective_at >= ? AND r.effective_at < ?", [accountID, from, to], map
         )
     }
-
-    public static func oldestEffectiveAt(_ db: SQLiteConnection) throws -> Date? {
-        try db.queryOne("SELECT MIN(effective_at) FROM records", []) { $0.optionalDate(0) } ?? nil
-    }
 }
 
 public enum IngestDAO {

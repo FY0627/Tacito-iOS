@@ -2,6 +2,14 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-14：首页只留分开一套，删了合成一页和开关
+
+- 用户确认首页计划 R01–R04：现在就定、留分开、删合成一页和「首页和统计分开」开关、不搬合成一页的东西；R05 先不定。G9（旧手机流畅）没在旧手机上测，是用户自己定的（不爱看图表，图表是后来加的），记在计划的「用户定案」里。
+- 两个提交：`docs` 记确认；`feat` 删代码（要找回就 revert 这一个）。删了 `HomeView`、`HomePeriod`、`BalancePager`、`BalanceChart`（约 1,300 行）、`RootView` 的 `HomeLayout`、「开发与调试」里的开关、`LedgerBackend.dailyBalances` / `oldestRecordDate` 和 `RecordDAO.oldestEffectiveAt` 及其测试、没再用到的 9 条翻译。搜索用的 `SearchScope` 等从 `HomeView` 挪进 `ClassicHomeView`；`HomeTopBarView` 去掉了只有合成一页用的左上角时间段标题。
+- 产品规则 P7–P14、界面表 S1-A4–A7 写成已删；README、INDEX 跟着改。
+- 本机 `check-local.sh` 通过（BKCore 439 个测试）。没验证：App 和扩展的编译、截图检查要等这次推送的 CI；没在真机上看首页、统计、搜索、记一笔；旧手机流畅（G9）没查。
+- 下一步：CI 编译通过、真机看一遍后，把计划 R01–R04 改成已完成。
+
 ## 2026-12-13：探针查 CI 状态最多一分钟一次
 
 - 用户定的，写进 [evidence/README.md](../evidence/README.md) 的探针规则。只改了文档，没跑 `check-local.sh`。

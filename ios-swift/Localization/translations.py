@@ -810,7 +810,6 @@ t("咖啡店", "咖啡店", "Coffee Shop")
 t("画圈", "畫圈", "Ring")
 t("打勾", "打勾", "Checkmark")
 t("卡包弹一下", "卡包彈一下", "Wallet Bounce")
-t("首页和统计分开", "首頁和統計分開", "Separate Home and Stats")
 
 # MARK: 新手引导（OnboardingView）
 
@@ -950,13 +949,5 @@ t("印度", "印度", "India")
 t("越南", "越南", "Vietnam")
 t("取消搜索", "取消搜尋", "Cancel Search")
 
-# 首页和统计合成一页：时间段、柱状图
-t("本季度", "本季", "This Quarter")
-t("周", "週", "Week")
-t("月", "月", "Month")
-t("季度", "季", "Quarter")
-t("年", "年", "Year")
-t("上周", "上週", "Last Week")
-t("上季度", "上一季", "Last Quarter")
-t("去年", "去年", "Last Year")
+# 首页、统计的卡片：大数字的读屏
 t("结余 %@", "結餘 %@", "Net %@")

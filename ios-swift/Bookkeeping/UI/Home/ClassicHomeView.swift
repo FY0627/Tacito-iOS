@@ -1,8 +1,8 @@
 import SwiftUI
 import BKModel
 
-/// 首页和统计分开时的首页（「开发与调试」里的「首页和统计分开」，`HomeLayout`；合成一页的是 `HomeView`）。
-/// 和合成之前的首页一样：本月概览（支出、收入、结余，换算成「我的」里选的主要币种）+ 全部账户的流水（按日期分组，分页加载）。
+/// 首页（统计是另一个标签，`StatsView`）。2026-12-14 定下只留这一套，合成一页的那套删了（docs/plans/home-layout.md）。
+/// 本月概览（支出、收入、结余，换算成「我的」里选的主要币种）+ 全部账户的流水（按日期分组，分页加载）。
 /// 分组列表，不做下拉刷新（数据变了会自动更新）。
 /// 一笔钱只占一行：转帐两边合成一行，合成的一单只占一行，手续费写在那一笔下面；失败、冻结的不在首页（在卡片详情里）。
 ///
@@ -20,7 +20,7 @@ struct ClassicHomeView: View {
     let openPending: () -> Void
     @Environment(LedgerStore.self) private var store
     @State private var query = ""
-    @State private var scope: HomeView.SearchScope = .all
+    @State private var scope: SearchScope = .all
     /// 搜索框展开着：卡片淡出，空出顶部一行给搜索框
     @State private var searching = false
     /// 「+」和搜索的两份（卡片里、顶部一行）之间的交接
@@ -30,9 +30,9 @@ struct ClassicHomeView: View {
     @State private var results: [RecordRow] = []
     @State private var resultsHaveMore = false
     /// 已经查过的条件：结果对应这些条件时才显示「没有结果」
-    @State private var searched: HomeView.SearchKey?
+    @State private var searched: SearchKey?
     /// 查过的条件和结果（含翻到的页）；数据变了（`revision` 不同）的丢掉
-    @State private var cache: [HomeView.SearchKey: HomeView.SearchPage] = [:]
+    @State private var cache: [SearchKey: SearchPage] = [:]
     @State private var loadingMore = false
     @State private var adding = false
     /// 点开的那一笔：弹出流水详情（待分类的是选分类）
@@ -41,6 +41,44 @@ struct ClassicHomeView: View {
     /// 每天的支出（换算成主要币种），写在每天的分组标题右边；搜索结果不写（那是当天全部的，不是搜到的）
     @State private var dayExpenses: [Date: Int64] = [:]
     @AppStorage(ExchangeRateStore.primaryKey) private var primaryCurrency = CurrencyCode.cny.rawValue
+
+    /// 搜索框左边的「全部 / 支出 / 收入 / 转帐」
+    enum SearchScope: Hashable, CaseIterable {
+        case all, expense, income, transfer
+
+        var title: String { entryType?.displayName.loc ?? L("全部") }
+
+        /// 搜索没有结果、又没打字时（只选了类型）
+        var emptyTitle: LocalizedStringKey {
+            switch self {
+            case .all: "还没有流水"
+            case .expense: "没有支出"
+            case .income: "没有收入"
+            case .transfer: "没有转帐"
+            }
+        }
+
+        var entryType: EntryType? {
+            switch self {
+            case .all: nil
+            case .expense: .expense
+            case .income: .income
+            case .transfer: .transfer
+            }
+        }
+    }
+
+    struct SearchKey: Hashable {
+        var text: String
+        var scope: SearchScope
+        /// 数据变了（删除、修改、新流水）重新查
+        var revision: Int
+    }
+
+    struct SearchPage {
+        var rows: [RecordRow]
+        var hasMore: Bool
+    }
 
     /// 每天的支出按这些重新算：翻到了更早的一天、数据变了、换了主要币种
     struct DayExpensesKey: Equatable {
@@ -113,8 +151,8 @@ struct ClassicHomeView: View {
             .sheet(isPresented: $adding) { AddRecordView() }
             .sheet(item: $opened) { row in RecordSheet(row: row) }
             .recordSwipeHost($swipe)
-            .task(id: HomeView.SearchKey(text: trimmedQuery, scope: scope, revision: store.revision)) {
-                await search(HomeView.SearchKey(text: trimmedQuery, scope: scope, revision: store.revision))
+            .task(id: SearchKey(text: trimmedQuery, scope: scope, revision: store.revision)) {
+                await search(SearchKey(text: trimmedQuery, scope: scope, revision: store.revision))
             }
             .task(id: dayExpensesKey) {
                 guard let oldest = dayExpensesKey.oldestDay,
@@ -186,7 +224,7 @@ struct ClassicHomeView: View {
         )
     }
 
-    // MARK: 搜索（和 `HomeView` 一样）
+    // MARK: 搜索
 
     @ViewBuilder
     private var searchResults: some View {
@@ -217,7 +255,7 @@ struct ClassicHomeView: View {
         }
     }
 
-    private func search(_ key: HomeView.SearchKey) async {
+    private func search(_ key: SearchKey) async {
         // 没在搜索，或者搜索框空着、选的是全部：就是首页本来的流水
         guard !key.text.isEmpty || key.scope != .all else {
             results = []
@@ -243,13 +281,13 @@ struct ClassicHomeView: View {
         }
         let rows = await store.records(Self.searchFilter(key), after: nil, limit: LedgerStore.pageSize)
         guard !Task.isCancelled else { return }
-        let page = HomeView.SearchPage(rows: rows, hasMore: rows.count == LedgerStore.pageSize)
+        let page = SearchPage(rows: rows, hasMore: rows.count == LedgerStore.pageSize)
         if cache.count >= 24 { cache.removeAll() }
         cache[key] = page
         show(page, for: key)
     }
 
-    private func show(_ page: HomeView.SearchPage, for key: HomeView.SearchKey) {
+    private func show(_ page: SearchPage, for key: SearchKey) {
         results = page.rows
         resultsHaveMore = page.hasMore
         searched = key
@@ -264,11 +302,11 @@ struct ClassicHomeView: View {
         let known = Set(results.map(\.id))
         results += page.filter { !known.contains($0.id) }
         resultsHaveMore = page.count == LedgerStore.pageSize
-        cache[key] = HomeView.SearchPage(rows: results, hasMore: resultsHaveMore)
+        cache[key] = SearchPage(rows: results, hasMore: resultsHaveMore)
     }
 
     /// 搜索也和首页一样：一笔钱一行
-    private static func searchFilter(_ key: HomeView.SearchKey) -> RecordFilter {
+    private static func searchFilter(_ key: SearchKey) -> RecordFilter {
         RecordFilter(text: key.text, entryType: key.scope.entryType, feed: true, mergeFees: true)
     }
 

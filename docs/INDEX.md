@@ -19,7 +19,7 @@
 | 截图记账少靠模板：样本库和识别率、按版面读、选过一次就记住（理解文档，已答完） | [intent/screenshot-recognition.md](intent/screenshot-recognition.md) | — |
 | 项目规范：产品承诺和不做清单、硬门、打分和敏感性分析、编号前缀、界面状态表、ADR / 探针 / 理解文档模板（理解文档，已答完，写成了计划） | [intent/project-norms.md](intent/project-norms.md) | — |
 | 验证记录（真机检查、截图对比）、探针（拿不准时的小实验）怎么写 | [evidence/](evidence/README.md) | — |
-| 计划（提议中 / 已确认）：首页分开还是合成一页、App 层的安全网（质量标准和界面检查）、截图记账少靠模板、活期理财的收益、项目规范（承诺、硬门、打分） | [plans/](plans/) | — |
+| 计划（提议中 / 已确认）：首页分开还是合成一页（定了分开）、App 层的安全网（质量标准和界面检查）、截图记账少靠模板、活期理财的收益、项目规范（承诺、硬门、打分） | [plans/](plans/) | — |
 | 整体结构、分层、构建、App 图标、卡片信息与卡面 | [ios-swift/README.md](../ios-swift/README.md)、[0006](decisions/0006-ios-native-swift.md) | `ios-swift/` |
 | 短信 / 邮件 / App 通知解析、哪些记成交易、Apple 钱包通知 | [自动记账/parsing](features/ios-swift-auto-bookkeeping/parsing.md)、[0008](decisions/0008-ios-swift-shortcuts-app-intent.md) | `Intents/`、`BKBackend/Parsing/`、`BKBackend/Ingest/` |
 | 账户匹配、电子钱包、去重、待处理 | [自动记账/accounts](features/ios-swift-auto-bookkeeping/accounts.md) | `BKBackend/Ingest/`、`UI/Pending/` |
@@ -31,8 +31,7 @@
 | 记账结果通知、通知扩展选分类 | [自动记账/notifications](features/ios-swift-auto-bookkeeping/notifications.md)、[0020](decisions/0020-ios-swift-notification-category-picker.md) | `App/IngestNotifier.swift`、`ios-swift/NotificationContent/` |
 | 灵动岛选分类（实时活动） | [0024](decisions/0024-ios-swift-dynamic-island-category-picker.md) | `ios-swift/CategoryActivity/`、`ios-swift/Shared/`、`BKModel/LiveCategoryPicker.swift`、`App/LiveCategoryActivity.swift` |
 | 支出 / 收入 / 转帐、分类管理、合成转帐、统计、首页、校准余额 | [0014](decisions/0014-ios-swift-entry-types-and-categories.md) | `BKModel/{Categories,Records}.swift`、`UI/{Common,Home}/`、`UI/Profile/CategoryManagerView.swift` |
-| 首页结余柱状图、时间段（周 / 月 / 季度 / 年）、左右翻、选中柱子看支出分类 | [ios-swift/README.md](../ios-swift/README.md) | `UI/Home/{HomeView,HomePeriod,BalancePager,BalanceChart,CategoryStats,HomeTopBar}.swift`、`BKBackend/LedgerBackend.swift`（`dailyBalances`） |
-| 首页和统计分开（开发与调试里切换）、支出卡片里的按钮 | [ios-swift/README.md](../ios-swift/README.md) | `UI/Home/{ClassicHomeView,HomeSearchDock}.swift`、`UI/Stats/StatsView.swift`、`UI/Common/ConvertedTotalsView.swift`、`UI/Shell/RootView.swift`（`HomeLayout`） |
+| 首页和统计（两个标签）、支出卡片里的按钮、首页搜索、分类统计（合成一页那套 2026-12-14 删了，[计划](plans/home-layout.md)） | [ios-swift/README.md](../ios-swift/README.md) | `UI/Home/{ClassicHomeView,HomeSearchDock,HomeTopBar,CategoryStats}.swift`、`UI/Stats/StatsView.swift`、`UI/Common/ConvertedTotalsView.swift`、`UI/Shell/RootView.swift` |
 | 修改 / 删除 / 搜索流水、外币扣款、按天存汇率、添加账户（名称联想类型：`UI/Assets/AccountSuggestions.swift`、`BKModel/AccountNameHints.swift`） | [0013](decisions/0013-ios-swift-record-editing-and-foreign-charges.md) | `UI/Common/{RecordRowView,RecordEditor,RecordSwipe}.swift`、`BKBackend/ChargeCalculator.swift` |
 | 多币种账户、主要币种、汇率导入 | [0011](decisions/0011-ios-swift-multi-currency-and-rates.md) | `App/ExchangeRateStore.swift`、`Intents/ImportExchangeRatesIntent.swift` |
 | 扣款币种、卡包换算成主要币种 | [0018](decisions/0018-ios-swift-charge-currency-and-converted-cards.md) | `BKModel/Records.swift`、`UI/Assets/` |

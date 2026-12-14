@@ -115,6 +115,11 @@ final class SnapshotTests: XCTestCase {
         }
         let launch = Date().timeIntervalSince(start)
         let textHeight = feedReady.exists ? Double(feedReady.frame.height) : 0
+        // 上一种组合停在深色：切回浅色也要等屏幕真的变亮再截（第 14 次繁体大号字的浅色首页、统计截成了深色，
+        // simctl 回了话，开 App 用了 14 秒，屏幕还是深的）
+        if !waitForScreen(dark: false) {
+            record(light, "home", "SETUP", "", .zero, "screen did not turn light")
+        }
 
         // 浅色：首页、统计
         start = Date()
@@ -208,7 +213,8 @@ final class SnapshotTests: XCTestCase {
     }
 
     /// 切完深浅色，等屏幕真的变过来再截：simctl 回了话，模拟器有时还要好几秒才变
-    /// （第 11 次两组深色截成了浅色：繁体大号字的首页、统计，英文正常字的统计）。30 秒还没变，再请一次切换
+    /// （第 11 次两组深色截成了浅色：繁体大号字的首页、统计，英文正常字的统计；第 14 次反过来，浅色截成了深色）。
+    /// 30 秒还没变，再请一次切换。切浅色时要在 App 开着的时候等：主屏幕的墙纸可能本来就暗
     @MainActor
     private func waitForScreen(dark: Bool) -> Bool {
         for attempt in 0..<2 {

@@ -379,7 +379,7 @@ public enum ScreenTemplates {
 
     /// 模板认出的一笔：性质、方向是做模板时选的；时间、单号、哪个 App 用截图的通用读法找。
     /// 选了记到哪个账户时，截图上的卡号是转帐的另一边：转帐先算这个账户的收入（支出），
-    /// 卡上那笔银行通知来了再合成转帐（`IngestEngine.pairWithCard`，和余额宝转入一样）
+    /// 卡上那笔银行通知来了再合成转帐（`IngestEngine.linkTransfer`，和余额宝转入一样）
     /// 类型选「自动」的：截图上写了收进来是收入、付出去是支出；看不出时进待处理，让用户选「记为支出」「记为收入」
     public static func draft(_ hit: Hit, template: ScreenTemplate, parsed: ParsedMessage) -> EventDraft {
         let otherSide = template.accountID != nil && hit.cardTail != nil

@@ -741,59 +741,66 @@ struct IngestEngine {
         ).first { $0.source == .manual && $0.accountID == record.accountID && $0.status == record.status }
     }
 
-    /// 自己两张卡之间的转账：两边流水都保留，可靠关联时标记同一转账组。
+    /// 自己两个账户之间转钱：两边流水都保留，配成同一个转帐组（截图计划 R07）。
+    /// - 写明了另一边是自己哪张卡（这一笔写了那张卡的尾号，或者那边的截图写了这张卡），两边又至少有一边是截图：
+    ///   金额币种一样、方向相反、30 分钟内、只有一笔对得上、还没配对的，不管两边各记成了什么都合。
+    ///   两边本来都是转账的只配成一组；有一边不是的，和手动「合并 › 转帐」一样改成转帐，拆开回到原来的样子；
+    /// - 两边都是转账、没有截图（两条通知）：只有一笔对得上就配，写了尾号的那张卡优先；
+    /// - 截图没写另一边是哪张卡的，只看金额和时间不合：别人正好转来同样多的钱会合错；
+    /// - 写明了是自己的另一张卡、那边还没来：先单边算转帐，那边来了再配上
     func linkTransfer(_ record: LedgerRecord, counterpartyTail: String?, accounts: [Account]) throws {
-        guard record.status == .posted else { return }
-        guard record.kind.isTransferLike else { return try pairWithCard(record, counterpartyTail: counterpartyTail, accounts: accounts) }
+        guard try transferPairable(record) else { return }
         let peerAccounts = counterpartyTail.map { tail in accounts.filter { $0.isCard && $0.matches(tail: tail) && $0.id != record.accountID && !$0.archived } } ?? []
         let window: TimeInterval = 30 * 60
-        var candidates = try RecordDAO.candidates(
+        let candidates = try RecordDAO.candidates(
             db, amountMinor: record.amountMinor, currency: record.currency, direction: record.direction.opposite,
             effectiveFrom: record.effectiveAt.addingTimeInterval(-window), effectiveTo: record.effectiveAt.addingTimeInterval(window),
             excludingIngest: record.ingestID
-        ).filter { $0.accountID != record.accountID && $0.status == .posted && $0.kind.isTransferLike }
-        candidates = try candidates.filter { candidate in
-            guard let group = candidate.transferGroupID else { return true }
-            return try RecordDAO.inGroup(db, group: group).count == 1
+        ).filter { other in
+            guard other.accountID != record.accountID else { return false }
+            return try transferPairable(other)
         }
-        if !peerAccounts.isEmpty {
-            let preferred = candidates.filter { c in peerAccounts.contains { $0.id == c.accountID } }
-            if !preferred.isEmpty { candidates = preferred }
+
+        let account = accounts.first { $0.id == record.accountID }
+        let stated = try candidates.filter { other in
+            guard record.source == .screenshot || other.source == .screenshot else { return false }
+            if peerAccounts.contains(where: { $0.id == other.accountID }) { return true }
+            guard other.source == .screenshot, let account, account.isCard else { return false }
+            return try screenshotPeerTails(of: other).contains { account.matches(tail: $0) }
         }
-        if candidates.count == 1 {
-            let peer = candidates[0]
-            let group = peer.transferGroupID ?? newID()
-            try RecordDAO.setTransferGroup(db, ids: [record.id, peer.id], group: group)
-        } else if candidates.isEmpty, peerAccounts.count == 1 {
-            // 正文明确写了对方是自己的另一张卡，但对方的通知还没到：先单边标记为内部转账
+        if stated.count == 1 { return try pairTransfer(record, stated[0]) }
+        guard stated.isEmpty, record.kind.isTransferLike else { return }
+
+        if record.source != .screenshot {
+            var plain = candidates.filter { $0.kind.isTransferLike && $0.source != .screenshot }
+            if !peerAccounts.isEmpty {
+                let preferred = plain.filter { c in peerAccounts.contains { $0.id == c.accountID } }
+                if !preferred.isEmpty { plain = preferred }
+            }
+            if plain.count == 1 { return try pairTransfer(record, plain[0]) }
+            guard plain.isEmpty else { return }
+        }
+        // 写明了对方是自己的另一张卡，但那边的通知还没到：先单边标记为内部转账
+        if peerAccounts.count == 1, !candidates.contains(where: { $0.accountID == peerAccounts[0].id }) {
             try RecordDAO.setTransferGroup(db, ids: [record.id], group: newID())
         }
     }
 
-    /// 银行卡转入余额宝（或转出到卡）：余额宝那边的截图记成收入（支出），写了是哪张卡；那张卡的银行通知记成支出（收入）。
-    /// 两笔都在时（先到后到都行）合成一笔转帐，和手动「合并 › 转帐」一样，拆开回到收入、支出
-    func pairWithCard(_ record: LedgerRecord, counterpartyTail: String?, accounts: [Account]) throws {
-        guard record.canMergeIntoTransfer, record.transferGroupID == nil else { return }
-        let window: TimeInterval = 30 * 60
-        let others = try RecordDAO.candidates(
-            db, amountMinor: record.amountMinor, currency: record.currency, direction: record.direction.opposite,
-            effectiveFrom: record.effectiveAt.addingTimeInterval(-window), effectiveTo: record.effectiveAt.addingTimeInterval(window),
-            excludingIngest: record.ingestID
-        ).filter { $0.accountID != record.accountID && $0.transferGroupID == nil && $0.canMergeIntoTransfer }
-        var matches: [LedgerRecord] = []
-        if record.source == .screenshot, let tail = counterpartyTail {
-            // 截图先记上：卡上那笔已经在了
-            let cards = accounts.filter { $0.isCard && $0.matches(tail: tail) && $0.id != record.accountID && !$0.archived }
-            guard cards.count == 1 else { return }
-            matches = others.filter { $0.accountID == cards[0].id }
-        } else if let account = accounts.first(where: { $0.id == record.accountID }), account.isCard {
-            // 卡上那笔后到：找写了这张卡的截图
-            matches = try others.filter { other in
-                try other.source == .screenshot && screenshotPeerTails(of: other).contains { account.matches(tail: $0) }
-            }
+    /// 能配成转帐的一笔：已入账、不在合成的一单里、还没和别的配上（只有自己一笔的转帐组算没配上）。
+    /// 转账没被用户说成是转给别人的；别的交易只算普通的收入、支出（退款这类不算）
+    private func transferPairable(_ record: LedgerRecord) throws -> Bool {
+        guard record.status == .posted, record.orderGroupID == nil else { return false }
+        if let group = record.transferGroupID, try RecordDAO.inGroup(db, group: group).count > 1 { return false }
+        if record.kind.isTransferLike { return record.transferParty != .other }
+        return record.transferGroupID == nil && record.canMergeIntoTransfer
+    }
+
+    /// 两笔配成转帐：都是转账的共用一个转帐组；有一边不是的改成转帐（转进信用卡的是还款），合成前的样子记着，拆开能回去
+    private func pairTransfer(_ record: LedgerRecord, _ peer: LedgerRecord) throws {
+        if record.kind.isTransferLike, peer.kind.isTransferLike {
+            try RecordDAO.setTransferGroup(db, ids: [record.id, peer.id], group: peer.transferGroupID ?? record.transferGroupID ?? newID())
+            return
         }
-        guard matches.count == 1 else { return }
-        let peer = matches[0]
         let (out, into) = record.direction == .outflow ? (record, peer) : (peer, record)
         let repayment = try AccountDAO.find(db, id: into.accountID)?.cardType == .credit
         try RecordDAO.mergeIntoTransfer(

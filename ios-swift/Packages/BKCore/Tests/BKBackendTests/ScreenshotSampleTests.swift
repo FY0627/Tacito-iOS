@@ -448,6 +448,32 @@ final class ScreenshotSampleTests: XCTestCase {
                 完成
                 """, at: 1),
             ], answer: expect(10_000, "inflow", "a", "transfer")),
+            // 卡上的通知没来：照样是转入，不算收入（用户 12-15）
+            Group(id: "余额宝转入卡上没有通知", inputs: [shot("""
+            16:41イ  ：！！の  64分
+            ♥ 转入成功  回首页
+            ¥260.00
+            • 12-11 星期五 开始计算收益
+            •12-12 星期六 收益到账
+            付款方式  农业银行储蓄卡（3815）
+            余额宝也是货币基金  7日理财
+            完成
+            """)], answer: expect(26_000, "inflow", "a", "transfer")),
+            // 银行 App 转到自己的另一张卡，那张卡的通知记成收入：合成转帐（R07）
+            Group(id: "银行转到自己另一张卡", inputs: [
+                notice("【工商银行】您尾号0427的卡12月10日20:16收入人民币1,500.00元，余额2,100.00元。", at: 0),
+                shot("""
+                20:17  ：！！！5G 80
+                转账记录查询  -
+                转给张小明
+                -￥1,500.00
+                收款账户  6222 **** **** 0427
+                收款银行  工商银行
+                付款账户  6228 **** **** 3815
+                转账附言  转账
+                •转帐完成
+                """, at: 1),
+            ], answer: Answer(status: "known", records: [Expected(amountMinor: 150_000, currency: "CNY", direction: "outflow", account: "c2", entry: "transfer", grouped: true)])),
             Group(id: "支付宝收转账", inputs: [shot("""
             19:22  ：！！！今 52分
             账单详情  全部账单

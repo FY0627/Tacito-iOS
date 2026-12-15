@@ -529,22 +529,37 @@ final class ScreenshotTests: XCTestCase {
         let reading = ScreenshotParser.parse(alipayYuebaoFromCard, referenceDate: now, calendar: calendar)
         let draft = try XCTUnwrap(reading.message.events.first?.draft)
         XCTAssertEqual(draft.direction, .inflow, "余额宝这边是转入")
-        XCTAssertEqual(draft.kind, .income, "支付宝这边先算收入")
+        XCTAssertEqual(draft.kind, .transferIn, "从自己的卡转进来，不算收入")
         XCTAssertEqual(draft.counterpartyTail, "0427", "记下是哪张卡，和卡上那笔配对")
         XCTAssertNil(draft.cardTail)
         XCTAssertNil(draft.counterparty, "不把「余额宝 >」当对方")
         XCTAssertEqual(reading.methodName, "余额宝")
     }
 
-    func testYuebaoTopUpAloneIsIncome() async throws {
+    /// 卡上那笔还没来：照样是转入，不算收入（用户 12-15）
+    func testYuebaoTopUpAloneIsATransferIn() async throws {
         let backend = try makeBackend()
         let yuebao = try await addAlipay(backend, name: "余额宝")
         try await addCard(backend)
         _ = try await backend.ingestScreenshot(text: alipayYuebaoFromCard, capturedAt: now)
         let rows = try await backend.records(accountID: yuebao.id)
         let record = try XCTUnwrap(rows.first?.record)
-        XCTAssertEqual(record.entryType, .income, "卡上那笔还没来：算支付宝的收入")
-        XCTAssertNil(record.transferGroupID)
+        XCTAssertEqual(record.kind, .transferIn)
+        XCTAssertEqual(record.entryType, .transfer, "写的卡已经添加了：算转帐，不算收入")
+        XCTAssertNotNil(record.transferGroupID, "先单边算转帐，卡上那笔来了再配上")
+        let stats = try await backend.monthStats(year: 2026, month: 10)
+        XCTAssertEqual(stats.currencies.first?.incomeMinor ?? 0, 0)
+    }
+
+    /// 写的卡没添加：还是转入，问一下是不是自己的账户
+    func testYuebaoTopUpFromAnUnaddedCardAsksWhoseCard() async throws {
+        let backend = try makeBackend()
+        let yuebao = try await addAlipay(backend, name: "余额宝")
+        _ = try await backend.ingestScreenshot(text: alipayYuebaoFromCard, capturedAt: now)
+        let rows = try await backend.records(accountID: yuebao.id)
+        let record = try XCTUnwrap(rows.first?.record)
+        XCTAssertEqual(record.kind, .transferIn)
+        XCTAssertTrue(record.needsTransferConfirmation)
     }
 
     func testYuebaoTopUpMergesWithTheCardDebitEitherOrder() async throws {
@@ -585,12 +600,12 @@ final class ScreenshotTests: XCTestCase {
     完成
     """
 
-    func testYuebaoTopUpDonePageIsIncomeFromTheCard() throws {
+    func testYuebaoTopUpDonePageIsATransferInFromTheCard() throws {
         let reading = ScreenshotParser.parse(alipayYuebaoTopUpDone, referenceDate: now, calendar: calendar)
         let event = try XCTUnwrap(reading.message.events.first)
         XCTAssertNil(event.issue, "认得出方向，不进待处理")
         XCTAssertEqual(event.draft.direction, .inflow, "余额宝这边是转入")
-        XCTAssertEqual(event.draft.kind, .income)
+        XCTAssertEqual(event.draft.kind, .transferIn)
         XCTAssertEqual(event.draft.counterpartyTail, "0427", "记下是哪张卡，和卡上那笔配对")
         XCTAssertNil(event.draft.cardTail, "不记到卡上")
         XCTAssertNil(event.draft.counterparty, "「转入成功 回首页」不是商户")
@@ -614,6 +629,116 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertNotNil(into.transferGroupID)
             XCTAssertEqual(into.transferGroupID, out.transferGroupID, "screenshotFirst=\(screenshotFirst)")
         }
+    }
+
+    // MARK: 截图和通知自动合成转帐（截图计划 R07）
+
+    /// 银行 App 的转账记录：从自己的 0427 转到自己的 6621，收款账户写了卡号
+    let ownCardTransferPage = """
+    10:02
+    转账记录查询
+    转给赵六
+    -￥1,000.00
+    收款账户  6222 **** **** 6621
+    收款银行  工商银行
+    付款账户  6228 **** **** 0427
+    转账附言  转账
+    •转帐完成
+    """
+
+    /// 6621 那边的银行 App 动账详情：只写了对方的名字，没写是哪张卡转来的
+    let ownCardIncomePage = """
+    10:03
+    详情
+    收入
+    ¥+1,000.00
+    您尾号为6621的储蓄账户最新交易提醒：
+    交易币种：  人民币
+    交易时间：  2026/10/24 10:01:12
+    交易类型：  收入
+    交易金额：  1,000.00
+    交易对象：  赵六
+    交易摘要：  跨行转入
+    """
+
+    let ownCardIncomeSMS = "【工商银行】您尾号6621的卡10月24日10:01收入人民币1,000.00元，余额3,000.00元。"
+
+    /// 截图写明了转到自己的哪张卡、那张卡上的通知记成了收入：先到后到都合成转帐，拆开回到收入
+    func testTransferPageNamingOwnCardMergesWithAnIncomeNoticeEitherOrder() async throws {
+        for screenshotFirst in [true, false] {
+            let backend = try makeBackend()
+            let from = try await addCard(backend)
+            let to = try await addCard(backend, last4: "6621", bank: "icbc", bankName: "工商银行")
+            if screenshotFirst { _ = try await backend.ingestScreenshot(text: ownCardTransferPage, capturedAt: at(10, 2)) }
+            _ = try await backend.ingest(IngestRequest(text: ownCardIncomeSMS, source: .sms, receivedAt: at(10, 1, 30)))
+            if !screenshotFirst { _ = try await backend.ingestScreenshot(text: ownCardTransferPage, capturedAt: at(10, 2)) }
+            let outRows = try await backend.records(accountID: from.id)
+            let intoRows = try await backend.records(accountID: to.id)
+            let out = try XCTUnwrap(outRows.first?.record, "screenshotFirst=\(screenshotFirst)")
+            let into = try XCTUnwrap(intoRows.first?.record, "screenshotFirst=\(screenshotFirst)")
+            XCTAssertEqual(out.kind, .transferOut, "screenshotFirst=\(screenshotFirst)")
+            XCTAssertEqual(into.kind, .transferIn, "通知记成的收入改成转入，screenshotFirst=\(screenshotFirst)")
+            XCTAssertNotNil(into.transferGroupID)
+            XCTAssertEqual(out.transferGroupID, into.transferGroupID, "screenshotFirst=\(screenshotFirst)")
+            XCTAssertEqual(into.entryType, .transfer)
+
+            try await backend.splitTransfer(recordID: into.id)
+            let splitRows = try await backend.records(accountID: to.id)
+            let split = try XCTUnwrap(splitRows.first?.record)
+            XCTAssertEqual(split.entryType, .income, "拆开回到原来的收入")
+            XCTAssertNotEqual(split.kind, .transferIn)
+            XCTAssertNil(split.transferGroupID)
+        }
+    }
+
+    /// 两边都是截图：转出那张写了收款的卡，收入那张没写是哪张卡转来的（R06 第 3 条）
+    func testTwoScreenshotsOfOneOwnTransferMergeEitherOrder() async throws {
+        for transferFirst in [true, false] {
+            let backend = try makeBackend()
+            let from = try await addCard(backend)
+            let to = try await addCard(backend, last4: "6621", bank: "icbc", bankName: "工商银行")
+            let pages = transferFirst ? [ownCardTransferPage, ownCardIncomePage] : [ownCardIncomePage, ownCardTransferPage]
+            for (i, page) in pages.enumerated() { _ = try await backend.ingestScreenshot(text: page, capturedAt: at(10, 2 + i)) }
+            let outRows = try await backend.records(accountID: from.id)
+            let intoRows = try await backend.records(accountID: to.id)
+            let out = try XCTUnwrap(outRows.first?.record, "transferFirst=\(transferFirst)")
+            let into = try XCTUnwrap(intoRows.first?.record, "transferFirst=\(transferFirst)")
+            XCTAssertNotNil(out.transferGroupID, "transferFirst=\(transferFirst)")
+            XCTAssertEqual(out.transferGroupID, into.transferGroupID, "transferFirst=\(transferFirst)")
+            XCTAssertEqual(into.kind, .transferIn, "transferFirst=\(transferFirst)")
+        }
+    }
+
+    /// 截图没写另一边是哪张卡：只是金额、时间对得上，不合（别人正好转来同样多的钱）
+    func testTransferScreenshotWithoutOwnCardIsNotMergedByAmountAlone() async throws {
+        let backend = try makeBackend()
+        let wallet = try await addWechat(backend)
+        let card = try await addCard(backend, last4: "6621", bank: "icbc", bankName: "工商银行")
+        _ = try await backend.ingestScreenshot(text: "待张小明确认收款\n¥1,000.00\n转账时间  2026年10月24日 10:00:00", capturedAt: at(10, 0, 20))
+        _ = try await backend.ingest(IngestRequest(text: "您尾号6621账户10月24日10:01转入1,000.00元，余额3,000.00元【工商银行】", source: .sms, receivedAt: at(10, 1, 30)))
+        let outRows = try await backend.records(accountID: wallet.id)
+        let intoRows = try await backend.records(accountID: card.id)
+        let out = try XCTUnwrap(outRows.first?.record)
+        let into = try XCTUnwrap(intoRows.first?.record)
+        XCTAssertEqual(out.kind, .transferOut)
+        XCTAssertNil(out.transferGroupID)
+        XCTAssertNil(into.transferGroupID)
+    }
+
+    /// 写了自己的卡、那张卡上同样的金额有两笔：不知道是哪一笔，不合
+    func testTwoMatchingNoticesOnTheNamedCardAreLeftAlone() async throws {
+        let backend = try makeBackend()
+        let from = try await addCard(backend)
+        let to = try await addCard(backend, last4: "6621", bank: "icbc", bankName: "工商银行")
+        _ = try await backend.ingest(IngestRequest(text: ownCardIncomeSMS, source: .sms, receivedAt: at(10, 1, 30)))
+        _ = try await backend.ingest(IngestRequest(text: "【工商银行】您尾号6621的卡10月24日10:05收入人民币1,000.00元，余额4,000.00元。", source: .sms, receivedAt: at(10, 5, 30)))
+        _ = try await backend.ingestScreenshot(text: ownCardTransferPage, capturedAt: at(10, 2))
+        let outRows = try await backend.records(accountID: from.id)
+        let out = try XCTUnwrap(outRows.first?.record)
+        XCTAssertNil(out.transferGroupID)
+        let intoRows = try await backend.records(accountID: to.id)
+        XCTAssertEqual(intoRows.count, 2)
+        XCTAssertTrue(intoRows.allSatisfy { $0.record.transferGroupID == nil && $0.record.entryType == .income })
     }
 
     func testBalanceIntoYuebaoDonePageIsSkipped() async throws {

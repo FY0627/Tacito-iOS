@@ -16,7 +16,7 @@
 | 没过会怎样 | 哪一步失败，这次就标红，没有 IPA | 找到会标红的问题就标红；图照样传上去 |
 | 文件 | `.github/workflows/ios-swift-build.yml` | `.github/workflows/ios-swift-ui-snapshots.yml` |
 
-还有一条 TestFlight 工作流，只能手动跑，不跑测试，见 [ADR 0023](../decisions/0023-ios-swift-testflight.md)。
+还有两条只能手动跑的：TestFlight（不跑测试，见 [ADR 0023](../decisions/0023-ios-swift-testflight.md)），和编真机测试版的那条（见下面「真机测试」）。
 
 时间不算排队：GitHub 的机器不够时要等，第 15 次截图检查等了 10 分钟才开始。
 
@@ -85,10 +85,18 @@ BKCore 的测试，2026-12-14 第 246 次是 461 个：数据库层 20 个、业
 - 本机：`bash ios-swift/ci/check-local.sh` 在 Docker（Linux）里跑同一套，本机有真实截图样本时一起跑（样本不进仓库）；
 - 模拟器（iOS）上：手动运行打包工作流时勾选才跑。
 
+## 真机测试
+
+不是推送以后自动跑的：在 Windows 上运行 `ios-swift/ci/device-test.ps1`，它让 CI 编测试版，再装到你的 iPhone 上跑 UI 测试（[ADR 0031](../decisions/0031-ios-swift-device-tests-go-ios.md)，怎么跑见[指南](../guides/ios-swift-device-tests.md)）。手机连着时，改了界面的对话推完自己跑（AGENTS.md「验证」）；没连时上面的截图检查兜底，它的触发没动。
+
+- **CI 那一半**（`.github/workflows/ios-swift-device-test.yml`，只能手动跑，大约 6 分钟）：生成演示账本；只在 CI 那份拷贝里把 Bundle ID 换成 `com.fy0627.rec.devtest`、名字换成「Tacito 测试」；用开发者账号签开发版；查 Bundle ID；加密以后上传（留 3 天）；这次的开发证书留着（吊销了手机就不让装），吊销上一次真机测试留下的。
+- **手机那一半**（`BookkeepingUITests/DeviceTests.swift`，大约 1 分钟）：简体中文、正常字号，浅色、深色 × 首页、资产、统计、我的，一共 8 步；`-Pages` 另加的页（先点标签再按名字点，比如 `我的>分类`）每页浅色、深色各一步。每一步看页面出没出来、多久出来，查 C1、C2（跟截图检查同一套），截图；首页再看深浅色对不对。模拟器上跳过这个测试。跑完测试版和 runner 都卸掉。
+- 结果在电脑上的 `C:\Users\<你>\TacitoDeviceTests\<日期-时间>\`：`report.md` 和截图，截图只留在电脑上，不传 GitHub。
+
 ## 不测的
 
-- App 在真机上的样子、动画：要在手机上看，方法见[真机清单](../guides/ios-swift-device-checklist.md)。快慢不专门测（[ADR 0030](../decisions/0030-ios-swift-supported-iphones.md)）。
-- 首页和统计以外的页面（卡包、记一笔、设置……）没有截图检查。
+- App 在真机上的动画、手感：要在手机上看，方法见[真机清单](../guides/ios-swift-device-checklist.md)；真机测试只截静态的图。快慢不专门测（[ADR 0030](../decisions/0030-ios-swift-supported-iphones.md)）。
+- 首页和统计以外的页面没有截图检查。资产、我的两页，和 `-Pages` 另加的页，只在真机测试里看简体中文、正常字号；卡包开合这类动画没有。
 - iPhone 16 Pro 以外的机型。
 - 截图里字被裁掉一半、没有省略号；位置不对、间距怪；好不好看。要看图。
 - App 层（界面、快捷指令、通知、灵动岛）没有逻辑测试；能挪进 BKCore 的逻辑都挪进去测。

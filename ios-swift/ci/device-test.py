@@ -31,9 +31,10 @@ PHASES = [
     ("tunnel", "隧道、开发者镜像"),
     ("install", "装测试版和 runner"),
     ("fixture", "放演示账本"),
+    ("unlock", "等用户解锁手机"),
     ("test", "跑测试"),
     ("pull", "拷回电脑"),
-    ("cleanup", "卸 runner、关隧道"),
+    ("cleanup", "卸掉测试版和 runner、关隧道"),
 ]
 
 CHECK_NAMES = {
@@ -215,7 +216,8 @@ def report(folder):
 
     lines += ["## 这次没查的", "",
               "- 繁体、英文、大号字：模拟器截图检查查（ios-swift-ui-snapshots.yml），真机上只跑简体中文、正常字号；",
-              "- 记一笔、左滑、卡包开合这些操作，性能、耗电；",
+              "- C1、C2 查不出颜色、对齐、字被省略号截掉、该有的东西没出来：要打开截图看；",
+              "- 记一笔、左滑、卡包开合这些操作（另加的页只截点完那一刻），性能、耗电；",
               "- 截图是真机截的，只留在这台电脑上，不进仓库。", ""]
 
     with open(os.path.join(folder, "report.md"), "w", encoding="utf-8", newline="\n") as f:

@@ -305,7 +305,7 @@ function Open-Tunnel {
         $ready = $false
         for ($i = 0; $i -lt 30 -and -not $ready; $i++) {
             Start-Sleep -Seconds 1
-            if ($script:TunnelProcess.HasExited) { throw '隧道开不起来，看 TacitoDeviceTests\work\tunnel.log。' }
+            if ($script:TunnelProcess.HasExited) { throw '隧道开不起来，看 logs\tunnel.log。' }
             $ls = Invoke-Tool -Exe $Ios -Arguments @('tunnel', 'ls') -Log $null
             $ready = $ls.Code -eq 0 -and $ls.Out -match 'rsdPort'
         }
@@ -406,6 +406,26 @@ function Copy-Fixture($pack) {
     Remove-Item -Recurse -Force $pack
 }
 
+# 手机锁着：装、放账本都行，测试开不了 App（12-16 试过：「The request was denied by service delegate (SBMainWorkspace)」）。
+# 锁没锁看 lockdown 的 PasswordProtected（锁上是 True，解锁是 False，12-16 试过）。ios info 的输出里有手机的信息，不记日志
+function Test-Locked {
+    $r = Invoke-Tool -Exe $Ios -Arguments @('info') -Log $null
+    try { return [bool](($r.Out | ConvertFrom-Json).PasswordProtected) } catch { return $false }
+}
+
+# 锁着就叫用户解锁，等解了接着跑（用户 12-16 定）；对话看到「请解锁手机」就提醒用户
+function Wait-Unlocked {
+    if (-not (Test-Locked)) { return }
+    Start-Phase 'unlock' '    请解锁手机：手机锁着，UI 测试开不了 App。解锁了自动接着跑（最多等 30 分钟）'
+    $deadline = (Get-Date).AddMinutes(30)
+    while (Test-Locked) {
+        if ((Get-Date) -gt $deadline) { throw '等了 30 分钟手机还锁着，没跑测试。解锁以后再跑。' }
+        Start-Sleep -Seconds 3
+    }
+    Say '    手机解锁了，接着跑'
+    Stop-Phase
+}
+
 function Invoke-Test {
     $r = Invoke-Tool -Exe $Ios -Arguments @('runtest', "--bundle-id=$TestId", "--test-runner-bundle-id=$RunnerId",
         '--xctest-config=BookkeepingUITests.xctest', "--test-to-run=$TestToRun", '--log-output=-') -Log $null
@@ -445,7 +465,8 @@ try {
         $info = Invoke-Tool -Exe $Ios -Arguments @('info') -Log $null
         $model = ''
         try { $d = $info.Out | ConvertFrom-Json; $model = '：{0} · iOS {1}' -f $d.ProductType, $d.ProductVersion } catch { }
-        Say "手机连着$model"
+        $state = $(if (Test-Locked) { '，锁着（跑 UI 测试要先解锁，脚本会等）' } else { '，没锁' })
+        Say "手机连着$model$state"
         exit 0
     }
 
@@ -524,9 +545,19 @@ try {
     Copy-Fixture $pack
     Stop-Phase
 
-    Start-Phase 'test' '[6/8] 在手机上跑测试（大约 1 分钟，别动手机）'
+    Wait-Unlocked
+    Start-Phase 'test' '[6/8] 在手机上跑测试（大约 1 分钟）'
     Invoke-Test
     Stop-Phase
+    # 跑到一半锁上了：开 App 被拒。等解锁，重跑一次
+    $runLog = Get-Content (Join-Path $script:Run 'logs\runtest.log') -Raw -ErrorAction SilentlyContinue
+    if ($runLog -match 'denied by service delegate' -and (Test-Locked)) {
+        Say '    跑的时候手机锁上了'
+        Wait-Unlocked
+        Start-Phase 'test' '[6/8] 重跑测试'
+        Invoke-Test
+        Stop-Phase
+    }
 
     Start-Phase 'pull' '[7/8] 拷回截图和结果'
     Get-Results

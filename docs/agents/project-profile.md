@@ -1,6 +1,6 @@
 # 项目画像
 
-核对日期：2026-12-15。每条后面括号里是出处。跟代码对不上时以代码为准，顺手改这里，并更新核对日期。
+核对日期：2026-12-16。每条后面括号里是出处。跟代码对不上时以代码为准，顺手改这里，并更新核对日期。
 
 规矩写在 [AGENTS.md](../../AGENTS.md)，这里只记项目是什么样的。
 
@@ -45,8 +45,10 @@
 | 只跑依赖方向和「不联网」两项检查 | `bash ios-swift/ci/source-checks.sh` |
 | 只跑 BKCore 测试（Docker，镜像构建方法见 `ios-swift/README.md`） | `docker run --rm -v "<仓库>/ios-swift/Packages/BKCore:/pkg" -w /pkg bk-swift swift test` |
 | 改了界面文字后生成翻译目录；`--check` 列出还没翻译的中文 | `python ios-swift/Localization/build_catalog.py` |
+| 看手机连没连（几秒） | `.\ios-swift\ci\device-test.ps1 -Check` |
+| 在用户的 iPhone 上跑 UI 测试（PowerShell；测 GitHub 上的 `ios-swift`，CI 要编的话约 10 分钟，编过的约 3 分钟；另加页用 `-Pages '我的>分类'`） | `.\ios-swift\ci\device-test.ps1`，见[指南](../guides/ios-swift-device-tests.md) |
 
-App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 Windows 电脑编译不了。（`.github/workflows/ios-swift-build.yml`）
+App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 Windows 电脑编译不了。（`.github/workflows/ios-swift-build.yml`）真机测试也是 CI 编测试版，这台电脑用 go-ios 装、跑（[ADR 0031](../decisions/0031-ios-swift-device-tests-go-ios.md)）。
 
 ## 验证基线
 

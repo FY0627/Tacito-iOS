@@ -1,0 +1,166 @@
+# 在自己的 iPhone 上跑 UI 测试
+
+适用：这台 Windows 11 电脑 + 你的 iPhone 16 Pro。为什么这样做见 [ADR 0031](../decisions/0031-ios-swift-device-tests-go-ios.md)，计划见 [plans/device-tests.md](../plans/device-tests.md)。
+
+装到手机上的是**测试版**：Bundle ID `com.fy0627.rec.devtest`，桌面上叫「Tacito 测试」，账本是 CI 编的演示数据。它是另一个 App，装不成 TestFlight 那个 Tacito，也读不到你的真实账本。
+
+## 谁来跑、什么时候跑
+
+用户 2026-12-16 定的（[计划](../plans/device-tests.md)「用法」）：
+
+- 手机插在电脑上时用户不用它。对话要看界面、跑 UI 测试时，先 `-Check` 看手机连没连，连着就直接用，不问用户。
+- 改了界面的对话：推上去以后在手机上跑（带上改了的页）、看截图，有问题改了再跑，过了才说做完，告诉用户截图文件夹。规矩写在 AGENTS.md「验证」。
+- 手机没连（用户在外面远程用电脑）：照常推完就停，模拟器截图检查照旧自动跑，当兜底。
+- 用户在新对话里说「在我手机上跑一下 UI 测试」，对话照 AGENTS.md 找到这条命令跑。
+
+## 怎么跑
+
+在仓库根目录打开 PowerShell：
+
+```powershell
+.\ios-swift\ci\device-test.ps1
+```
+
+它测的是 GitHub 上最新的 `ios-swift`，所以要先推上去：3 天内编过、之后 App 和测试都没改（只改了文档这类），直接用编好的，大约 3 分钟；否则先让 CI 编（6 分钟左右，CI 上有别的在跑要排队），一共大约 10 分钟。在手机上跑的那一两分钟里屏幕会自己点来点去。跑完打开结果文件夹 `C:\Users\<你>\TacitoDeviceTests\<日期-时间>\`。
+
+| 选项 | 做什么 |
+|---|---|
+| `-Check` | 只看手机连没连，几秒：连着退出码 0，打出型号和 iOS 版本；没连 1 |
+| `-Pages '我的>分类','首页>…'` | 固定的 8 步之外，另加改了的页，见下面 |
+| `-Rebuild` | 编过也让 CI 重编 |
+| `-SkipBuild` | 不编，用最近一次编好的，不管是哪个提交 |
+| `-Ref <分支>` | 测别的分支（默认 `ios-swift`），比如 `review/…` |
+| `-NoOpen` | 跑完不打开文件夹 |
+| `-RemoveApp` | 只卸掉手机上的「Tacito 测试」和 runner（跑到一半被打断、没卸掉时用） |
+
+### 另加的页怎么写
+
+一页写成一串要点的名字，用 `>` 隔开：先写标签（首页、资产、统计、我的），再一个个写要点的东西上的字（按钮、列表行、卡片）。比如：
+
+- `我的>分类`：点「我的」标签，再点「分类」那一行；
+- `我的>外观`、`资产>管理账户`。
+
+按名字找的时候先找字完全一样的，再找开头一样的（卡片上的字是「微信支付，¥…」，写「微信支付」就行），最后找含着它的。每页浅色、深色各跑一步，每步都重开 App 再点，截图、查 C1 C2。点不到会报「没点到」，看截图上那一页有什么字。账本是演示数据，要先有某张卡、某笔流水才出来的页，写演示账本里有的。
+
+### 手机锁着
+
+手机锁着时，隧道、开发者镜像、装、放账本都能做，但测试开不了 App（2026-12-16 试过：iOS 拒绝打开，「The request was denied by service delegate (SBMainWorkspace)」）。所以：
+
+- 跑测试之前脚本看一眼手机锁没锁（lockdown 的 `PasswordProtected`：锁上是 True，解锁是 False）。锁着就打出「请解锁手机」，每 3 秒看一次，解锁了自动接着跑，最多等 30 分钟；
+- 对话看到「请解锁手机」就提醒用户。`-Check` 也会说锁没锁；
+- 跑的时候锁上了（开 App 被拒），等解锁以后重跑一次（这条没碰到过，没试）。
+
+### 测了什么
+
+固定的 8 步：简体中文、正常字号，浅色、深色各开一次，看首页、资产、统计、我的四页（`ios-swift/BookkeepingUITests/DeviceTests.swift`）。每一步：
+
+- **用时**：点标签（首页是开 App）到这一页认得出的字出来；另加的页是第一下到最后一下点完；
+- **过没过**：这一页出来了（另加的页：每一下都点到了），再查两样，跟模拟器截图检查同一套判法：
+  - C1：字或按钮超出屏幕左右；
+  - C2：两段字重叠。
+
+  首页那步还看截图的亮度，深浅色对不对；
+- **截图**：每一步一张。C1 C2 查不出的（颜色、对齐、字被省略号截掉），要打开截图看。
+
+繁体、英文、大号字不在真机上跑，模拟器截图检查查（[CI 测了什么](../quality/ci.md)）。
+
+### 跑完留下什么
+
+| 在哪 | 留什么 |
+|---|---|
+| 手机 | 什么都不留：跑完（没跑完也算）把「Tacito 测试」和 runner 都卸掉，下次跑再装 |
+| 电脑 | 结果文件夹里只有 `report.md`（结论、每一步、问题明细、各段用时、截图）和 `screenshots\`（文件名英文，`01-light-home.png`…）。下载的安装包装完就删 |
+| 电脑，没过的那次 | 另留 `logs\`（go-ios、gh、测试的日志，手机的 UDID 换成了 `<UDID>`；`public.txt` 是 CI 写的测试版信息）、`steps.json`、`timings.json`，好查原因 |
+| 开发者账号 | 最近一次编成的那张开发证书留着（吊销了手机就不让装），下次编成了吊销它，见下面 |
+
+截图是真机截的，只留在这台电脑上，不进仓库、不发到 GitHub。
+
+### 开发证书
+
+CI 每次编都要一张新的「Apple Development」证书（CI 的机器上没有私钥，Xcode 用 API 密钥建）。证书一吊销，iOS 就不让装用它签的 App（装好的还能开），所以：
+
+- 编成了：这张留着，同时吊销上一次真机测试留下的那张。记号是运行页面上一个空的 artifact，名字是 `device-test-cert-<证书 ID 的哈希>`，留 90 天；
+- 没编成：这次建的马上吊销；
+- TestFlight 照旧编完马上吊销。
+
+所以账号里平时最多多一张真机测试的开发证书。它的私钥只在用完就扔的 CI 机器上，签不了别的东西。90 天没跑过真机测试，记号过期了，那张证书就要自己到 developer.apple.com › Certificates 里吊销（「Created via API」的「Apple Development」，分发证书别动）。
+
+### 两个对话同时跑
+
+都要用这台手机，后来的那个会等前面的跑完（锁文件 `C:\Users\<你>\TacitoDeviceTests\device-test.lock`，最多等 60 分钟）。前面那个被强行关掉、锁文件留下了也没关系：它会看锁文件里的进程还在不在。
+
+## 出问题怎么办
+
+脚本出错时会在最后一行写原因，`report.md` 的「出了什么事」里也有。
+
+| 看到的 | 怎么办 |
+|---|---|
+| 没找到手机 | 插上数据线；第一次连这台电脑时手机上要解锁、点「信任」 |
+| 连着好几台苹果设备 | 只留要测的那台 iPhone |
+| 没开开发者模式 | 手机上：设置 › 隐私与安全性 › 开发者模式，打开，手机会重启 |
+| 隧道开不起来、等了 30 秒没通 | 拔下数据线重插，解锁，再跑。还不行，看那次结果文件夹里的 `logs\tunnel.log` |
+| 开发者镜像挂不上 | 手机要解锁；手机重启过的话再跑一次。日志里有 `certificate signed by unknown authority`，就是 Apple Root CA 没信任（见下面「第一次要做的」） |
+| CI 没编成 | 打开脚本打出来的运行链接看。「maximum number of certificates」：开发证书满了，到 developer.apple.com › Certificates 把以前 CI 建的「Apple Development」吊销掉（分发证书别动）。描述文件晚到（`Build input file cannot be found … mobileprovision`）脚本会自己再编一次 |
+| CI 没编成，运行页面上写「The job was not acquired by Runner of type hosted」 | GitHub 那边没分到苹果电脑（12-16 第一次跑碰到过，排了 15 分钟被取消，一步都没跑），再跑一次 |
+| 解不开加密包 | GitHub 上的 Secret 和电脑上存的密码对不上，照下面「加密包的密码」重设一次 |
+| 这台手机不在描述文件里 | 换了手机：见下面「换了手机」 |
+| 装不上：签名证书已经吊销了（`0xe8008018`、`no longer valid`） | 用的是以前编的包，证书被后来编的换掉了。脚本会自己让 CI 重编一次；刚编的也装不上，看 CI 运行页面 Annotations 里「开发证书」那几条 |
+| 某一步没过 | 看 `report.md` 的「问题明细」和那一步的截图。「页面没出来」先看截图上是不是弹了别的东西；「没点到」看截图上那一页有什么字，改 `-Pages` 里写的名字 |
+| 所有步骤都没跑、XCTest 报错 | 跑的时候被点了，或者手机锁着（见上面「手机锁着」）。再跑一次（编过的不会重编）|
+| 跑到一半被打断，手机上还有「Tacito 测试」 | `.\ios-swift\ci\device-test.ps1 -RemoveApp`，或者下次跑时它会先卸掉 |
+
+**守则**：go-ios 的命令只对测试版和它的 runner 用。不要用 `ios kill <Bundle ID>`：它按可执行文件名杀进程，测试版和 TestFlight 版同名（`Bookkeeping`），会把 TestFlight 那个也杀掉（探针里出过一次，不动数据）。
+
+## 第一次要做的（这台电脑都已经做了）
+
+下面三样 2026-12-15 探针里做过，换电脑或者重装系统时才要再做。
+
+### go-ios
+
+- 从 [go-ios 的 Releases](https://github.com/danielpaulus/go-ios/releases) 下 Windows 版 `go-ios-win.zip`（v1.3.2，8.8 MB），解压到 `C:\Users\<你>\tools\go-ios\`，里面有 `ios.exe`。
+- 第一次挂开发者镜像时它会自己下载镜像（11.5 MB），存在那个文件夹的 `ddi\` 里；隧道的配对私钥 `selfIdentity.plist` 也写在那个文件夹里。都不进仓库。
+- 不用管理员，不用 `wintun.dll`：脚本用的是用户态隧道。
+- 撤掉：删掉 `C:\Users\<你>\tools\go-ios\` 整个文件夹。
+
+### Apple Root CA
+
+挂开发者镜像时 go-ios 要找苹果的服务器 `gs.apple.com` 签名。那台服务器的证书是苹果自己的根证书「Apple Root CA」签的，Windows 默认不信任它（Mac 默认信任）。只加给当前 Windows 用户，不要管理员：
+
+1. 从苹果的 [证书颁发机构页面](https://www.apple.com/certificateauthority/) 下「Apple Inc. Root」那个证书（`AppleIncRootCertificate.cer`）。
+2. 核对指纹，SHA-1 应该是 `611E5B662C593A08FF58D14AE22452D198DF6C60`：
+
+   ```powershell
+   certutil -hashfile .\AppleIncRootCertificate.cer SHA1
+   ```
+
+3. 加进当前用户的受信任根证书。Windows 会弹一个确认框，点「是」：
+
+   ```powershell
+   certutil -user -addstore Root .\AppleIncRootCertificate.cer
+   ```
+
+撤掉：
+
+```powershell
+certutil -user -delstore Root 611E5B662C593A08FF58D14AE22452D198DF6C60
+```
+
+### 加密包的密码
+
+CI 把测试版加密以后才上传（包里有登记过的手机 UDID 和开发者名字）。密码存两份：GitHub 的 Secret `DEVICE_TEST_ZIP_PASSWORD`，和这台电脑上用 Windows DPAPI 加密的 `C:\Users\<你>\TacitoDeviceTests\zip-password.dpapi`（只有这个 Windows 账号解得开）。
+
+设、重设都是这一条，要先用 `gh auth login` 登录过 GitHub。它生成一个随机密码，不显示在屏幕上，两份一起换：
+
+```powershell
+$dir = "$env:USERPROFILE\TacitoDeviceTests"; New-Item -ItemType Directory -Force $dir | Out-Null; $b = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $pw = [Convert]::ToBase64String($b); & "C:\Program Files\GitHub CLI\gh.exe" secret set DEVICE_TEST_ZIP_PASSWORD --repo FY0627/Tacito-iOS --body $pw; ConvertTo-SecureString $pw -AsPlainText -Force | ConvertFrom-SecureString | Set-Content "$dir\zip-password.dpapi"; Remove-Variable pw, b; "Done"
+```
+
+重设以后，之前编好的包解不开了：下一次加 `-Rebuild` 跑。
+
+## 换了手机
+
+测试版是开发版，只能装在开发者账号里登记过的手机上。换了手机：
+
+1. 读新手机的 UDID：插上电脑，`C:\Users\<你>\tools\go-ios\ios.exe list`。UDID 不要发到聊天、仓库或 GitHub 上。
+2. 你自己在 developer.apple.com › Certificates, IDs & Profiles › Devices 里加上它。
+3. 加 `-Rebuild` 跑一次：CI 重编时 Xcode 会把新手机加进描述文件。

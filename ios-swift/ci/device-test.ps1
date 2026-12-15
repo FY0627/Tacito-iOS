@@ -8,7 +8,8 @@
   .\ios-swift\ci\device-test.ps1 -Rebuild      不管编没编过，都让 CI 重编
   .\ios-swift\ci\device-test.ps1 -SkipBuild    不编，用最近一次编好的，不管是哪个提交（CI 只留 3 天）
   .\ios-swift\ci\device-test.ps1 -Pages '我的>分类','首页>记一笔'
-                                               固定的 8 步之外，另加改了的页：先写标签，再一个个写要点的名字
+                                               固定的 8 步之外，另加改了的页：先写标签，再一个个写要点的名字；
+                                               名字前加「左滑:」「右滑:」「长按:」换手势，比如 '资产>管理账户>左滑:现金>删除'
   .\ios-swift\ci\device-test.ps1 -RemoveApp    只把手机上的「Tacito 测试」和 runner 卸掉（跑到一半被打断时用）
   -Ref <分支>   编哪个分支，默认 ios-swift；-NoOpen   跑完不打开文件夹
 

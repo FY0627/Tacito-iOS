@@ -3,7 +3,8 @@
 // 每一步：点标签（首页那步是开 App）→ 等这一页才有的字出来 → 截图 → 查 C1、C2（LayoutChecks，跟模拟器截图检查同一套）。
 // 过 = 这一页出来了，C1、C2 没找到问题；首页那步再看截图的亮度，深浅色对不对。用时 = 点下去（或开 App）到这一页的字出来。
 // 另加的页（改了哪页跑哪页）：脚本 -Pages '我的>分类' 写进 runner 容器的 Documents/device-test-pages.txt，一行一页：
-// 先点标签，再一个个点名字（label 一样或以它开头，找不到再找含它的）。每页浅色、深色各一步，每步重开 App 再点。
+// 先点标签，再一个个点名字（label 一样或以它开头，找不到再找含它的）；名字前写「左滑:」「右滑:」「长按:」就换成这个手势
+// （左滑一行露出的按钮、长按出来的菜单也能截到，比如 资产>管理账户>左滑:现金>删除）。每页浅色、深色各一步，每步重开 App 再点。
 // 过 = 每一下都点到了，C1、C2 没找到问题。用时 = 第一下到最后一下点完。
 // 截图和 steps.json 写进 runner 自己容器的 Documents/device-test/，ios-swift/ci/device-test.ps1 用 go-ios 拷回电脑写报告。
 // 模拟器上跳过（截图检查 SnapshotTests 不受影响）。Bundle ID 写死成测试版：真机上碰不到 TestFlight 那个 App 和它的账本。
@@ -208,11 +209,25 @@ final class DeviceTests: XCTestCase {
             let button = tabBar.buttons[tab]
             if button.waitForExistence(timeout: 5) { button.tap() } else { problem("TAP", "标签栏上没有「\(tab)」", label: tab) }
             for name in names.dropFirst() where problems.isEmpty {
-                guard let element = find(app, name) else {
-                    problem("TAP", "没点到「\(name)」：屏幕上找不到这几个字", label: name)
+                let (gesture, target) = Self.gesture(name)
+                // 滑的是整行：先找含这几个字的那一行
+                let row = app.cells.containing(NSPredicate(format: "label CONTAINS %@", target)).firstMatch
+                let candidate: XCUIElement?
+                if (gesture == .swipeLeft || gesture == .swipeRight) && row.waitForExistence(timeout: 6) {
+                    candidate = row
+                } else {
+                    candidate = find(app, target)
+                }
+                guard let element = candidate else {
+                    problem("TAP", "没点到「\(target)」：屏幕上找不到这几个字", label: target)
                     break
                 }
-                element.tap()
+                switch gesture {
+                case .tap: element.tap()
+                case .swipeLeft: element.swipeLeft()
+                case .swipeRight: element.swipeRight()
+                case .longPress: element.press(forDuration: 1.0)
+                }
             }
         } else {
             problem("TAP", "第一个要写标签名（首页、资产、统计、我的），写的是「\(names.first ?? "")」")
@@ -243,6 +258,19 @@ final class DeviceTests: XCTestCase {
             screenshot: saved ? file : nil, problems: problems
         ))
         print("DEVICE-TEST step=\(index) name=\(name) passed=\(problems.isEmpty) seconds=\(String(format: "%.2f", seconds)) problems=\(problems.map(\.check).joined(separator: ","))")
+    }
+
+    enum Gesture { case tap, swipeLeft, swipeRight, longPress }
+
+    /// 「左滑:现金」→（左滑，现金）；冒号中英文都认
+    static func gesture(_ name: String) -> (Gesture, String) {
+        let table: [(String, Gesture)] = [("左滑", .swipeLeft), ("右滑", .swipeRight), ("长按", .longPress)]
+        for (prefix, gesture) in table {
+            for colon in [":", "："] where name.hasPrefix(prefix + colon) {
+                return (gesture, String(name.dropFirst(prefix.count + 1)).trimmingCharacters(in: .whitespaces))
+            }
+        }
+        return (.tap, name)
     }
 
     /// 按名字找要点的东西：先找 label 一样的，再找以它开头的（卡片的 label 是「微信支付，¥…」），最后找含它的；

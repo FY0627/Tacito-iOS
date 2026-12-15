@@ -221,7 +221,7 @@ final class SnapshotTests: XCTestCase {
             if attempt == 1 { _ = setAppearance(dark ? "dark" : "light") }
             let deadline = Date().addingTimeInterval(30)
             repeat {
-                if (Self.averageLuminance(XCUIScreen.main.screenshot().image) < 0.5) == dark { return true }
+                if (LayoutChecks.averageLuminance(XCUIScreen.main.screenshot().image) < 0.5) == dark { return true }
                 Thread.sleep(forTimeInterval: 0.5)
             } while Date() < deadline
         }
@@ -258,7 +258,7 @@ final class SnapshotTests: XCTestCase {
         if let outputDirectory {
             try? shot.pngRepresentation.write(to: outputDirectory.appendingPathComponent("\(page)_\(combo.name).png"))
         }
-        let luminance = Self.averageLuminance(shot.image)
+        let luminance = LayoutChecks.averageLuminance(shot.image)
 
         // 深色只查对比度
         if combo.appearance == "dark" {
@@ -266,53 +266,16 @@ final class SnapshotTests: XCTestCase {
             return luminance
         }
 
-        var checkStart = Date()
+        // C1、C2：一次取元素树，判法在 LayoutChecks（真机测试 DeviceTests 也用）
+        let checkStart = Date()
         guard let root = try? app.snapshot() else {
             record(combo, page, "SETUP", "", .zero, "snapshot failed")
             return luminance
         }
-        let screen = root.frame
-        var nodes: [(snapshot: XCUIElementSnapshot, depth: Int, ancestors: [CGRect])] = []
-        func walk(_ node: XCUIElementSnapshot, _ depth: Int, _ ancestors: [CGRect]) {
-            nodes.append((node, depth, ancestors))
-            for child in node.children { walk(child, depth + 1, ancestors + [node.frame]) }
+        for problem in LayoutChecks.problems(in: root) {
+            record(combo, page, problem.check, problem.label, problem.frame, problem.detail)
         }
-        walk(root, 0, [])
-
-        let tabBarFrame = nodes.first { $0.snapshot.elementType == .tabBar }?.snapshot.frame
-        let visible = { (frame: CGRect) -> Bool in
-            frame.width > 0.5 && frame.height > 0.5 && frame.intersects(screen)
-        }
-
-        // C1 超出屏幕左右：露出了一部分、又伸到屏幕外（整个在屏幕外的是没翻到的页，不算）
-        let kinds: Set<XCUIElement.ElementType> = [.staticText, .button, .image, .textField, .searchField]
-        for (node, _, _) in nodes where kinds.contains(node.elementType) && visible(node.frame) {
-            let frame = node.frame
-            if frame.minX < screen.minX - 0.5 || frame.maxX > screen.maxX + 0.5 {
-                record(combo, page, "C1", node.label, frame, "\(node.elementType.rawValue) extends past screen edge")
-            }
-        }
-
-        // C2 两段字重叠：框相交（一个套着另一个的不算），相交的部分宽、高都超过 3pt。
-        // 合在一起朗读的元素（标签里含着另一段字）和它里面的字不算
-        func sameText(_ a: XCUIElementSnapshot, _ b: XCUIElementSnapshot) -> Bool {
-            !a.label.isEmpty && !b.label.isEmpty && (a.label.contains(b.label) || b.label.contains(a.label))
-        }
-        let texts = nodes.filter { $0.snapshot.elementType == .staticText && visible($0.snapshot.frame) }
-        for i in 0..<texts.count {
-            for j in (i + 1)..<texts.count {
-                let a = texts[i].snapshot, b = texts[j].snapshot
-                if a.frame == b.frame && a.label == b.label { continue }
-                if a.frame.contains(b.frame) || b.frame.contains(a.frame) || sameText(a, b) { continue }
-                let overlap = a.frame.intersection(b.frame)
-                if overlap.width > 3, overlap.height > 3 {
-                    record(combo, page, "C2", "\(a.label) | \(b.label)", overlap, "texts overlap")
-                }
-            }
-        }
-
         treeSeconds += Date().timeIntervalSince(checkStart)
-        checkStart = Date()
 
         // 第 9 次去掉两项（第 8 次种的错它们都没抓到）：C3 逐个按钮问 isHittable（按钮被透明层盖住它照样说点得到，
         // 真点一下的 C3TAP 抓到了）；C4 苹果的 textClipped（每次把 52 处缩小了字号的金额报成切掉，真被省略号截断的反而没报，
@@ -340,27 +303,6 @@ final class SnapshotTests: XCTestCase {
             record(combo, page, "SETUP", "", .zero, "audit failed: \(error)")
         }
         auditSeconds += Date().timeIntervalSince(checkStart)
-    }
-
-    /// 缩成 8×8 再取平均亮度
-    static func averageLuminance(_ image: UIImage) -> Double {
-        guard let cgImage = image.cgImage else { return -1 }
-        var pixels = [UInt8](repeating: 0, count: 8 * 8 * 4)
-        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
-            guard let context = CGContext(
-                data: buffer.baseAddress, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return false }
-            context.interpolationQuality = .medium
-            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: 8, height: 8))
-            return true
-        }
-        guard drawn else { return -1 }
-        var total = 0.0
-        for i in stride(from: 0, to: pixels.count, by: 4) {
-            total += 0.2126 * Double(pixels[i]) + 0.7152 * Double(pixels[i + 1]) + 0.0722 * Double(pixels[i + 2])
-        }
-        return total / 64 / 255
     }
 
     private func record(_ combo: Combo, _ page: String, _ check: String, _ label: String, _ frame: CGRect, _ detail: String) {

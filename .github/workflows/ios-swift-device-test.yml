@@ -1,0 +1,49 @@
+name: iOS Swift Device Test Build
+
+# 只能手动运行（推送不触发）：编真机测试用的「测试版」（Bundle ID com.fy0627.rec.devtest、名字「Tacito 测试」）
+# 和 UI 测试 runner，用开发者账号签开发版，跟演示账本一起加密上传（留 3 天）。
+# Windows 上 ios-swift/ci/device-test.ps1 触发它、下载、装到用户自己的 iPhone 上跑 DeviceTests。
+# 计划 docs/plans/device-tests.md R02，ADR 0031，指南 docs/guides/ios-swift-device-tests.md。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 跟 TestFlight 共用一个组：两个都会让 Xcode 新建开发证书、结束时吊销「多出来的」，同时跑会把对方的当成自己的
+concurrency:
+  group: ios-swift-testflight
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the test app and UI test runner (signed, encrypted)
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      OUT: ${{ github.workspace }}/ci-out
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Toolchain
+        run: bash ios-swift/ci/toolchain.sh "$OUT"
+
+      - name: Build, sign and encrypt
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          DEVICE_TEST_ZIP_PASSWORD: ${{ secrets.DEVICE_TEST_ZIP_PASSWORD }}
+        run: bash ios-swift/ci/device-test-build.sh "$OUT"
+
+      # 只传加密后的包：里面的描述文件列着登记过的手机 UDID，签名证书上有开发者名字
+      - name: Upload encrypted package
+        uses: actions/upload-artifact@v7
+        with:
+          name: device-test-${{ github.run_number }}
+          path: ci-out/upload/device-test.tar.gz.enc
+          if-no-files-found: error
+          retention-days: 3
+          # 加密过的数据压不小，不压，传得快一点
+          compression-level: 0

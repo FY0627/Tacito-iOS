@@ -2,6 +2,14 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-16：真机测试 R02–R04 的代码推上去了，还没在手机上跑
+
+- 用户「确认 R02–R05（加上下面两处），R03 按推荐跑 8 步」，两处：R04 跑完把 runner 卸掉，「Tacito 测试」留不留等用户过一两天看它还能不能打开再定；做完以后在 app 里新开一个对话说「在我手机上跑一下 UI 测试」，它要能自己找到这条命令跑起来，照试题那样验一次。[计划](../plans/device-tests.md)改成已确认。
+- R02：新工作流 `ios-swift-device-test.yml`，只能手动运行（新加的触发，确认 R02 时同意的）；`ci/device-test-build.sh` 生成演示账本，只在 CI 那份拷贝里换成测试版的 Bundle ID 和名字，签开发版、查 ID、加密，结束时吊销这次新建的开发证书。
+- R03：`BookkeepingUITests/DeviceTests.swift`，简体中文、正常字号，浅色、深色 × 首页、资产、统计、我的，一共 8 步，模拟器上跳过；C1、C2 的判法从 `SnapshotTests` 挪进 `LayoutChecks.swift` 两边共用，判法没改。
+- R04：`ci/device-test.ps1`（加 `device-test.py` 查包、写报告）。
+- 本机 `check-local.sh` 通过（BKCore 454 个测试）；PowerShell 脚本过了语法检查，查包那段用探针的包跑过。没验证：Swift 的两个新文件和 `SnapshotTests` 的改动还没编过（CI 上编），工作流还没跑，手机上还没跑。下一步：手动运行一次工作流，在手机上跑通，再写 ADR、指南（R05），照试题验一次。
+
 ## 2026-12-15：真机测试探针（R01）做完：通了
 
 - 用户答完五个问题（都照推荐，手机 iOS 27.0.1），「确认 R01」。这台 Windows 11 + iPhone 16 Pro + go-ios v1.3.2：不用管理员（用户态隧道），开发者模式本来开着，手机本来就登记在账号里；CI 用现有的 API 密钥签出测试版 `com.fy0627.rec.devtest` 和 UI 测试 runner，加密上传；Windows 上解密、查 Bundle ID、装上，最小的 UI 测试在手机上过了（7 秒），截图拷回电脑。吊销开发证书后马上还能打开、能跑。记录在[探针](../evidence/2026-12-15-probe-go-ios-device-tests.md)。

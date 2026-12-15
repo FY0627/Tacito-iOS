@@ -3,8 +3,8 @@
 # 测试版 = Bundle ID 换成 com.fy0627.rec.devtest、名字换成「Tacito 测试」，只改 CI 这份拷贝，仓库里的工程不动：
 # 装到手机上是另一个 App，装不成 TestFlight 那个，也读不到它的账本。
 # 包里有描述文件（列着登记过的手机 UDID）和签名证书（有开发者名字），只上传加密后的；日志里只打不含这些的几行。
-# 开发证书跟 TestFlight 一样：编之前记下账号里有哪些，结束时（成功、失败都算）吊销多出来的（asc-dev-certs.py）。
-# 探针里吊销以后测试版马上还能开、能跑（docs/evidence/2026-12-15-probe-go-ios-device-tests.md）。
+# 开发证书：编之前记下账号里有哪些。没编成就吊销多出来的；编成了留着（证书吊销以后 iOS 不让装），
+# 吊销上一次真机测试留下的，这次的记成 artifact 名字，工作流传上去（asc-dev-certs.py keep-new）。
 # 用法：bash ios-swift/ci/device-test-build.sh <输出目录>
 # 需要环境变量：ASC_KEY_ID、ASC_ISSUER_ID、ASC_KEY_P8、APPLE_TEAM_ID、DEVICE_TEST_ZIP_PASSWORD
 # 注意：macOS 的 bash 3.2 会把紧跟在 $VAR 后面的中文字符当成变量名的一部分，变量后面接中文一律写 ${VAR}
@@ -48,7 +48,7 @@ fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Tacito 测试" ios-swift/Config/Info.plist
 echo "bundle IDs in project:"; grep -o 'PRODUCT_BUNDLE_IDENTIFIER = [^;]*' "$PBXPROJ" | sort -u
 
-# 3. 编之前记下账号里的开发证书，结束时吊销多出来的
+# 3. 编之前记下账号里的开发证书：没编成吊销多出来的；编成了留着这次的、吊销上一次留下的
 KEY_DIR="${RUNNER_TEMP:-$OUT}/asc"
 KEY_PATH="$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
 mkdir -p "$KEY_DIR"
@@ -57,7 +57,14 @@ chmod 600 "$KEY_PATH"
 python3 ios-swift/ci/asc-dev-certs.py snapshot "$KEY_DIR/dev-certs-before.txt" "$KEY_PATH" || true
 cleanup() {
   local rc=$?
-  python3 ios-swift/ci/asc-dev-certs.py revoke-new "$KEY_DIR/dev-certs-before.txt" "$KEY_PATH" || true
+  if [[ $rc -eq 0 ]]; then
+    python3 ios-swift/ci/asc-dev-certs.py keep-new "$KEY_DIR/dev-certs-before.txt" "$KEY_PATH" "$KEY_DIR/cert-mark.txt" || true
+    if [[ -s "$KEY_DIR/cert-mark.txt" ]]; then
+      echo "cert_mark=$(cat "$KEY_DIR/cert-mark.txt")" >> "${GITHUB_OUTPUT:-/dev/null}"
+    fi
+  else
+    python3 ios-swift/ci/asc-dev-certs.py revoke-new "$KEY_DIR/dev-certs-before.txt" "$KEY_PATH" || true
+  fi
   rm -rf "$KEY_DIR"
   exit $rc
 }

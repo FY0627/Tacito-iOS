@@ -49,6 +49,8 @@ ios-swift/**/*.xcuserstate
 ios-swift/**/DerivedData/
 ios-swift/Packages/BKCore/.build/
 ios-swift/Packages/BKCore/Package.resolved
+# go-ios 隧道的配对私钥：在哪个文件夹开隧道就写在哪（ADR 0031）
+selfIdentity.plist
 
 # Local icon source files
 /logo/

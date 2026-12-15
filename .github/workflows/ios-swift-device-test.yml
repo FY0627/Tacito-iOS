@@ -9,8 +9,10 @@ on:
 
 permissions:
   contents: read
+  # 删上一次留下的开发证书记号（artifact）
+  actions: write
 
-# 跟 TestFlight 共用一个组：两个都会让 Xcode 新建开发证书、结束时吊销「多出来的」，同时跑会把对方的当成自己的
+# 跟 TestFlight 共用一个组：两个都会让 Xcode 新建开发证书、按「多出来的」认这次建的，同时跑会把对方的当成自己的
 concurrency:
   group: ios-swift-testflight
   cancel-in-progress: false
@@ -29,7 +31,9 @@ jobs:
         run: bash ios-swift/ci/toolchain.sh "$OUT"
 
       - name: Build, sign and encrypt
+        id: build
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
@@ -47,3 +51,17 @@ jobs:
           retention-days: 3
           # 加密过的数据压不小，不压，传得快一点
           compression-level: 0
+
+      # 这次的开发证书留着（吊销了手机就不让装），名字里是证书 ID 的哈希；下次编成了按它吊销、删掉（asc-dev-certs.py keep-new）
+      - name: Mark the development certificate kept for this build
+        if: always() && steps.build.outputs.cert_mark != ''
+        run: |
+          mkdir -p ci-out/mark
+          echo "下次真机测试编成了，吊销名字里这张开发证书" > ci-out/mark/README.txt
+      - name: Upload certificate mark
+        if: always() && steps.build.outputs.cert_mark != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.build.outputs.cert_mark }}
+          path: ci-out/mark/README.txt
+          retention-days: 90

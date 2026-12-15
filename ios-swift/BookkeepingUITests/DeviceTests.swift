@@ -2,6 +2,9 @@
 // （名字「Tacito 测试」，账本是 CI 编的演示账本），简体中文、正常字号，浅色、深色各开一次，看首页、资产、统计、我的四页，一共 8 步。
 // 每一步：点标签（首页那步是开 App）→ 等这一页才有的字出来 → 截图 → 查 C1、C2（LayoutChecks，跟模拟器截图检查同一套）。
 // 过 = 这一页出来了，C1、C2 没找到问题；首页那步再看截图的亮度，深浅色对不对。用时 = 点下去（或开 App）到这一页的字出来。
+// 另加的页（改了哪页跑哪页）：脚本 -Pages '我的>分类' 写进 runner 容器的 Documents/device-test-pages.txt，一行一页：
+// 先点标签，再一个个点名字（label 一样或以它开头，找不到再找含它的）。每页浅色、深色各一步，每步重开 App 再点。
+// 过 = 每一下都点到了，C1、C2 没找到问题。用时 = 第一下到最后一下点完。
 // 截图和 steps.json 写进 runner 自己容器的 Documents/device-test/，ios-swift/ci/device-test.ps1 用 go-ios 拷回电脑写报告。
 // 模拟器上跳过（截图检查 SnapshotTests 不受影响）。Bundle ID 写死成测试版：真机上碰不到 TestFlight 那个 App 和它的账本。
 import UIKit
@@ -55,12 +58,16 @@ final class DeviceTests: XCTestCase {
         let device: String
         let system: String
         let started: Date
+        /// 要跑几步：固定的 8 步加上另加的页 × 2
+        let planned: Int
+        let extraPages: [String]
         var seconds: Double
         var steps: [Step]
     }
 
     private var output: URL!
     private var result: Output!
+    private var extraPages: [String] = []
 
     override func setUpWithError() throws {
         #if targetEnvironment(simulator)
@@ -77,9 +84,16 @@ final class DeviceTests: XCTestCase {
             String(decoding: bytes.prefix(while: { $0 != 0 }), as: UTF8.self)
         }
         let version = ProcessInfo.processInfo.operatingSystemVersion
+        let pagesFile = documents.appendingPathComponent("device-test-pages.txt")
+        if let text = try? String(contentsOf: pagesFile, encoding: .utf8) {
+            extraPages = text.split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+        }
         result = Output(app: Self.bundleID, device: model,
                         system: "iOS \(version.majorVersion).\(version.minorVersion).\(version.patchVersion)",
-                        started: Date(), seconds: 0, steps: [])
+                        started: Date(), planned: (Self.pages.count + extraPages.count) * Self.appearances.count,
+                        extraPages: extraPages, seconds: 0, steps: [])
         #endif
     }
 
@@ -103,6 +117,12 @@ final class DeviceTests: XCTestCase {
             for page in Self.pages {
                 index += 1
                 step(app, index: index, page: page, appearance: appearance, appearanceName: appearanceName)
+                result.seconds = (Date().timeIntervalSince(begin) * 10).rounded() / 10
+                write()
+            }
+            for (number, path) in extraPages.enumerated() {
+                index += 1
+                extraStep(app, index: index, number: number + 1, path: path, appearance: appearance, appearanceName: appearanceName)
                 result.seconds = (Date().timeIntervalSince(begin) * 10).rounded() / 10
                 write()
             }
@@ -168,6 +188,77 @@ final class DeviceTests: XCTestCase {
             screenshot: saved ? file : nil, problems: problems
         ))
         print("DEVICE-TEST step=\(index) name=\(name) passed=\(problems.isEmpty) seconds=\(String(format: "%.2f", seconds)) problems=\(problems.map(\.check).joined(separator: ","))")
+    }
+
+    /// 另加的一页：重开 App，点标签，再一个个点名字，截图，查 C1、C2
+    @MainActor
+    private func extraStep(_ app: XCUIApplication, index: Int, number: Int, path: String, appearance: String, appearanceName: String) {
+        var problems: [Problem] = []
+        func problem(_ check: String, _ detail: String, label: String = "", frame: CGRect = .zero) {
+            let box = String(format: "%.0f,%.0f %.0fx%.0f", frame.minX, frame.minY, frame.width, frame.height)
+            problems.append(Problem(check: check, label: label, frame: box, detail: detail))
+        }
+        let names = path.split(separator: ">").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+
+        app.launch()
+        let tabBar = app.tabBars.firstMatch
+        if !tabBar.waitForExistence(timeout: 30) { problem("PAGE", "开 App 以后 30 秒没看到标签栏") }
+        let start = Date()
+        if let tab = names.first, Self.pages.contains(where: { $0.name == tab }) {
+            let button = tabBar.buttons[tab]
+            if button.waitForExistence(timeout: 5) { button.tap() } else { problem("TAP", "标签栏上没有「\(tab)」", label: tab) }
+            for name in names.dropFirst() where problems.isEmpty {
+                guard let element = find(app, name) else {
+                    problem("TAP", "没点到「\(name)」：屏幕上找不到这几个字", label: name)
+                    break
+                }
+                element.tap()
+            }
+        } else {
+            problem("TAP", "第一个要写标签名（首页、资产、统计、我的），写的是「\(names.first ?? "")」")
+        }
+        let seconds = Date().timeIntervalSince(start)
+
+        // 等转场、面板弹出来再截
+        Thread.sleep(forTimeInterval: 1.5)
+        let checkStart = Date()
+        let shot = XCUIScreen.main.screenshot()
+        let file = String(format: "%02d-%@-page%d.png", index, appearance, number)
+        let saved = (try? shot.pngRepresentation.write(to: output.appendingPathComponent(file))) != nil
+        let luminance = LayoutChecks.averageLuminance(shot.image)
+        if let root = try? app.snapshot() {
+            for found in LayoutChecks.problems(in: root) {
+                problem(found.check, found.detail, label: found.label, frame: found.frame)
+            }
+        } else {
+            problem("SETUP", "取不到元素树，C1、C2 没查")
+        }
+        let checkSeconds = Date().timeIntervalSince(checkStart)
+
+        let name = "\(appearanceName) · \(names.joined(separator: " > "))"
+        let round = { (value: Double) in (value * 100).rounded() / 100 }
+        result.steps.append(Step(
+            index: index, name: name, page: path, appearance: appearance, passed: problems.isEmpty,
+            seconds: round(seconds), checkSeconds: round(checkSeconds), luminance: round(luminance),
+            screenshot: saved ? file : nil, problems: problems
+        ))
+        print("DEVICE-TEST step=\(index) name=\(name) passed=\(problems.isEmpty) seconds=\(String(format: "%.2f", seconds)) problems=\(problems.map(\.check).joined(separator: ","))")
+    }
+
+    /// 按名字找要点的东西：先找 label 一样或以它开头的（卡片的 label 是「微信支付，¥…」），按钮、行、字优先；找不到再找含它的
+    @MainActor
+    private func find(_ app: XCUIApplication, _ name: String) -> XCUIElement? {
+        let starts = NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name)
+        let any = app.descendants(matching: .any).matching(starts).firstMatch
+        if any.waitForExistence(timeout: 6) {
+            for query in [app.buttons, app.cells, app.staticTexts] {
+                let element = query.matching(starts).firstMatch
+                if element.exists { return element }
+            }
+            return any
+        }
+        let contains = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        return contains.waitForExistence(timeout: 2) ? contains : nil
     }
 
     /// 截图的文件名用英文：Windows 上的报告、文件夹都是英文名

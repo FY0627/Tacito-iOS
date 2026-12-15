@@ -8,7 +8,7 @@ check <App 的 ipa> <runner 的 ipa>
 
 report <这次的文件夹>
     读 steps.json（DeviceTests 写的）、timings.json（脚本记的各段用时）、logs/public.txt（CI 写的测试版信息）、
-    logs/runtest.log（go-ios 报的 XCTest 结果），写中文的 report.md。退出码：8 步都过了是 0，否则 1。
+    logs/runtest.log（go-ios 报的 XCTest 结果），写中文的 report.md。退出码：该跑的步都跑了、都过了是 0，否则 1。
 
 用法：python -X utf8 -I device-test.py check|report ...
 """
@@ -21,7 +21,8 @@ import zipfile
 
 TEST_ID = "com.fy0627.rec.devtest"
 RUNNER_ID = TEST_ID + ".UITests.xctrunner"
-EXPECTED_STEPS = 8
+# 固定的 8 步；steps.json 里有 planned（加上另加的页）就用它
+FIXED_STEPS = 8
 
 # timings.json 里的段名 → 报告里的说法（按这个顺序列）
 PHASES = [
@@ -37,6 +38,7 @@ PHASES = [
 
 CHECK_NAMES = {
     "PAGE": "页面没出来",
+    "TAP": "没点到",
     "EXPECT": "深浅色不对",
     "C1": "字或按钮超出屏幕",
     "C2": "两段字重叠",
@@ -130,6 +132,7 @@ def report(folder):
     timings = read_json(os.path.join(folder, "timings.json"), {})
     steps = data.get("steps", [])
     passed = [s for s in steps if s.get("passed")]
+    expected = data.get("planned") or FIXED_STEPS
     public = {}
     try:
         with open(os.path.join(folder, "logs", "public.txt"), encoding="utf-8") as f:
@@ -139,7 +142,7 @@ def report(folder):
     except OSError:
         pass
 
-    all_ok = len(steps) == EXPECTED_STEPS and len(passed) == len(steps)
+    all_ok = len(steps) == expected and len(passed) == len(steps)
     lines = ["# 真机 UI 测试 %s" % timings.get("started", ""), ""]
     if all_ok:
         verdict = "**%d 步全过。**" % len(steps)
@@ -147,7 +150,7 @@ def report(folder):
         verdict = "**没跑成：手机上没拿回测试结果。** 原因看下面「出了什么事」和 logs 里的日志。"
     else:
         verdict = "**%d 步里过了 %d 步%s。**" % (
-            EXPECTED_STEPS, len(passed), "" if len(steps) == EXPECTED_STEPS else "（只跑到第 %d 步）" % len(steps))
+            expected, len(passed), "" if len(steps) == expected else "（只跑到第 %d 步）" % len(steps))
     lines += [verdict, ""]
     if data:
         lines.append("- 手机：%s · %s" % (data.get("device", "?"), data.get("system", "?")))
@@ -158,6 +161,8 @@ def report(folder):
             public.get("commit", "?")[:7], timings.get("run", "?"),
             "（用的是之前编好的）" if timings.get("skipBuild") else ""))
     lines.append("- 简体中文、正常字号，浅色、深色各开一次，看首页、资产、统计、我的；账本是 CI 编的演示账本")
+    if data.get("extraPages"):
+        lines.append("- 另加的页：%s（每页浅色、深色各一步）" % "、".join("`%s`" % p for p in data["extraPages"]))
     xctest = xctest_result(folder)
     if xctest:
         lines.append("- XCTest 的结果（go-ios 报的）：%s" % cell(xctest))
@@ -167,7 +172,7 @@ def report(folder):
 
     if steps:
         lines += ["## 每一步", "",
-                  "用时 = 点标签（首页是开 App）到这一页认得出的字出来；检查 = 截图、查 C1 C2 花的。", "",
+                  "用时 = 点标签（首页是开 App）到这一页认得出的字出来，另加的页是第一下到最后一下点完；检查 = 截图、查 C1 C2 花的。", "",
                   "| # | 步骤 | 过没过 | 用时（秒） | 检查（秒） | 截图 | 问题 |",
                   "|---|---|---|---|---|---|---|"]
         for s in steps:

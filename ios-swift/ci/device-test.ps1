@@ -1,16 +1,22 @@
 ﻿<#
 在用户自己的 iPhone 上跑 UI 测试（docs/plans/device-tests.md R04，ADR 0031，指南 docs/guides/ios-swift-device-tests.md）。
 
-在仓库根目录用 PowerShell 运行（手机插着电脑、解锁，跑的时候别动它）：
-  .\ios-swift\ci\device-test.ps1               让 CI 编最新的 ios-swift，下载、装到手机上跑。一共大约 10 分钟
-  .\ios-swift\ci\device-test.ps1 -SkipBuild    不编，用最近一次编好的（CI 只留 3 天）。大约 3 分钟
-  .\ios-swift\ci\device-test.ps1 -RemoveApp    只把手机上的「Tacito 测试」和 runner 卸掉
+在仓库根目录用 PowerShell 运行（手机插着电脑；用户 12-16 定：插着的时候用户不用它，对话查到连着就直接用）：
+  .\ios-swift\ci\device-test.ps1 -Check        只看手机连没连（几秒）：连着退出码 0，没连 1
+  .\ios-swift\ci\device-test.ps1               测 GitHub 上最新的 ios-swift：3 天内编过、之后 App 和测试都没改，就直接用编好的
+                                               （大约 3 分钟）；否则让 CI 编（一共大约 10 分钟）。再下载、装到手机上跑
+  .\ios-swift\ci\device-test.ps1 -Rebuild      不管编没编过，都让 CI 重编
+  .\ios-swift\ci\device-test.ps1 -SkipBuild    不编，用最近一次编好的，不管是哪个提交（CI 只留 3 天）
+  .\ios-swift\ci\device-test.ps1 -Pages '我的>分类','首页>记一笔'
+                                               固定的 8 步之外，另加改了的页：先写标签，再一个个写要点的名字
+  .\ios-swift\ci\device-test.ps1 -RemoveApp    只把手机上的「Tacito 测试」和 runner 卸掉（跑到一半被打断时用）
   -Ref <分支>   编哪个分支，默认 ios-swift；-NoOpen   跑完不打开文件夹
 
 做的事：CI 编测试版（com.fy0627.rec.devtest，名字「Tacito 测试」）→ 下载、解密 → 查 Bundle ID → 开隧道、挂开发者镜像
-→ 卸掉旧的测试版、装新的和 runner → 放演示账本 → 跑 DeviceTests（8 步）→ 拷回截图和结果 → 卸 runner（测试版留着）→ 写中文报告。
-结果在 C:\Users\<你>\TacitoDeviceTests\<日期-时间>\：report.md、screenshots\、steps.json、logs\。跑完打开这个文件夹。
-退出码：8 步都过了是 0，没过或者没跑成是 1。
+→ 卸掉可能留着的测试版、装新的和 runner、删掉安装包 → 放演示账本 → 跑 DeviceTests（手机锁着就等解锁）→ 拷回截图和结果
+→ 测试版和 runner 都卸掉 → 写中文报告。
+结果在 C:\Users\<你>\TacitoDeviceTests\<日期-时间>\：report.md、screenshots\（没过的那次另留 logs\ 等）。跑完打开这个文件夹。
+退出码：都过了是 0，没过或者没跑成是 1。两个对话同时跑时，后来的等前面的用完手机。
 
 守则：go-ios 只对测试版和它的 runner 跑命令；不用 `ios kill`（它按可执行文件名杀进程，测试版和 TestFlight 版同名，探针里误杀过）；
 装之前查 Bundle ID；手机的 UDID 不打印、不写进日志；截图是真机截的，只留在这台电脑上，不进仓库。
@@ -18,7 +24,10 @@
 #>
 [CmdletBinding()]
 param(
+    [switch]$Check,
+    [string[]]$Pages = @(),
     [switch]$SkipBuild,
+    [switch]$Rebuild,
     [switch]$RemoveApp,
     [switch]$NoOpen,
     [string]$Ref = 'ios-swift'
@@ -40,6 +49,7 @@ $Base = Join-Path $env:USERPROFILE 'TacitoDeviceTests'
 $PasswordFile = Join-Path $Base 'zip-password.dpapi'
 $Work = Join-Path $Base 'work'
 $Helper = Join-Path $PSScriptRoot 'device-test.py'
+$LockFile = Join-Path $Base 'device-test.lock'
 
 $script:Udid = $null
 $script:TunnelProcess = $null
@@ -53,6 +63,8 @@ $script:Openssl = $null
 $script:Tar = $null
 $script:PhaseName = $null
 $script:PhaseClock = $null
+$script:Installed = $false
+$script:HoldsLock = $false
 $script:Total = [Diagnostics.Stopwatch]::StartNew()
 $script:Timings = [ordered]@{ started = (Get-Date -Format 'yyyy-MM-dd HH:mm'); phases = [ordered]@{} }
 
@@ -73,7 +85,7 @@ function Format-Arg([string]$a) {
 
 # 跑一个外部程序，等它结束，拿回退出码和输出（stderr 单独收，PowerShell 5.1 不会把它当成错误）。输出里的 UDID 换掉再记日志
 function Invoke-Tool {
-    param([string]$Exe, [string[]]$Arguments, [string]$Log)
+    param([string]$Exe, [string[]]$Arguments, [string]$Log, [switch]$Unmasked)
     $psi = New-Object Diagnostics.ProcessStartInfo
     $psi.FileName = $Exe
     $psi.Arguments = ($Arguments | ForEach-Object { Format-Arg $_ }) -join ' '
@@ -87,7 +99,12 @@ function Invoke-Tool {
     $outTask = $p.StandardOutput.ReadToEndAsync()
     $errTask = $p.StandardError.ReadToEndAsync()
     $p.WaitForExit()
-    $result = [pscustomobject]@{ Code = $p.ExitCode; Out = (Hide-Udid $outTask.Result); Err = (Hide-Udid $errTask.Result) }
+    # 平时把输出里的 UDID 换掉；-Unmasked 只给读 UDID 本身的那一处（不记日志、不打印）
+    if ($Unmasked) {
+        $result = [pscustomobject]@{ Code = $p.ExitCode; Out = $outTask.Result; Err = $errTask.Result }
+    } else {
+        $result = [pscustomobject]@{ Code = $p.ExitCode; Out = (Hide-Udid $outTask.Result); Err = (Hide-Udid $errTask.Result) }
+    }
     if ($Log) {
         $line = "> {0} {1}  [exit {2}]`r`n{3}{4}`r`n" -f (Split-Path $Exe -Leaf), (Hide-Udid $psi.Arguments), $result.Code, $result.Out, $result.Err
         [IO.File]::AppendAllText($Log, $line, (New-Object Text.UTF8Encoding $false))
@@ -118,7 +135,10 @@ function Start-Phase([string]$name, [string]$text) {
 
 function Stop-Phase {
     $seconds = [math]::Round($script:PhaseClock.Elapsed.TotalSeconds, 1)
-    $script:Timings.phases[$script:PhaseName] = $seconds
+    # 同一段跑两次（证书吊销了重编）就加起来
+    $before = 0
+    if ($script:Timings.phases.Contains($script:PhaseName)) { $before = $script:Timings.phases[$script:PhaseName] }
+    $script:Timings.phases[$script:PhaseName] = $before + $seconds
     Say ("    {0} 秒" -f $seconds)
 }
 
@@ -155,7 +175,7 @@ function Test-Tools {
 }
 
 function Find-Phone {
-    $r = Invoke-Tool -Exe $Ios -Arguments @('list') -Log $null
+    $r = Invoke-Tool -Exe $Ios -Arguments @('list') -Log $null -Unmasked
     $list = @()
     if ($r.Code -eq 0 -and $r.Out.Trim()) { $list = @(($r.Out | ConvertFrom-Json).deviceList) }
     if ($list.Count -eq 0) { throw '没找到手机：用数据线插上电脑、解锁；第一次连这台电脑时手机上要点「信任」。' }
@@ -206,17 +226,32 @@ function Start-Build {
     throw "等了 45 分钟 CI 还没编完：https://github.com/$Repo/actions/runs/$runId"
 }
 
-function Find-LastBuild {
+# 编出来的东西会不会变：ios-swift/ 下面的（Windows 上跑的两个脚本除外）和这条工作流
+function Test-BuildInput([string]$path) {
+    if ($path -eq '.github/workflows/ios-swift-device-test.yml') { return $true }
+    if ($path -eq 'ios-swift/ci/device-test.ps1' -or $path -eq 'ios-swift/ci/device-test.py') { return $false }
+    return $path.StartsWith('ios-swift/')
+}
+
+# 最近一次编好、还没过 3 天的（CI 只留 3 天）。给了 $head：只在那次编的提交到 $head 之间没改编出来的东西时才用它
+function Find-LastBuild([string]$head) {
     $list = Invoke-Gh @('run', 'list', '--repo', $Repo, '--workflow', $Workflow, '--status', 'success',
-        '--limit', '1', '--json', 'databaseId,number,createdAt')
+        '--limit', '20', '--json', 'databaseId,number,createdAt,headSha')
     $parsed = $list.Out | ConvertFrom-Json
-    $runs = @($parsed | Where-Object { $_ })
-    if ($runs.Count -eq 0) { throw '没有编好的测试版：去掉 -SkipBuild 重跑。' }
-    if (([datetime]$runs[0].createdAt) -lt (Get-Date).AddDays(-3)) { throw '最近一次编好的已经过了 3 天，CI 上删了：去掉 -SkipBuild 重跑。' }
-    $script:Timings.run = $runs[0].number
+    $runs = @($parsed | Where-Object { $_ -and ([datetime]$_.createdAt) -gt (Get-Date).AddDays(-3) })
+    if ($runs.Count -eq 0) { return $null }
+    $run = $runs | Sort-Object { [datetime]$_.createdAt } -Descending | Select-Object -First 1
+    if ($head -and $run.headSha -ne $head) {
+        $compare = Invoke-Gh @('api', "repos/$Repo/compare/$($run.headSha)...$head", '--jq', '{status: .status, files: [(.files // [])[].filename]}')
+        $diff = $compare.Out | ConvertFrom-Json
+        $changed = @($diff.files | Where-Object { Test-BuildInput $_ })
+        if ($diff.status -ne 'ahead' -or $changed.Count -gt 0) { return $null }
+        Say ("    上次编的提交 {0} 以后只改了 App 和测试以外的文件（{1} 个），不重编" -f $run.headSha.Substring(0, 7), @($diff.files).Count)
+    }
+    $script:Timings.run = $run.number
     $script:Timings.skipBuild = $true
-    Say ("    用 CI 第 {0} 次运行编好的（{1}）" -f $runs[0].number, ([datetime]$runs[0].createdAt).ToString('MM-dd HH:mm'))
-    return $runs[0].databaseId
+    Say ("    用 CI 第 {0} 次运行编好的（{1}，提交 {2}）" -f $run.number, ([datetime]$run.createdAt).ToString('MM-dd HH:mm'), $run.headSha.Substring(0, 7))
+    return $run.databaseId
 }
 
 function Get-Package($runId) {
@@ -293,12 +328,58 @@ function Close-Tunnel {
     }
 }
 
-function Install-TestApp($pack) {
-    # 先卸掉旧的测试版：每次都是干净的容器，只有这次放的演示账本。只卸测试版的两个 ID
+# 两个对话同时跑会互相卸掉对方装的测试版：用手机之前占一个锁文件，前面有人在用就等它用完
+function Lock-Phone {
+    New-Item -ItemType Directory -Force $Base | Out-Null
+    $deadline = (Get-Date).AddMinutes(60)
+    $said = $false
+    while ($true) {
+        if (Test-Path $LockFile) {
+            $owner = (Get-Content $LockFile -TotalCount 1 -ErrorAction SilentlyContinue)
+            # 进程还在、而且还是 PowerShell（进程号可能被别的程序重用）才算有人在用
+            $alive = $false
+            if ($owner -match '^\d+$') {
+                $proc = Get-Process -Id ([int]$owner) -ErrorAction SilentlyContinue
+                $alive = $proc -and ($proc.ProcessName -match '^(powershell|pwsh)$')
+            }
+            if (-not $alive) { Remove-Item $LockFile -Force -ErrorAction SilentlyContinue }
+        }
+        try {
+            $stream = [IO.File]::Open($LockFile, 'CreateNew', 'Write')
+            $bytes = [Text.Encoding]::ASCII.GetBytes("$PID")
+            $stream.Write($bytes, 0, $bytes.Length)
+            $stream.Close()
+            $script:HoldsLock = $true
+            return
+        } catch [IO.IOException] {
+            if (-not $said) { Say '    另一个对话在用手机，等它跑完'; $said = $true }
+            if ((Get-Date) -gt $deadline) { throw '等了 60 分钟，另一个对话还在用手机。' }
+            Start-Sleep -Seconds 10
+        }
+    }
+}
+
+function Unlock-Phone {
+    if ($script:HoldsLock) { Remove-Item $LockFile -Force -ErrorAction SilentlyContinue; $script:HoldsLock = $false }
+}
+
+# 测试版和 runner 都卸掉：跑完（没跑完也算）手机上不留测试的东西（用户 12-16 定）。只卸这两个 ID
+function Remove-TestApps {
     foreach ($id in $RunnerId, $TestId) { Invoke-Ios @('uninstall', $id) | Out-Null }
+    $script:Installed = $false
+}
+
+function Install-TestApp($pack) {
+    # 先卸掉可能留着的（上次被打断的）：每次都是干净的容器，只有这次放的演示账本
+    Remove-TestApps
+    $script:Installed = $true
     foreach ($ipa in 'Tacito-devtest.ipa', 'Tacito-devtest-UITests-Runner.ipa') {
         $r = Invoke-Ios @('install', ("--path=" + (Join-Path $pack $ipa)))
-        if ($r.Code -ne 0) { throw "装 $ipa 失败，看 logs\ios.log。" }
+        if ($r.Code -ne 0) {
+            # 签名证书吊销了（编了新的就吊销旧的），主流程会重编一次
+            if (($r.Out + $r.Err) -match 'no longer valid|0xe8008018') { throw "CERT-REVOKED 装 $ipa 失败：签名证书已经吊销了。" }
+            throw "装 $ipa 失败，看 logs\ios.log。"
+        }
     }
     Say '    装好了「Tacito 测试」和 runner'
 }
@@ -312,6 +393,17 @@ function Copy-Fixture($pack) {
     $r = Invoke-Ios @('fsync', "--app=$TestId", 'push', "--srcPath=$ledger", "--dstPath=$LedgerDir/ledger.sqlite")
     if ($r.Code -ne 0) { throw '演示账本放不进测试版的容器，看 logs\ios.log。' }
     Say ('    演示账本 {0:N1} MB 放进了测试版自己的容器' -f ((Get-Item $ledger).Length / 1MB))
+    # 另加的页：一行一页，放进 runner 的 Documents，DeviceTests 读它
+    if ($Pages.Count -gt 0) {
+        $list = Join-Path $Work 'device-test-pages.txt'
+        Write-Utf8 $list (($Pages | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join "`n")
+        $r = Invoke-Ios @('fsync', "--app=$RunnerId", 'push', "--srcPath=$list", '--dstPath=Documents/device-test-pages.txt')
+        if ($r.Code -ne 0) { throw '另加的页传不进 runner，看 logs\ios.log。' }
+        Remove-Item $list -Force
+        Say ('    另加的页：{0}' -f ($Pages -join '、'))
+    }
+    # 安装包装完就删（用户 12-16 定）：电脑上只留截图和报告
+    Remove-Item -Recurse -Force $pack
 }
 
 function Invoke-Test {
@@ -344,8 +436,23 @@ function Get-Results {
 
 $exitCode = 1
 try {
+    if ($Check) {
+        $r = Invoke-Tool -Exe $Ios -Arguments @('list') -Log $null -Unmasked
+        $list = @()
+        if ($r.Code -eq 0 -and $r.Out.Trim()) { $list = @(($r.Out | ConvertFrom-Json).deviceList) }
+        if ($list.Count -eq 0) { Say '手机没连'; exit 1 }
+        $script:Udid = $list[0]
+        $info = Invoke-Tool -Exe $Ios -Arguments @('info') -Log $null
+        $model = ''
+        try { $d = $info.Out | ConvertFrom-Json; $model = '：{0} · iOS {1}' -f $d.ProductType, $d.ProductVersion } catch { }
+        Say "手机连着$model"
+        exit 0
+    }
+
     Test-Tools
     Find-Phone
+    # 从编到卸都占着手机：别的对话同时跑会编新的（吊销这次的证书）、卸掉这次装的
+    Lock-Phone
 
     if ($RemoveApp) {
         foreach ($id in $RunnerId, $TestId) {
@@ -364,27 +471,54 @@ try {
     $script:ToolLog = Join-Path $script:Run 'logs\tools.log'
     Say "结果会放在 $($script:Run)"
 
+    $runId = $null
+    $builtNow = $false
     if ($SkipBuild) {
         Start-Phase 'build' '[1/8] 找最近一次编好的测试版'
-        $runId = Find-LastBuild
+        $runId = Find-LastBuild ''
+        if (-not $runId) { throw '3 天内没有编好的测试版：去掉 -SkipBuild 重跑。' }
     } else {
-        Start-Phase 'build' "[1/8] 让 CI 编测试版（$Ref，大约 6 分钟，前面有别的在跑要排队）"
-        $runId = Start-Build
+        Start-Phase 'build' "[1/8] 看 GitHub 上 $Ref 最新的提交编过没有"
+        $head = (Invoke-Gh @('api', "repos/$Repo/commits/$Ref", '--jq', '.sha')).Out.Trim()
+        if (-not $Rebuild) { $runId = Find-LastBuild $head }
+        if (-not $runId) {
+            Say ("    提交 {0} 要编：让 CI 编（大约 6 分钟，前面有别的在跑要排队）" -f $head.Substring(0, 7))
+            $runId = Start-Build
+            $builtNow = $true
+        }
     }
     Stop-Phase
 
-    Start-Phase 'download' '[2/8] 下载、解密、查 Bundle ID'
-    $pack = Get-Package $runId
-    Test-Package $pack
-    Stop-Phase
+    $tunnelOpen = $false
+    while ($true) {
+        Start-Phase 'download' '[2/8] 下载、解密、查 Bundle ID'
+        $pack = Get-Package $runId
+        Test-Package $pack
+        Stop-Phase
 
-    Start-Phase 'tunnel' '[3/8] 隧道、开发者镜像'
-    Open-Tunnel
-    Stop-Phase
+        if (-not $tunnelOpen) {
+            Start-Phase 'tunnel' '[3/8] 隧道、开发者镜像'
+            Open-Tunnel
+            Stop-Phase
+            $tunnelOpen = $true
+        }
 
-    Start-Phase 'install' '[4/8] 装测试版和 runner'
-    Install-TestApp $pack
-    Stop-Phase
+        Start-Phase 'install' '[4/8] 装测试版和 runner'
+        try {
+            Install-TestApp $pack
+            Stop-Phase
+            break
+        } catch {
+            # 用的是以前编的、证书已经吊销了：重编一次。刚编的也装不上就是真出错了
+            if ($builtNow -or $_.Exception.Message -notmatch '^CERT-REVOKED') { throw }
+            Stop-Phase
+            Remove-Item -Recurse -Force $pack -ErrorAction SilentlyContinue
+            Start-Phase 'build' '    这个包的签名证书已经吊销了，让 CI 重编'
+            $runId = Start-Build
+            $builtNow = $true
+            Stop-Phase
+        }
+    }
 
     Start-Phase 'fixture' '[5/8] 放演示账本'
     Copy-Fixture $pack
@@ -398,17 +532,23 @@ try {
     Get-Results
     Stop-Phase
 
-    Start-Phase 'cleanup' '[8/8] 卸 runner（「Tacito 测试」留着）、关隧道'
-    Invoke-Ios @('uninstall', $RunnerId) | Out-Null
+    Start-Phase 'cleanup' '[8/8] 卸掉测试版和 runner、关隧道'
+    Remove-TestApps
     Close-Tunnel
     Stop-Phase
 } catch {
-    $message = $_.Exception.Message
+    $message = $_.Exception.Message -replace '^CERT-REVOKED ', ''
     $script:Timings.error = $message
     Write-Host "没跑完：$message" -ForegroundColor Red
 } finally {
+    # 没跑完也不在手机上留测试的东西
+    if ($script:Installed) { try { Remove-TestApps } catch { } }
     Close-Tunnel
+    Unlock-Phone
     Remove-Item Env:DEVICE_TEST_ZIP_PASSWORD -ErrorAction SilentlyContinue
+    foreach ($leftover in (Join-Path $Work 'pack'), (Join-Path $Work 'download'), (Join-Path $Work 'device-test.tar.gz')) {
+        if (Test-Path $leftover) { Remove-Item -Recurse -Force $leftover -ErrorAction SilentlyContinue }
+    }
 }
 
 if ($script:Run -and (Test-Path $script:Run)) {
@@ -419,7 +559,21 @@ if ($script:Run -and (Test-Path $script:Run)) {
     Say $r.Out.TrimEnd()
     if ($r.Err.Trim()) { Say $r.Err.Trim() }
     if ($r.Code -eq 0 -and -not $script:Timings.Contains('error')) { $exitCode = 0 }
+    # 隧道日志里有 UDID：没过的那次换掉 UDID 留一份，原件删掉
+    $tunnelLog = Join-Path $Work 'tunnel.log'
+    if (Test-Path $tunnelLog) {
+        if ($exitCode -ne 0) { Write-Utf8 (Join-Path $script:Run 'logs\tunnel.log') (Hide-Udid (Get-Content $tunnelLog -Raw)) }
+        Remove-Item "$tunnelLog*" -Force -ErrorAction SilentlyContinue
+    }
+    # 过了只留报告和截图（用户 12-16 定）；没过的另留日志和原始结果，好查原因
+    if ($exitCode -eq 0) {
+        foreach ($extra in 'logs', 'steps.json', 'timings.json') {
+            $path = Join-Path $script:Run $extra
+            if (Test-Path $path) { Remove-Item -Recurse -Force $path }
+        }
+    }
     Say ("一共 {0:N0} 秒。报告：{1}" -f $script:Total.Elapsed.TotalSeconds, (Join-Path $script:Run 'report.md'))
+    Say ("截图：{0}" -f (Join-Path $script:Run 'screenshots'))
     if (-not $NoOpen) { Invoke-Item $script:Run }
 }
 exit $exitCode

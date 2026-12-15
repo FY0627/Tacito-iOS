@@ -11,11 +11,19 @@ Xcode 就用 API 密钥新建一张。证书有数量上限，攒满了归档就
 只动开发证书，分发证书和归档前就有的（包括自己建的）不碰。归档前没查到列表就不吊销，免得把原有的当成新的。
 结果写成 GitHub 的 notice / warning，在运行页面的 Annotations 里看得到。
 
+真机测试（ADR 0031）不能编完马上吊销：证书吊销以后 iOS 不让装（0xe8008018「The identity used to sign the
+executable is no longer valid」，装好的还能开）。所以编成了就留着这次的证书，吊销上一次真机测试留下的：
+留下的证书 ID 取 sha256 前 16 位，写进一个空的 artifact 的名字（device-test-cert-<哈希>，留 90 天），
+下次编成了按名字找到、吊销、删掉这个 artifact。账号里最多多一张，私钥只在用完就扔的 CI 机器上，签不了别的。
+
 用法：
-  asc-dev-certs.py snapshot <文件> <p8 路径>     记下现有开发证书
-  asc-dev-certs.py revoke-new <文件> <p8 路径>   吊销快照之后多出来的开发证书
-需要环境变量 ASC_KEY_ID、ASC_ISSUER_ID。只用 Python 标准库和系统自带的 openssl。都不会让上传失败。
+  asc-dev-certs.py snapshot <文件> <p8 路径>       记下现有开发证书
+  asc-dev-certs.py revoke-new <文件> <p8 路径>     吊销快照之后多出来的开发证书
+  asc-dev-certs.py keep-new <文件> <p8 路径> <输出>  真机测试编成了：吊销上一次留下的，把这次新建的记成 artifact 名字写进输出
+需要环境变量 ASC_KEY_ID、ASC_ISSUER_ID（keep-new 另要 GITHUB_TOKEN、GITHUB_REPOSITORY）。
+只用 Python 标准库和系统自带的 openssl。都不会让上传失败。
 """
+import hashlib
 import base64
 import json
 import os
@@ -127,6 +135,75 @@ def revoke_new(path, key_path):
         notice("已吊销这次新建的开发证书：%s，到期 %s" % (attributes.get("name"), (attributes.get("expirationDate") or "")[:10]))
 
 
+MARK = "device-test-cert-"
+
+
+def fingerprint(cid):
+    return hashlib.sha256(cid.encode()).hexdigest()[:16]
+
+
+def github(method, path):
+    """GitHub REST，用工作流的 GITHUB_TOKEN（要 actions: write 才能删 artifact）"""
+    url = os.environ.get("GITHUB_API_URL", "https://api.github.com") + "/repos/" + os.environ["GITHUB_REPOSITORY"] + path
+    request = urllib.request.Request(url, method=method, headers={
+        "Authorization": "Bearer " + os.environ["GITHUB_TOKEN"],
+        "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        body = response.read()
+        return json.loads(body) if body else None
+
+
+def marked_artifacts():
+    """上几次真机测试留下的记号：[(artifact id, {证书 ID 的哈希})]"""
+    found = []
+    for page in range(1, 31):
+        data = github("GET", "/actions/artifacts?per_page=100&page=%d" % page)
+        artifacts = data.get("artifacts", [])
+        for artifact in artifacts:
+            name = artifact.get("name", "")
+            if name.startswith(MARK):
+                found.append((artifact["id"], set(name[len(MARK):].split("-"))))
+        if len(artifacts) < 100:
+            break
+    return found
+
+
+def keep_new(path, key_path, out_path):
+    with open(out_path, "w") as f:
+        f.write("")
+    try:
+        with open(path) as f:
+            lines = f.read().split()
+    except OSError:
+        lines = []
+    if not lines or lines[0] != SNAPSHOT_OK:
+        warning("编之前没记下开发证书，不知道哪张是这次建的，留着不动；满了到 Certificates 里手动吊销「Created via API」")
+        return
+    before = set(lines[1:])
+    jwt = token(key_path)
+    now = development_certificates(jwt)
+    new = sorted(cid for cid in now if cid not in before)
+    # 先吊销上一次留下的（这次建的不碰），记号删掉
+    by_hash = {fingerprint(cid): cid for cid in now if cid not in new}
+    try:
+        for artifact_id, hashes in marked_artifacts():
+            for h in hashes:
+                cid = by_hash.get(h)
+                if cid:
+                    call("DELETE", API + "/certificates/" + cid, jwt)
+                    notice("已吊销上一次真机测试留下的开发证书，到期本来是 %s" % (now[cid].get("expirationDate") or "")[:10])
+            github("DELETE", "/actions/artifacts/%d" % artifact_id)
+    except Exception as error:
+        warning("吊销上一次真机测试留下的开发证书失败（%s），下次编成了再试" % describe(error))
+    if not new:
+        notice("这次没有新建开发证书（现在 %d 张）" % len(now))
+        return
+    with open(out_path, "w") as f:
+        f.write(MARK + "-".join(fingerprint(cid) for cid in new))
+    notice("这次新建的 %d 张开发证书留着（装到手机上要用），下次真机测试编成了再吊销；到期 %s" % (
+        len(new), ", ".join((now[cid].get("expirationDate") or "")[:10] for cid in new)))
+
+
 def describe(error):
     if isinstance(error, urllib.error.HTTPError):
         return "HTTP %d %s" % (error.code, error.read().decode(errors="replace")[:200])
@@ -134,10 +211,18 @@ def describe(error):
 
 
 def main():
-    if len(sys.argv) < 4 or sys.argv[1] not in ("snapshot", "revoke-new"):
+    if len(sys.argv) < 4 or sys.argv[1] not in ("snapshot", "revoke-new", "keep-new"):
         sys.exit(__doc__)
     if sys.argv[1] == "snapshot":
         snapshot(sys.argv[2], sys.argv[3])
+        return
+    if sys.argv[1] == "keep-new":
+        if len(sys.argv) < 5:
+            sys.exit(__doc__)
+        try:
+            keep_new(sys.argv[2], sys.argv[3], sys.argv[4])
+        except Exception as error:
+            warning("真机测试的开发证书没处理好（%s）" % describe(error))
         return
     try:
         revoke_new(sys.argv[2], sys.argv[3])

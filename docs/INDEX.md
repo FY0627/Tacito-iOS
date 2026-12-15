@@ -18,9 +18,10 @@
 | 漏记账（少漏、差额记一笔、导入微信支付宝账单表格补漏）、余额宝 / 零钱通 / 银行卡活期理财的收益（理解文档，漏记那一半等回答） | [intent/missed-records-and-interest.md](intent/missed-records-and-interest.md) | — |
 | 截图记账 App 自己认为主、模板兜底（模板优先）：样本库和识别率、按版面读、入账时存位置、截图和通知自动合成转帐、选过一次就记住（理解文档，12-14 改了方向） | [intent/screenshot-recognition.md](intent/screenshot-recognition.md)、[探针：存位置的量](evidence/2026-12-14-probe-screenshot-positions.md)、[识别率底数](evidence/2026-12-14-screenshot-recognition-baseline.md)、[R03 以后](evidence/2026-12-14-screenshot-recognition-r03.md)、[R07 以后](evidence/2026-12-15-screenshot-recognition-r07.md) | `Tests/BKBackendTests/ScreenshotSampleTests.swift`、`ScreenPageTests.swift`（真实样本在工作区根目录的 `screenshot-samples/`，不进仓库） |
 | CI 测了什么：两条工作流什么时候跑、每一步做什么、检查代号（C1、C4b……）查什么和查不出什么、逻辑测试管什么；Actions 页面上的中文摘要；截图上传慢查过（那天 GitHub 慢） | [quality/ci.md](quality/ci.md)、[理解文档](intent/ci-report.md)、[计划](plans/ci-report.md) | `.github/workflows/ios-swift-{build,ui-snapshots}.yml`、`ios-swift/ci/{build-summary,ui-snapshots-summary}.py` |
+| 在自己的 iPhone 上跑测试：测试版（另一个 Bundle ID）、CI 签开发版、Windows 上用 go-ios 装和跑、结果拉回电脑（理解文档，等回答；探针还没做） | [intent/device-tests.md](intent/device-tests.md)、[计划](plans/device-tests.md)、[探针](evidence/2026-12-15-probe-go-ios-device-tests.md) | `ios-swift/BookkeepingUITests/` |
 | 项目规范：产品承诺和不做清单、硬门、打分和敏感性分析、编号前缀、界面状态表、ADR / 探针 / 理解文档模板（理解文档，已答完，写成了计划） | [intent/project-norms.md](intent/project-norms.md) | — |
 | 验证记录（真机检查、截图对比）、探针（拿不准时的小实验）怎么写 | [evidence/](evidence/README.md) | — |
-| 计划（提议中 / 已确认）：首页分开还是合成一页（定了分开）、App 层的安全网（质量标准和界面检查）、截图记账 App 自己认为主、活期理财的收益、项目规范（承诺、硬门、打分）、CI 的中文摘要、只支持能装 iOS 27 的 iPhone（性能不专门测） | [plans/](plans/) | — |
+| 计划（提议中 / 已确认）：首页分开还是合成一页（定了分开）、App 层的安全网（质量标准和界面检查）、截图记账 App 自己认为主、活期理财的收益、项目规范（承诺、硬门、打分）、CI 的中文摘要、在自己的 iPhone 上跑测试、只支持能装 iOS 27 的 iPhone（性能不专门测） | [plans/](plans/) | — |
 | 整体结构、分层、构建、App 图标、卡片信息与卡面 | [ios-swift/README.md](../ios-swift/README.md)、[0006](decisions/0006-ios-native-swift.md) | `ios-swift/` |
 | 短信 / 邮件 / App 通知解析、哪些记成交易、Apple 钱包通知 | [自动记账/parsing](features/ios-swift-auto-bookkeeping/parsing.md)、[0008](decisions/0008-ios-swift-shortcuts-app-intent.md) | `Intents/`、`BKBackend/Parsing/`、`BKBackend/Ingest/` |
 | 账户匹配、电子钱包、去重、待处理 | [自动记账/accounts](features/ios-swift-auto-bookkeeping/accounts.md) | `BKBackend/Ingest/`、`UI/Pending/` |

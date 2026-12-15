@@ -358,4 +358,14 @@ else:
 
 for title, text in problems:
     print(f"::error title={title}::{text}")
+# 数字表（ci/build-stats.py，工作区 W7 计划 R10）用：只放个数
+with open(os.path.join(out, "ui-snapshots-counts.json"), "w", encoding="utf-8") as f:
+    json.dump({
+        "result": "标红" if problems else "通过",
+        "blocking": len(problems),
+        "blocking_hits": sum(1 for finding in findings if blocks(finding)),
+        "screenshots": len(glob.glob(os.path.join(snap, "*.png"))),
+        "count_only": {check: sum(1 for finding in findings if finding["check"] == check) for check in COUNT_ONLY},
+    }, f, ensure_ascii=False)
+
 sys.exit(1 if problems else 0)

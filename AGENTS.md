@@ -66,6 +66,7 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 ## 提交和推送
 
 - **提交都带前缀**：`feat`、`fix`、`docs`、`refactor`、`test`、`ci`、`chore`，照现在的写法，比如 `feat(ios-swift): …`，说明用中文。`fix` 只用在「原来能用，现在坏了」；界面调整、换个做法都用 `feat`。
+- **只 add 自己改的文件**：提交前看一眼 `git status`，用 `git add <文件>` 一个一个加上这次自己改的文件，不用 `git add -A`、`git add .`、`git commit -a`。主文件夹里常有别的对话还没提交的改动，不是自己改的不加、不还原（2026-12-15 出过一次：别的对话的提交把这边还没提交的文档一起带走了）。
 - **做完直接推**：改完、验证完，提交并推到 `ios-swift`，不用问「要不要推送」。推送会触发「iOS Swift Build」工作流打出 IPA。
 - **几个对话同时改**：以 GitHub 上的 `ios-swift` 为准。
   - 推之前先 `git fetch origin`，把自己的提交 rebase 到 `origin/ios-swift` 上。有冲突就解决：`STATUS.md` 两边的条目都留下，新的在上；代码有变就重跑 `check-local.sh`。推不上去，就再 fetch、rebase 一次，不要强推。

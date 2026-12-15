@@ -632,6 +632,11 @@ final class ScreenshotSampleTests: XCTestCase {
         let outcomes = try await Self.run(Self.madeUp, withTemplates: false)
         let wrong = outcomes.filter { $0.tier != .right }.map { "\($0.group)：\($0.tier.rawValue) \($0.reason) | \($0.actual)" }
         print("编的截图样本：\(outcomes.count - wrong.count)/\(outcomes.count) 直接记对")
+        // CI 的数字表（ci/build-stats.py）用：swift test --parallel 不打印通过的测试的输出，只能写文件
+        if let dir = ProcessInfo.processInfo.environment["BK_STATS_DIR"] {
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try? "\(outcomes.count - wrong.count) \(outcomes.count)\n".write(toFile: dir + "/screenshot-made-up.txt", atomically: true, encoding: .utf8)
+        }
         XCTAssertEqual(wrong, [])
     }
 

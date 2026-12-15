@@ -2,6 +2,24 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-15：每个构建一张数字表（工作区 W7 R10）；AGENTS.md 加「只 add 自己改的文件」
+
+- 新脚本 `ios-swift/ci/build-stats.py`：打包、截图检查、TestFlight 三条工作流都写 `build-stats.json`，附件叫 `build-stats`（留 90 天），摘要最后加一张「数字表」。只放数字：IPA 和 App 解压后多大、逻辑测试、短信和通知的样本测试、编的截图样本几笔直接记对、截图检查标红几样。没有的项写「没跑」「没量」和为什么。
+- TestFlight 工作流：
+  - 上传前先跑逻辑测试，没过就不传；
+  - IPA 大小是把归档里的 App 照 IPA 的样子打成 zip 量的（Xcode 直接上传，本机没有那个 IPA）；
+  - 截图检查写这个提交以前最近一次的结果，上传任务加了 `actions: read`。
+  三条工作流的触发条件都没动；数字表没写成不让工作流失败。
+- `testMadeUpSamples` 设了 `BK_STATS_DIR` 时把笔数写进文件（`--parallel` 下通过的测试不打印），`test.sh` 设这个变量；`ui-snapshots-summary.py` 写 `ui-snapshots-counts.json`。
+- `check-local.sh` 跑完真实截图样本，把几档笔数写进工作区根目录 `screenshot-samples/last-run.txt`（不进任何仓库，不抄每一笔）。
+- CHANGELOG「怎么写」加了「数字」一行；`quality/ci.md` 加了「数字表」一节；INDEX、项目画像跟着改。
+- AGENTS.md「提交和推送」加一条：只 add 自己改的文件，不用 `git add -A`、`git add .`、`git commit -a`；别的对话没提交的改动不加、不还原。试题 T14（新题，工作区根目录）通过。
+- 验证：
+  - 本机 `check-local.sh` 通过（BKCore 454 个测试），`last-run.txt` 写出来了；
+  - `build-stats.py` 用编的输入跑了三种，TestFlight 那种连上 GitHub，真找到了第 17 次截图检查；
+  - Docker 里单跑 `testMadeUpSamples`，写出「24 24」。
+- 没验证：三条工作流里还没真跑过（这次推送会跑打包和截图检查，TestFlight 等下次发）；TestFlight 多跑测试要多花几分钟，没量。
+
 ## 2026-12-15：真机验证 361：删光截图模板后，零钱提现到卡自动合成转帐
 
 - 用户在构建 361 上把截图模板全删了，微信零钱提现到银行卡：截图和卡上的通知自动合成了一笔转帐。记进了[截图计划](../plans/screenshot-recognition.md) R07。只改了文档，没跑 `check-local.sh`。

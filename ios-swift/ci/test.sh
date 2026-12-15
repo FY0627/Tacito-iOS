@@ -37,6 +37,8 @@ if [[ "${CORE_TESTS:-1}" == "0" ]]; then
 fi
 
 echo "== swift test (macOS host)"
+# 测试往这里写数字表要的数（编的截图样本几笔直接记对），ci/build-stats.py 读
+export BK_STATS_DIR="$OUT/stats"
 STATUS=0
 run_logged "$OUT/logs/swift-test.log" \
   bash -c 'cd "$1" && swift test --parallel --xunit-output "$2"' _ "$PACKAGE_DIR" "$OUT/results/swift-test.xml" || STATUS=$?

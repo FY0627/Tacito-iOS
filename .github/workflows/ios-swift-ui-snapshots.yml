@@ -92,3 +92,19 @@ jobs:
       - name: Summary and verdict
         if: ${{ !cancelled() }}
         run: python3 ios-swift/ci/ui-snapshots-summary.py "$OUT"
+
+      # 数字表（工作区 W7 计划 R10）：标红几样、只数的几处，写进 build-stats.json。上一步标红时也跑
+      - name: Build stats
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 ios-swift/ci/build-stats.py "$OUT" ui-snapshots || echo "::warning title=Stats::数字表没写成"
+
+      - name: Upload build stats
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-stats
+          path: ci-out/build-stats.json
+          if-no-files-found: warn
+          retention-days: 90

@@ -26,6 +26,10 @@ jobs:
     env:
       OUT: ${{ github.workspace }}/ci-out
       XCODE_APP: ${{ inputs.xcode_app }}
+    # 数字表要到 GitHub 上找最近一次截图检查（只读，工作区 W7 计划 R10）
+    permissions:
+      contents: read
+      actions: read
     # 上传用的构建号传给 tag 任务。只重跑失败的 tag 任务时，这个任务不重跑，tag 照旧用第一次上传的那个数
     outputs:
       build: ${{ steps.build.outputs.number }}
@@ -39,6 +43,10 @@ jobs:
 
       - name: Toolchain
         run: bash ios-swift/ci/toolchain.sh "$OUT"
+
+      # 数字表要这个提交的测试数（工作区 W7 计划 R10）；测试没过就不传
+      - name: Core business tests
+        run: bash ios-swift/ci/test.sh "$OUT"
 
       - name: Archive and upload
         id: upload
@@ -66,6 +74,33 @@ jobs:
             cat "$OUT/toolchain.txt" 2>/dev/null || echo "toolchain.txt missing"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # 数字表：CHANGELOG 每一节的「数字」从这里抄。传上去的 IPA 是 Xcode 直接上传的，本机没有，
+      # 所以把归档里的 App 照 IPA 的样子打成 zip 量大小。没写成不算这次失败（tag 任务还要跑）
+      - name: Build stats
+        if: success()
+        continue-on-error: true
+        env:
+          BUILD_NUMBER: ${{ steps.build.outputs.number }}
+          GH_TOKEN: ${{ github.token }}
+          STATS_LOOKUP_UI: "1"
+        run: |
+          APP=$(ls -d "$OUT"/REC.xcarchive/Products/Applications/*.app | head -n 1)
+          mkdir -p "$OUT/stats-ipa/Payload"
+          ditto "$APP" "$OUT/stats-ipa/Payload/$(basename "$APP")"
+          (cd "$OUT/stats-ipa" && zip -qry measured.ipa Payload)
+          STATS_APP="$APP" STATS_IPA="$OUT/stats-ipa/measured.ipa" python3 ios-swift/ci/build-stats.py "$OUT" testflight \
+            || echo "::warning title=Stats::数字表没写成"
+
+      - name: Upload build stats
+        if: success()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-stats
+          path: ci-out/build-stats.json
+          if-no-files-found: warn
+          retention-days: 90
 
       - name: Upload logs
         if: always()

@@ -80,7 +80,7 @@ App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 W
 ## 交付
 
 - 推到 `ios-swift` 后 CI 打出未签名的 IPA，用 iLoader 装到手机上。（[安装指南](../guides/ios-swift-windows-iloader.md)、[ADR 0016](../decisions/0016-ios-swift-iloader.md)）
-- TestFlight 有单独的工作流，只能手动运行。上传成功后自动在那个提交上打 tag `testflight/<构建号>`，11–351 已经补上。版本号一直是 0.1.0。（`.github/workflows/ios-swift-testflight.yml`、[ADR 0023](../decisions/0023-ios-swift-testflight.md)、[CHANGELOG](../../CHANGELOG.md)）
+- TestFlight 有单独的工作流，只能手动运行。先跑逻辑测试，没过就不传；上传成功后写一张数字表（附件 `build-stats`），再自动在那个提交上打 tag `testflight/<构建号>`，11–351 已经补上。版本号一直是 0.1.0。（`.github/workflows/ios-swift-testflight.yml`、[ADR 0023](../decisions/0023-ios-swift-testflight.md)、[CHANGELOG](../../CHANGELOG.md)）
 - 这台电脑装了 `gh`，已登录。连 GitHub 常断，推不上去就再推一次。（2026-12-14 `gh auth status`）
 
 ## 还不知道或还没做的

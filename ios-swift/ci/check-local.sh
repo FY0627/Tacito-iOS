@@ -23,6 +23,8 @@ fi
 PKG="$(pwd)/ios-swift/Packages/BKCore"
 # 截图的真实样本只在本机：工作区根目录的 screenshot-samples/（哪个仓库都不进），有就挂进去跑（截图计划 R02）
 SAMPLES="$(pwd)/../screenshot-samples"
+SAMPLES_DIR="$SAMPLES"
+STARTED="$(mktemp)"
 HAS_SAMPLES=""
 [ -f "$SAMPLES/samples.json" ] && HAS_SAMPLES=1
 if command -v cygpath >/dev/null 2>&1; then
@@ -38,10 +40,22 @@ if [ -n "$HAS_SAMPLES" ]; then
 fi
 docker run --rm -v "$PKG:/pkg" ${EXTRA[@]+"${EXTRA[@]}"} -w /pkg bk-swift swift test
 
+# 真实截图样本的识别率：只把几档的笔数抄进 last-run.txt，不抄每一笔（工作区 W7 计划 R10）。写 CHANGELOG 的「数字」时用
+if [ -n "$HAS_SAMPLES" ] && [ "$SAMPLES_DIR/report.txt" -nt "$STARTED" ]; then
+  DIRTY=""
+  [ -n "$(git status --porcelain -- ios-swift)" ] && DIRTY="（ios-swift 里有没提交的改动）"
+  {
+    echo "$(date '+%Y-%m-%d %H:%M') 提交 $(git rev-parse --short HEAD)$DIRTY"
+    sed '/^== 每一笔/,$d' "$SAMPLES_DIR/report.txt"
+  } > "$SAMPLES_DIR/last-run.txt"
+  echo "真实截图样本的笔数写进了工作区根目录的 screenshot-samples/last-run.txt"
+fi
+rm -f "$STARTED"
+
 cat <<'MSG'
 == 本机检查都通过了。没覆盖的：
 - App 和两个扩展的编译、IPA 打包：只在 GitHub Actions 上跑，推送以后才知道
-- 界面（字有没有被切掉、动画）和性能（旧手机流畅不流畅）：要在真机上看，见 docs/guides/ios-swift-device-checklist.md
+- 界面（字有没有被切掉、动画）：要在真机上看，见 docs/guides/ios-swift-device-checklist.md；性能不专门测（ADR 0030）
 - 「不联网」查不到用 Data(contentsOf:) 读网址的写法
 说完成时，把上面这几样里这次没查的说出来。
 MSG

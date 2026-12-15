@@ -121,6 +121,25 @@ jobs:
         # 摘要没写成不算这次失败
         run: python3 ios-swift/ci/build-summary.py "$OUT" || echo "::warning title=Summary::中文摘要没写成"
 
+      # 数字表（工作区 W7 计划 R10）：IPA 多大、测试几个、样本几笔记对，写进 build-stats.json 和摘要。没写成不算这次失败
+      - name: Build stats
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          CORE: ${{ steps.changes.outputs.core }}
+          STATS_APP: ${{ github.workspace }}/ci-out/derived-app/Build/Products/Release-iphoneos/Bookkeeping.app
+        run: BUILD_NUMBER=$(( ${{ github.run_number }} + 100 )) python3 ios-swift/ci/build-stats.py "$OUT" build || echo "::warning title=Stats::数字表没写成"
+
+      - name: Upload build stats
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-stats
+          path: ci-out/build-stats.json
+          if-no-files-found: warn
+          retention-days: 90
+
       - name: Upload IPA
         if: success()
         uses: actions/upload-artifact@v7

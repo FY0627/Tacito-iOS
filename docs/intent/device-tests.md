@@ -1,6 +1,6 @@
 # 在自己的 iPhone 上跑测试（理解文档）
 
-- 状态：等回答（2026-12-15）。用户要求先写理解文档和计划、带一个探针，不动手。计划：[plans/device-tests.md](../plans/device-tests.md)（提议中）；探针的证据契约：[evidence/2026-12-15-probe-go-ios-device-tests.md](../evidence/2026-12-15-probe-go-ios-device-tests.md)
+- 状态：已答完（2026-12-15）。用户：「五个问题都照推荐。我的手机是 iOS 27.0.1。确认 R01。」探针当天做完，通了，见[探针记录](../evidence/2026-12-15-probe-go-ios-device-tests.md)；[计划](../plans/device-tests.md) R02–R05 照结果改写，提议中
 - 涉及：`ios-swift/BookkeepingUITests/`、`ios-swift/Bookkeeping.xcodeproj`、CI 工作流、[ADR 0016](../decisions/0016-ios-swift-iloader.md)（iLoader）、[ADR 0023](../decisions/0023-ios-swift-testflight.md)（TestFlight、Bundle ID）、[质量标准](../quality/standard.md) Q4、Q5
 
 ## 想要什么
@@ -33,7 +33,7 @@
 |---|---|---|
 | F1 | 这台电脑：Windows 11（10.0.26300），iTunes 12.13.11.1、Apple Mobile Device Support 20.0.0.35（服务在跑）、Bonjour 都装了；go-ios 没装；有 Node.js（go-ios 能用 npm 装）；`C:\Windows\System32` 里没有 `wintun.dll` | 2026-12-15 查注册表、服务、文件 |
 | F2 | 你的 Windows 账号是管理员，但 Claude 跑的命令没有提权（UAC）：要管理员权限的步骤得你自己点「是」或开管理员窗口 | `whoami /groups` |
-| F3 | 查的时候手机没插着，手机的 iOS 版本还不知道。App 最低支持 iOS 26.0 | 2026-12-15 查设备；`ipa-verification.txt` |
+| F3 | 手机是 iPhone 16 Pro（iPhone17,1），iOS 27.0.1（24A446），用户 12-15 回答，探针插上读到的一样。App 最低支持 iOS 26.0 | 用户回答；`ios info` |
 | F4 | go-ios 最新 v1.3.2（2026-08）。README：iOS 17 以上要先 `ios tunnel start`（写的是 `sudo`）；Windows 上要把 `wintun.dll` 放进 `C:/Windows/system32`。另有「用户态」隧道（`--userspace`、`--userspace-port`），README 没说它能不能免管理员；v1.2.0 说用户态隧道的一种传输方式要 iOS 18.2 以上 | go-ios README、Releases |
 | F5 | go-ios 有这些命令：`install`（.ipa 或 .app）、`uninstall`、`runtest`（跑 XCUITest）、`runxctest`（按 .xctestrun 跑），v1.2.0 起测试结果以 JSON 打到屏幕上；`devmode`（开发者模式）；`image auto`（自动下载、挂开发者镜像，镜像从第三方下载，PR 标题写的是 Deviceboxhq）；`fsync --app`、`file pull`（从 App 的容器里拷文件） | 同上 |
 | F6 | go-ios 还开着的问题：#875「iOS 26.7.1 上 `ios image auto` 失败」（2026-10）；#779「Windows 上 iOS 26.3 的 Wi-Fi 隧道卡住，拔 USB 会崩」；#881「iPhone 18 上挂不上开发者镜像」；#902「用户态隧道断了不会重建」（2026-12）。#785「iOS 27 beta 在 Windows 上 `image auto` 报 TSS 94」已关 | go-ios Issues |
@@ -124,12 +124,16 @@ App 不改功能，G3、G4、G7、G9 不涉及。
 
 ### 问题 1：测试版叫什么？
 
+**用户 12-15 答：照推荐**（`com.fy0627.rec.devtest`，「Tacito 测试」）。
+
 - **推荐**：Bundle ID `com.fy0627.rec.devtest`，手机上的名字「Tacito 测试」。UI 测试的 runner 跟着是 `com.fy0627.rec.devtest.UITests.xctrunner`，两个扩展是 `com.fy0627.rec.devtest.NotificationContent`、`.CategoryActivity`。
 - 其他选项：换一个后缀（比如 `.test`）、换个名字。
 - 选了会改变什么：这几个 ID 会在开发者账号里建成 App ID，建了不好删，定了别改。
 - 不回答：照推荐。
 
 ### 问题 2：探针要改开发者账号，怎么改？
+
+**用户 12-15 答：照推荐。** 探针里发现手机本来就登记在账号里，不用再登记；App ID 由 CI 的 Xcode 自动建（用的是团队的通配描述文件）。
 
 探针的第二段要在开发者账号里加这几样（[计划](../plans/device-tests.md) R01 第二段）：
 
@@ -145,11 +149,15 @@ App 不改功能，G3、G4、G7、G9 不涉及。
 
 ### 问题 3：手机现在是 iOS 几？
 
+**用户 12-15 答：iOS 27.0.1。**
+
 设置 › 通用 › 关于本机 › iOS 版本。go-ios 在 iOS 26 上有还没修的问题（F6），版本决定先试哪种隧道。
 
 - 不回答：探针第一步插上手机自己读。
 
 ### 问题 4：探针要下载的东西，同意吗？
+
+**用户 12-15 答：照推荐。** 下了 go-ios（8.8 MB）和开发者镜像（11.5 MB）；`wintun.dll` 没用上。另外挂镜像要信任 Apple Root CA，用户说「如果有需要的话，就直接加就行了」，加给了当前用户。
 
 - go-ios v1.3.2 的 Windows 版：从 GitHub 上的官方发布页下（几十 MB，具体大小下之前告诉你），放在 `C:\Users\<你>\tools\go-ios\`，不进仓库；
 - 开发者镜像：`ios image auto` 自己从第三方下载（F5），挂到手机上，跑开发版要用；
@@ -158,6 +166,8 @@ App 不改功能，G3、G4、G7、G9 不涉及。
 - 不回答：不下载，探针做不了。
 
 ### 问题 5：测试版的包怎么传？
+
+**用户 12-15 答：照推荐。** 用户运行一条命令生成随机密码、存进 Secret；电脑上那份改用 Windows 的 DPAPI 加密存文件（读凭据管理器要多写代码），只有这个 Windows 账号解得开。
 
 测试版的包里带着这台手机的 UDID 和你开发者账号的名字（F16），公开仓库的 artifact 登录 GitHub 的人都能下。
 

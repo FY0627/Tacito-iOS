@@ -136,7 +136,7 @@ md(f"| 逻辑测试（macOS） | {host_result} | {host_why} |")
 md(f"| 逻辑测试（iOS 模拟器） | {sim_result} | {sim_why} |")
 md(f"| 编译 Release | {result_text(outcome('BUILD'))} | — |")
 md(f"| 打包、校验 IPA | {result_text(outcome('PACKAGE'))} | — |")
-icons_why = "改了图标" if icons else "这次没改图标"
+icons_why = "改了图标、预览脚本或这条工作流" if icons else "图标、预览脚本、这条工作流都没改"
 md(f"| 图标预览 | {result_text(outcome('ICONS'))} | {icons_why} |")
 
 # 3. 逻辑测试

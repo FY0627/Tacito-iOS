@@ -151,7 +151,7 @@ elif env("STATS_LOOKUP_UI") == "1":
 elif kind == "ui-snapshots":
     stats["ui_snapshots"] = "没量：ui-snapshots-summary.py 没写出 ui-snapshots-counts.json"
 else:
-    stats["ui_snapshots"] = "没跑：截图检查是另一条工作流（iOS Swift UI Snapshots），只在改了界面时跑"
+    stats["ui_snapshots"] = "没跑（这条工作流不截图）：截图检查是另一条工作流（iOS Swift UI Snapshots），只在改了界面时跑，结果看它那次的数字表"
 
 os.makedirs(out, exist_ok=True)
 with open(path("build-stats.json"), "w", encoding="utf-8") as f:

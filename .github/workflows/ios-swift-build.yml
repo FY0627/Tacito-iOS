@@ -50,61 +50,76 @@ jobs:
           fetch-depth: 0
 
       # 只改 App 界面时不跑核心业务测试，图标没改不渲染预览（ci/changes.sh）
+      # 每一步记下几秒（写进 $OUT/timings.txt），最后的中文摘要（ci/build-summary.py）用；没过的那一步不记
       - name: What changed
         id: changes
-        run: bash ios-swift/ci/changes.sh "${{ github.event_name == 'push' && github.event.before || '' }}" "$GITHUB_SHA"
+        run: |
+          mkdir -p "$OUT"; start=$(date +%s)
+          bash ios-swift/ci/changes.sh "${{ github.event_name == 'push' && github.event.before || '' }}" "$GITHUB_SHA"
+          echo "changes	$(( $(date +%s) - start ))" >> "$OUT/timings.txt"
 
       - name: Toolchain
-        run: bash ios-swift/ci/toolchain.sh "$OUT"
+        id: toolchain
+        run: |
+          start=$(date +%s)
+          bash ios-swift/ci/toolchain.sh "$OUT"
+          echo "toolchain	$(( $(date +%s) - start ))" >> "$OUT/timings.txt"
 
       # macOS 主机上跑一遍；iOS 模拟器那一遍只有手动触发时勾选才跑
       - name: Core business tests
+        id: tests
         env:
           CORE_TESTS: ${{ steps.changes.outputs.core == 'true' && '1' || '0' }}
           SIMULATOR_TESTS: ${{ inputs.simulator_tests && '1' || '0' }}
-        run: bash ios-swift/ci/test.sh "$OUT"
+        run: |
+          start=$(date +%s)
+          bash ios-swift/ci/test.sh "$OUT"
+          echo "tests	$(( $(date +%s) - start ))" >> "$OUT/timings.txt"
 
       # 这个仓库的运行次数从 1 开始，之前的版本是在旧仓库构建的：加 100，构建号不会变小
       - name: Build Release iphoneos arm64 (unsigned)
-        run: bash ios-swift/ci/build-device.sh "$OUT" "$(( ${{ github.run_number }} + 100 ))"
+        id: build
+        run: |
+          start=$(date +%s)
+          bash ios-swift/ci/build-device.sh "$OUT" "$(( ${{ github.run_number }} + 100 ))"
+          echo "build	$(( $(date +%s) - start ))" >> "$OUT/timings.txt"
 
       - name: Package and verify IPA
         id: package
         run: |
-          mkdir -p "$OUT/logs"
+          mkdir -p "$OUT/logs"; start=$(date +%s)
           set -o pipefail
           bash ios-swift/ci/package-ipa.sh "$OUT" 2>&1 | tee "$OUT/logs/package-ipa.log"
+          echo "package	$(( $(date +%s) - start ))" >> "$OUT/timings.txt"
 
       - name: App icon check and preview
+        id: icons
         if: success() && steps.changes.outputs.icons == 'true'
-        run: bash ios-swift/ci/icon-preview.sh "$OUT"
+        run: |
+          start=$(date +%s)
+          bash ios-swift/ci/icon-preview.sh "$OUT"
+          echo "icons	$(( $(date +%s) - start ))" >> "$OUT/timings.txt"
 
       - name: Report errors as annotations
         if: failure()
         run: bash ios-swift/ci/annotate-failure.sh "$OUT"
 
+      # 中文摘要：跑了什么、逻辑测试多少个、每步几秒、IPA（docs/plans/ci-report.md R04）。只写摘要，不判对错
       - name: Job summary
         if: ${{ !cancelled() }}
-        run: |
-          {
-            echo "## iOS Swift build"
-            echo
-            echo "- Commit: \`${GITHUB_SHA}\`"
-            echo "- Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-            echo
-            echo '```'
-            cat "$OUT/toolchain.txt" 2>/dev/null || echo "toolchain.txt missing"
-            echo '```'
-            if [ -f "$OUT/ipa/build-info.txt" ]; then
-              echo "### IPA"
-              echo '```'
-              cat "$OUT/ipa/build-info.txt"
-              echo '```'
-              echo '```'
-              cat "$OUT/ipa-verification.txt"
-              echo '```'
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          CORE: ${{ steps.changes.outputs.core }}
+          ICONS: ${{ steps.changes.outputs.icons }}
+          SIMULATOR_TESTS: ${{ inputs.simulator_tests && '1' || '0' }}
+          RUN_NUMBER: ${{ github.run_number }}
+          OUTCOME_CHANGES: ${{ steps.changes.outcome }}
+          OUTCOME_TOOLCHAIN: ${{ steps.toolchain.outcome }}
+          OUTCOME_TESTS: ${{ steps.tests.outcome }}
+          OUTCOME_BUILD: ${{ steps.build.outcome }}
+          OUTCOME_PACKAGE: ${{ steps.package.outcome }}
+          OUTCOME_ICONS: ${{ steps.icons.outcome }}
+        # 摘要没写成不算这次失败
+        run: python3 ios-swift/ci/build-summary.py "$OUT" || echo "::warning title=Summary::中文摘要没写成"
 
       - name: Upload IPA
         if: success()

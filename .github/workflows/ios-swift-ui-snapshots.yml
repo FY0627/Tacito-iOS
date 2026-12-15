@@ -71,6 +71,8 @@ jobs:
           if [[ -x "$OUT/tools/contact-sheet" ]]; then sheet=("$OUT/tools/contact-sheet"); else sheet=(swift ios-swift/ci/contact-sheet.swift); fi
           "${sheet[@]}" "$OUT/snapshots" "$OUT/sheets" || echo "::warning title=Sheets::拼图失败"
           echo "sheets	$(( $(date +%s) - start ))" >> "$OUT/timings.txt"
+          # 摘要那一步用它算上传花了几秒
+          date +%s > "$OUT/upload-start"
 
       - name: Upload snapshots
         if: ${{ !cancelled() }}

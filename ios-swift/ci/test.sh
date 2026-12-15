@@ -28,6 +28,8 @@ mkdir -p "$OUT/logs" "$OUT/results"
 
 # 分层约束和「不联网」：跟本机的 check-local.sh 用同一段脚本
 bash ios-swift/ci/source-checks.sh || exit 1
+# 给中文摘要（build-summary.py）看：源码检查过了
+echo ok > "$OUT/logs/source-checks.ok"
 
 if [[ "${CORE_TESTS:-1}" == "0" ]]; then
   echo "::notice title=Tests::这次没有改 BKCore，跳过核心业务测试"

@@ -631,6 +631,67 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
+    /// 支付宝账单详情：余额宝转出到自己的卡
+    let alipayYuebaoToCard = """
+    余额宝 >
+    -500.00
+    交易成功
+    商品说明  余额宝-转出到银行卡
+    到账银行卡  招商银行储蓄卡(0427)
+    创建时间  2026-10-24 13:00:00
+    账单分类  投资理财  >
+    """
+
+    /// 转出到卡也是自己的钱挪走，记成转出、不算支出（用户 12-15）；写的卡已添加，卡上的通知没来也先算转帐
+    func testYuebaoWithdrawalToCardAloneIsATransferOut() async throws {
+        let backend = try makeBackend()
+        let yuebao = try await addAlipay(backend, name: "余额宝")
+        try await addCard(backend)
+        _ = try await backend.ingestScreenshot(text: alipayYuebaoToCard, capturedAt: now)
+        let rows = try await backend.records(accountID: yuebao.id)
+        let record = try XCTUnwrap(rows.first?.record)
+        XCTAssertEqual(record.direction, .outflow)
+        XCTAssertEqual(record.kind, .transferOut)
+        XCTAssertEqual(record.entryType, .transfer, "不算支出")
+        XCTAssertNotNil(record.transferGroupID)
+        let stats = try await backend.monthStats(year: 2026, month: 10)
+        XCTAssertEqual(stats.currencies.first?.expenseMinor ?? 0, 0)
+    }
+
+    func testYuebaoWithdrawalMergesWithTheCardCreditEitherOrder() async throws {
+        let sms = "【招商银行】您尾号0427的储蓄卡10月24日13:01支付宝收入人民币500.00元"
+        for screenshotFirst in [true, false] {
+            let backend = try makeBackend()
+            let yuebao = try await addAlipay(backend, name: "余额宝")
+            let card = try await addCard(backend)
+            if screenshotFirst { _ = try await backend.ingestScreenshot(text: alipayYuebaoToCard, capturedAt: at(13, 2)) }
+            _ = try await backend.ingest(IngestRequest(text: sms, source: .auto, receivedAt: at(13, 1, 30)))
+            if !screenshotFirst { _ = try await backend.ingestScreenshot(text: alipayYuebaoToCard, capturedAt: at(13, 2)) }
+            let outRows = try await backend.records(accountID: yuebao.id)
+            let intoRows = try await backend.records(accountID: card.id)
+            let out = try XCTUnwrap(outRows.first?.record, "screenshotFirst=\(screenshotFirst)")
+            let into = try XCTUnwrap(intoRows.first?.record, "screenshotFirst=\(screenshotFirst)")
+            XCTAssertEqual(out.kind, .transferOut, "screenshotFirst=\(screenshotFirst)")
+            XCTAssertEqual(into.kind, .transferIn, "卡上那笔不算收入，screenshotFirst=\(screenshotFirst)")
+            XCTAssertNotNil(out.transferGroupID)
+            XCTAssertEqual(out.transferGroupID, into.transferGroupID, "screenshotFirst=\(screenshotFirst)")
+        }
+    }
+
+    /// 零钱通转出到卡照余额宝一样
+    func testLingqiantongWithdrawalToCardIsATransferOut() async throws {
+        let backend = try makeBackend()
+        let fund = try await addWechat(backend, name: "零钱通")
+        try await addCard(backend)
+        _ = try await backend.ingestScreenshot(
+            text: "零钱通转出-到招商银行(0427)\n-360.00\n当前状态  已到账\n到账银行卡  招商银行(0427)\n转出时间  2026年10月24日 13:00:00", capturedAt: now
+        )
+        let rows = try await backend.records(accountID: fund.id)
+        let record = try XCTUnwrap(rows.first?.record)
+        XCTAssertEqual(record.kind, .transferOut)
+        XCTAssertEqual(record.entryType, .transfer)
+    }
+
     // MARK: 截图和通知自动合成转帐（截图计划 R07）
 
     /// 银行 App 的转账记录：从自己的 0427 转到自己的 6621，收款账户写了卡号

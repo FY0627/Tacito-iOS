@@ -7,7 +7,7 @@
 | 关键词 | 文档 | 代码 |
 |---|---|---|
 | 现在做到哪、下一步、还没验证什么 | [progress/STATUS.md](progress/STATUS.md) | — |
-| 质量标准：App 承诺的五件事（数据不丢、金额算对、不联网、旧手机流畅、字不被切掉），每件怎么查；改了界面时 CI 截首页、统计查字被切掉、标红，哪些文件算界面、对比度白名单 | [quality/standard.md](quality/standard.md)、[探针](evidence/2026-12-13-probe-ui-snapshots.md)、[安全网计划](plans/app-layer-safety-net.md) R10 | `ios-swift/ci/{source-checks,test}.sh`、`.github/workflows/ios-swift-ui-snapshots.yml`、`ios-swift/ci/ui-snapshots*`、`ios-swift/BookkeepingUITests/`、`BKCore/Sources/DemoFixture/` |
+| 质量标准：App 承诺的四件事（数据不丢、金额算对、不联网、字不被切掉；Q4 旧手机流畅 12-15 删了），每件怎么查；改了界面时 CI 截首页、统计查字被切掉、标红，哪些文件算界面、对比度白名单 | [quality/standard.md](quality/standard.md)、[探针](evidence/2026-12-13-probe-ui-snapshots.md)、[安全网计划](plans/app-layer-safety-net.md) R10 | `ios-swift/ci/{source-checks,test}.sh`、`.github/workflows/ios-swift-ui-snapshots.yml`、`ios-swift/ci/ui-snapshots*`、`ios-swift/BookkeepingUITests/`、`BKCore/Sources/DemoFixture/` |
 | 本机总检查、改完怎么验证、它不覆盖什么 | [agents/project-profile.md](agents/project-profile.md)「命令」「验证基线」 | `ios-swift/ci/check-local.sh` |
 | 项目画像：是什么、技术栈、目录、命令、文档放哪 | [agents/project-profile.md](agents/project-profile.md) | — |
 | 产品承诺「少记账，多省心」、不做清单（N1–N7） | [product/promise.md](product/promise.md) | — |
@@ -50,6 +50,7 @@
 | 更新日志：每个 TestFlight 构建改了什么、对应哪个提交；tag `testflight/<构建号>`；版本号什么时候改 | [CHANGELOG.md](../CHANGELOG.md) | `.github/workflows/ios-swift-testflight.yml` |
 | CI、IPA、iLoader 安装与续签 | [guides/ios-swift-windows-iloader.md](guides/ios-swift-windows-iloader.md)、[0009](decisions/0009-ios-swift-ci-sideloadly.md)、[0016](decisions/0016-ios-swift-iloader.md) | `.github/workflows/ios-swift-build.yml`、`ios-swift/ci/` |
 | TestFlight、Bundle ID、隐私清单；不点手机自动安装（探针，没测） | [0023](decisions/0023-ios-swift-testflight.md)、[探针](evidence/2026-12-13-probe-auto-install.md) | `.github/workflows/ios-swift-testflight.yml`、`ios-swift/ci/archive-upload.sh` |
+| 支持哪些 iPhone、部署目标、性能测不测 | [0030](decisions/0030-ios-swift-supported-iphones.md) | `ios-swift/Bookkeeping.xcodeproj/project.pbxproj`（`IPHONEOS_DEPLOYMENT_TARGET`） |
 | 为什么选 X 不选 Y；写 ADR 的模板（why / reject / revisit when） | [decisions/](decisions/README.md)（文件名就是标题） | — |
 | Flutter 旧版：架构、同步、截图记账、开发环境（只留着查历史） | [archive/flutter/](archive/flutter/) | 私有旧仓库（[0015](decisions/0015-ios-swift-default-branch.md)） |
 

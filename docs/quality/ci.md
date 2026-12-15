@@ -87,7 +87,7 @@ BKCore 的测试，2026-12-14 第 246 次是 461 个：数据库层 20 个、业
 
 ## 不测的
 
-- App 在真机上的样子、快慢、动画（[质量标准](standard.md) Q4）：要在手机上看，方法见[真机清单](../guides/ios-swift-device-checklist.md)。
+- App 在真机上的样子、动画：要在手机上看，方法见[真机清单](../guides/ios-swift-device-checklist.md)。快慢不专门测（[ADR 0030](../decisions/0030-ios-swift-supported-iphones.md)）。
 - 首页和统计以外的页面（卡包、记一笔、设置……）没有截图检查。
 - iPhone 16 Pro 以外的机型。
 - 截图里字被裁掉一半、没有省略号；位置不对、间距怪；好不好看。要看图。

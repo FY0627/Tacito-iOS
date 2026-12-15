@@ -8,7 +8,7 @@
 
 - 本地优先的记账 App，叫 Tacito（2026-11-19 改名，图标是卷饼）。iOS 原生 Swift，默认分支 `ios-swift`，公开仓库。（工作区根目录的 AGENTS.md、`git remote`）
 - **没有服务器**：数据存在手机本地的 SQLite 里。现在没有多设备同步，换手机靠导出、导入。「扫码配对 + 局域网直传」是 Flutter 旧版的设计。（[ADR 0019](../decisions/0019-ios-swift-export-and-import.md)、[ADR 0004](../decisions/0004-sync-qr-lan.md)）
-- **低端机优先**：目标设备包括 2020 年左右的 60Hz 手机，性能、资源占用和稳定性优先于视觉效果。（[质量标准](../quality/standard.md) Q4）
+- **机型**：只支持能装 iOS 27 的 iPhone（iPhone 11、SE 第二代起，跟 iOS 26 一样），部署目标 iOS 26.0。开发只有一台 iPhone 16 Pro，性能不专门测。（[ADR 0030](../decisions/0030-ios-swift-supported-iphones.md)、`project.pbxproj`）
 - 这个仓库只有 `ios-swift` 一个分支（审核时临时开的 `review/<名字>` 除外）。早期的 Flutter 骨架和前端原型留在私有的旧仓库。（[ADR 0015](../decisions/0015-ios-swift-default-branch.md)）
 
 ## 技术栈
@@ -55,7 +55,7 @@ App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 W
 - 模拟器测试默认不跑，只在手动运行工作流时勾选才跑。（`ci/test.sh`）
 - 改了界面相关的文件（清单见[安全网计划](../plans/app-layer-safety-net.md) R10）时，另一个工作流同时在模拟器上截首页、统计 24 张图，查出屏幕、叠字、金额被截断等，有问题就标红；也能在 Actions 页面手动跑。整个 job 15–21 分钟。（`ios-swift-ui-snapshots.yml`、`ci/ui-snapshots.sh`、`ci/ui-snapshots-summary.py`）
 - 两个工作流跑完，Actions 页面上有中文摘要（`ci/build-summary.py`、`ci/ui-snapshots-summary.py`）。每一步、每个检查代号写给人看的说明在 [quality/ci.md](../quality/ci.md)。（2026-12-15）
-- 界面和性能靠真机看，方法见[真机验收清单](../guides/ios-swift-device-checklist.md)，查完没有留记录；首页、统计的字有上面的截图检查。（[质量标准](../quality/standard.md) Q4、Q5）
+- 界面靠真机看，方法见[真机验收清单](../guides/ios-swift-device-checklist.md)，查完没有留记录；性能不专门测（ADR 0030）；首页、统计的字有上面的截图检查。（[质量标准](../quality/standard.md) Q5、[ADR 0030](../decisions/0030-ios-swift-supported-iphones.md)）
 
 ## 文件放哪
 

@@ -369,9 +369,9 @@ enum ScreenshotParser {
         }
 
         let kind: TransactionKind
-        // 卡和余额宝、零钱通之间：从卡转入是自己的钱挪过来，记成转入（写了的卡已添加时先算转帐，`IngestEngine.linkTransfer`），
-        // 不算收入；转出到卡先算支出。卡上那笔银行通知来了合成一笔转帐
-        if let fundCard { kind = fundCard.inbound ? .transferIn : .purchase }
+        // 卡和余额宝、零钱通之间是自己的钱挪来挪去（用户 12-15）：从卡转入记成转入、转出到卡记成转出，不算收入、支出。
+        // 写的卡已添加时先单边算转帐，卡上那笔银行通知来了合成一笔转帐（`IngestEngine.linkTransfer`）
+        if let fundCard { kind = fundCard.inbound ? .transferIn : .transferOut }
         else if isWithdraw { kind = .transferOut }
         else if isTopUp { kind = .transferIn }
         else if isRefund { kind = .refund }

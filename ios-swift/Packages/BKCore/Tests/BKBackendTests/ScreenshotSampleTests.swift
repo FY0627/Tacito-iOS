@@ -459,6 +459,21 @@ final class ScreenshotSampleTests: XCTestCase {
             余额宝也是货币基金  7日理财
             完成
             """)], answer: expect(26_000, "inflow", "a", "transfer")),
+            // 余额宝转出到自己的卡：算转出，不算支出；卡上的入账通知来了合成转帐（用户 12-15）
+            Group(id: "余额宝转出到卡", inputs: [
+                shot("""
+                21:05  ：！！！5G 80
+                账单详情  全部账单
+                余额宝 >
+                -420.00
+                交易成功
+                商品说明  余额宝-转出到银行卡
+                到账银行卡  农业银行储蓄卡(3815)
+                创建时间  2026-12-10 21:04:51
+                账单分类  投资理财＞
+                """, at: 0),
+                notice("动账提醒\n您尾号3815的储蓄账户12月10日21时05分收入人民币420.00元。点击查看>>", at: 1),
+            ], answer: Answer(status: "known", records: [Expected(amountMinor: 42_000, currency: "CNY", direction: "outflow", account: "a", entry: "transfer", grouped: true)])),
             // 银行 App 转到自己的另一张卡，那张卡的通知记成收入：合成转帐（R07）
             Group(id: "银行转到自己另一张卡", inputs: [
                 notice("【工商银行】您尾号0427的卡12月10日20:16收入人民币1,500.00元，余额2,100.00元。", at: 0),

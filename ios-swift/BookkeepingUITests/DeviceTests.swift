@@ -245,20 +245,24 @@ final class DeviceTests: XCTestCase {
         print("DEVICE-TEST step=\(index) name=\(name) passed=\(problems.isEmpty) seconds=\(String(format: "%.2f", seconds)) problems=\(problems.map(\.check).joined(separator: ","))")
     }
 
-    /// 按名字找要点的东西：先找 label 一样或以它开头的（卡片的 label 是「微信支付，¥…」），按钮、行、字优先；找不到再找含它的
+    /// 按名字找要点的东西：先找 label 一样的，再找以它开头的（卡片的 label 是「微信支付，¥…」），最后找含它的；
+    /// 同一种里按钮、行、字优先
     @MainActor
     private func find(_ app: XCUIApplication, _ name: String) -> XCUIElement? {
-        let starts = NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name)
-        let any = app.descendants(matching: .any).matching(starts).firstMatch
-        if any.waitForExistence(timeout: 6) {
-            for query in [app.buttons, app.cells, app.staticTexts] {
-                let element = query.matching(starts).firstMatch
+        let predicates = [
+            NSPredicate(format: "label == %@", name),
+            NSPredicate(format: "label BEGINSWITH %@", name),
+            NSPredicate(format: "label CONTAINS %@", name),
+        ]
+        // 等转场：第一种多等一会儿，后面的只看当下
+        _ = app.descendants(matching: .any).matching(predicates[2]).firstMatch.waitForExistence(timeout: 6)
+        for predicate in predicates {
+            for query in [app.buttons, app.cells, app.staticTexts, app.descendants(matching: .any)] {
+                let element = query.matching(predicate).firstMatch
                 if element.exists { return element }
             }
-            return any
         }
-        let contains = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
-        return contains.waitForExistence(timeout: 2) ? contains : nil
+        return nil
     }
 
     /// 截图的文件名用英文：Windows 上的报告、文件夹都是英文名

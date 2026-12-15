@@ -2,6 +2,14 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-15：只支持能装 iOS 27 的 iPhone，性能不专门测（计划 R01–R06 做完）
+
+- 用户确认 [plans/supported-iphones.md](../plans/supported-iphones.md) 的 R01–R06，权重改回课上的，部署目标留在 iOS 26.0。
+- 写了 [ADR 0030](../decisions/0030-ios-swift-supported-iphones.md)。质量标准 Q4 改成「已删」；AGENTS.md「低端机优先」换成「机型」，五件事改成四件；promise.md 去掉「旧手机上也顺」，N3 的理由改了；choosing.md 的 G9 改成「支持的机型都能用」，权重改回审美 15、可行性 10；项目画像、screens.md、真机清单 J7 和 B14、evidence/README、quality/ci.md、INDEX、首页计划的 G9 都跟着改了。
+- **这些改动进的是 `2982831`**：另一个对话提交「余额宝、零钱通转出」时，把这里还没提交的文档一起带进去了。内容没少，已经推上去，没改历史。这一条和计划的执行结果在本次提交里。
+- 试题 T12 通过（新的 G9、课上原样的权重）。只改了文档，没跑 `check-local.sh`。
+- 没验证：iPhone 16 Pro 以外的机型没人看。
+
 ## 2026-12-15：在自己的 iPhone 上跑测试：理解文档、计划、探针的证据契约（提议中）
 
 - 用户要 CI 编一个「测试版」（另一个 Bundle ID、演示数据、带 UI 测试、开发者账号签名），在 Windows 上用 go-ios 装到手机、跑测试，结果存到电脑上；先写理解文档和计划、带一个探针，不动手。写了[理解文档](../intent/device-tests.md)（五个问题）、[计划](../plans/device-tests.md)（R01 探针提议中，R02–R05 草稿）、[探针的证据契约](../evidence/2026-12-15-probe-go-ios-device-tests.md)。

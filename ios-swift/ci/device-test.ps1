@@ -665,13 +665,17 @@ try {
     # 没跑完也不在手机上留测试的东西
     if ($script:Installed) { try { Remove-TestApps } catch { } }
     Close-Tunnel
+    # 安装包只有占着手机的这次能删：-Check、等锁超时、手机没连就退出的，删的是别的对话正在装的
+    # （12-16 出过一次：一个对话 -Check，把另一个对话刚解出来的 runner 删了）
+    if ($script:HoldsLock) {
+        foreach ($leftover in (Join-Path $Work 'pack'), (Join-Path $Work 'download'), (Join-Path $Work 'device-test.tar.gz')) {
+            if (Test-Path $leftover) { Remove-Item -Recurse -Force $leftover -ErrorAction SilentlyContinue }
+        }
+    }
     Unlock-Phone
     try { Remove-TempBranch } catch { }
     if ($script:PushClock) { $script:Timings.fromPush = [math]::Round($script:PushClock.Elapsed.TotalSeconds, 1) }
     Remove-Item Env:DEVICE_TEST_ZIP_PASSWORD -ErrorAction SilentlyContinue
-    foreach ($leftover in (Join-Path $Work 'pack'), (Join-Path $Work 'download'), (Join-Path $Work 'device-test.tar.gz')) {
-        if (Test-Path $leftover) { Remove-Item -Recurse -Force $leftover -ErrorAction SilentlyContinue }
-    }
 }
 
 if ($script:Run -and (Test-Path $script:Run)) {

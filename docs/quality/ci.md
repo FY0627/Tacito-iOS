@@ -87,7 +87,7 @@ BKCore 的测试，2026-12-14 第 246 次是 461 个：数据库层 20 个、业
 
 ## 真机测试
 
-不是推送以后自动跑的：在 Windows 上运行 `ios-swift/ci/device-test.ps1`，它让 CI 编测试版，再装到你的 iPhone 上跑 UI 测试（[ADR 0031](../decisions/0031-ios-swift-device-tests-go-ios.md)，怎么跑见[指南](../guides/ios-swift-device-tests.md)）。手机连着时，改了界面的对话先用 `-Push` 把提交推到临时分支 `devtest/<提交号>`，在手机上测（推这种分支不触发打包和截图检查，测试版不用排队），过了再推到 `ios-swift`，提交说明末尾带「[真机测过]」，截图检查看到就跳过（AGENTS.md「验证」，用户 12-16 定）。手机没连时照旧推完就停，截图检查照旧跑，当兜底。
+不是推送以后自动跑的：在 Windows 上运行 `ios-swift/ci/device-test.ps1`，它让 CI 编测试版，再装到你的 iPhone 上跑 UI 测试（[ADR 0031](../decisions/0031-ios-swift-device-tests-go-ios.md)，怎么跑见[指南](../guides/ios-swift-device-tests.md)）。用户叫了才跑（AGENTS.md「验证」，用户 12-16 定）：平时改了界面照旧推完就停，截图检查照旧跑，当兜底。用户叫对话改了界面再在手机上测时，先用 `-Push` 把提交推到临时分支 `devtest/<提交号>`，在手机上测（推这种分支不触发打包和截图检查，测试版不用排队），过了再推到 `ios-swift`，提交说明末尾带「[真机测过]」，截图检查看到就跳过。
 
 - **CI 那一半**（`.github/workflows/ios-swift-device-test.yml`，只能手动跑，大约 6 分钟）：生成演示账本；只在 CI 那份拷贝里把 Bundle ID 换成 `com.fy0627.rec.devtest`、名字换成「Tacito 测试」；用开发者账号签开发版；查 Bundle ID；加密以后上传（留 3 天）；这次的开发证书留着（吊销了手机就不让装），吊销上一次真机测试留下的。
 - **手机那一半**（`BookkeepingUITests/DeviceTests.swift`，大约 1 分钟）：简体中文、正常字号，浅色、深色 × 首页、资产、统计、我的，一共 8 步；`-Pages` 另加的页（先点标签再按名字点，比如 `我的>分类`）每页浅色、深色各一步。每一步看页面出没出来、多久出来，查 C1、C2（跟截图检查同一套），截图；首页再看深浅色对不对。模拟器上跳过这个测试。跑完测试版和 runner 都卸掉。

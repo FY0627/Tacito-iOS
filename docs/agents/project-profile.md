@@ -47,7 +47,7 @@
 | 改了界面文字后生成翻译目录；`--check` 列出还没翻译的中文 | `python ios-swift/Localization/build_catalog.py` |
 | 看手机连没连（几秒） | `.\ios-swift\ci\device-test.ps1 -Check` |
 | 在用户的 iPhone 上跑 UI 测试（PowerShell；测 GitHub 上的 `ios-swift`，CI 要编的话约 10 分钟，编过的约 3 分钟；另加页用 `-Pages '我的>分类'`） | `.\ios-swift\ci\device-test.ps1`，见[指南](../guides/ios-swift-device-tests.md) |
-| 改了界面、还没推：先在手机上测这个提交（推到临时分支 `devtest/…` 编、测，跑完删掉），过了提交说明加「[真机测过]」再推 | `.\ios-swift\ci\device-test.ps1 -Push -Pages '<改了的页>'` |
+| 用户叫你改了界面再在手机上测（平时不跑）：推之前先测这个提交（推到临时分支 `devtest/…` 编、测，跑完删掉），过了提交说明加「[真机测过]」再推 | `.\ios-swift\ci\device-test.ps1 -Push -Pages '<改了的页>'` |
 
 App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 Windows 电脑编译不了。（`.github/workflows/ios-swift-build.yml`）真机测试也是 CI 编测试版，这台电脑用 go-ios 装、跑（[ADR 0031](../decisions/0031-ios-swift-device-tests-go-ios.md)）。
 

@@ -158,9 +158,16 @@ def report(folder):
     if public.get("app"):
         lines.append("- 测试版：%s" % public["app"])
     if public.get("commit") or timings.get("run"):
-        lines.append("- 代码：提交 `%s`，CI 第 %s 次运行%s" % (
-            public.get("commit", "?")[:7], timings.get("run", "?"),
-            "（用的是之前编好的）" if timings.get("skipBuild") else ""))
+        built = public.get("commit", "?")[:7]
+        head = (timings.get("head") or "")[:7]
+        if head and built != "?" and head != built:
+            # 用的是以前编的包：测的提交和编包的提交不一样，两个都写上，免得看成测的是旧提交
+            lines.append("- 代码：测的是 `%s` 的提交 `%s`；包是提交 `%s` 编的（CI 第 %s 次运行），之后只改了 App 和测试以外的文件" % (
+                timings.get("ref", "ios-swift"), head, built, timings.get("run", "?")))
+        else:
+            lines.append("- 代码：提交 `%s`，CI 第 %s 次运行%s" % (
+                built, timings.get("run", "?"),
+                "（用的是之前编好的）" if timings.get("skipBuild") else ""))
     if timings.get("branch"):
         lines.append("- 还没推到 ios-swift：推到临时分支 `%s` 编、测，跑完删了" % timings["branch"])
     lines.append("- 简体中文、正常字号，浅色、深色各开一次，看首页、资产、统计、我的；账本是 CI 编的演示账本")

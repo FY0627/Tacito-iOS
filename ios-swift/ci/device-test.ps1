@@ -589,6 +589,8 @@ try {
         if ($script:Git) { Invoke-Git @('fetch', '--quiet', 'origin', $Ref) | Out-Null }
     }
     if (-not $SkipBuild) {
+        $script:Timings.head = $head
+        $script:Timings.ref = $Ref
         if (-not $Rebuild) { $runId = Find-LastBuild $head }
         if (-not $runId) {
             Say ("    提交 {0} 要编：让 CI 编（大约 6 分钟，前面有别的在跑要排队）" -f $head.Substring(0, 7))

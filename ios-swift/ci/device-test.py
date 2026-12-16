@@ -161,6 +161,8 @@ def report(folder):
         lines.append("- 代码：提交 `%s`，CI 第 %s 次运行%s" % (
             public.get("commit", "?")[:7], timings.get("run", "?"),
             "（用的是之前编好的）" if timings.get("skipBuild") else ""))
+    if timings.get("branch"):
+        lines.append("- 还没推到 ios-swift：推到临时分支 `%s` 编、测，跑完删了" % timings["branch"])
     lines.append("- 简体中文、正常字号，浅色、深色各开一次，看首页、资产、统计、我的；账本是 CI 编的演示账本")
     if data.get("extraPages"):
         lines.append("- 另加的页：%s（每页浅色、深色各一步）" % "、".join("`%s`" % p for p in data["extraPages"]))
@@ -203,6 +205,8 @@ def report(folder):
             lines.append("| %s | %d |" % (label, round(timings["phases"][key])))
     if "total" in timings:
         lines.append("| **一共** | **%d** |" % round(timings["total"]))
+    if "fromPush" in timings:
+        lines += ["", "从推到临时分支到出报告 %.1f 分钟。" % (timings["fromPush"] / 60)]
     if data.get("seconds"):
         lines += ["", "手机上测试本身 %.1f 秒（开 App、点标签、截图、检查）。" % data["seconds"]]
     lines.append("")

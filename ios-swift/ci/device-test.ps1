@@ -5,6 +5,9 @@
   .\ios-swift\ci\device-test.ps1 -Check        只看手机连没连（几秒）：连着退出码 0，没连 1
   .\ios-swift\ci\device-test.ps1               测 GitHub 上最新的 ios-swift：3 天内编过、之后 App 和测试都没改，就直接用编好的
                                                （大约 3 分钟）；否则让 CI 编（一共大约 10 分钟）。再下载、装到手机上跑
+  .\ios-swift\ci\device-test.ps1 -Push         测这个文件夹现在的提交（还没推到 ios-swift 的）：推到临时分支 devtest/<提交号>，
+                                               让 CI 编它、在手机上测，跑完删掉这个分支（用户 12-16 同意自动删）。推这种分支
+                                               不触发打包和截图检查，测试版不用排在它们后面。过了再给提交说明加「[真机测过]」推到 ios-swift
   .\ios-swift\ci\device-test.ps1 -Rebuild      不管编没编过，都让 CI 重编
   .\ios-swift\ci\device-test.ps1 -SkipBuild    不编，用最近一次编好的，不管是哪个提交（CI 只留 3 天）
   .\ios-swift\ci\device-test.ps1 -Pages '我的>分类','首页>记一笔'
@@ -31,6 +34,7 @@ param(
     [switch]$Rebuild,
     [switch]$RemoveApp,
     [switch]$NoOpen,
+    [switch]$Push,
     [string]$Ref = 'ios-swift'
 )
 
@@ -51,6 +55,7 @@ $PasswordFile = Join-Path $Base 'zip-password.dpapi'
 $Work = Join-Path $Base 'work'
 $Helper = Join-Path $PSScriptRoot 'device-test.py'
 $LockFile = Join-Path $Base 'device-test.lock'
+$RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 
 $script:Udid = $null
 $script:TunnelProcess = $null
@@ -59,6 +64,9 @@ $script:IosLog = $null
 $script:GhLog = $null
 $script:ToolLog = $null
 $script:Gh = $null
+$script:Git = $null
+$script:TempBranch = $null
+$script:PushClock = $null
 $script:Python = $null
 $script:Openssl = $null
 $script:Tar = $null
@@ -163,6 +171,9 @@ function Test-Tools {
     if (-not (Test-Path $Ios)) { $missing += "go-ios（应该在 $Ios）" }
     $gh = Get-Command gh -ErrorAction SilentlyContinue
     if ($gh) { $script:Gh = $gh.Source } else { $missing += 'GitHub CLI（gh）' }
+    # git 平时只用来比两个提交改了什么（没有就问 GitHub）；-Push 要用它推临时分支
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if ($git) { $script:Git = $git.Source } elseif ($Push) { $missing += 'git' }
     $py = Get-Command python -ErrorAction SilentlyContinue
     if ($py) { $script:Python = $py.Source } else { $missing += 'Python' }
     $script:Openssl = Find-Openssl
@@ -186,7 +197,25 @@ function Find-Phone {
     if ($mode.Out -match 'false') { throw '手机上没开开发者模式：设置 › 隐私与安全性 › 开发者模式，打开后手机会重启。' }
 }
 
+# GitHub 没分到苹果电脑：排 15 分钟被取消，一步都没跑（「The job was not acquired by Runner」，12-16 碰到两次）
+function Test-NoRunner($runId) {
+    $view = Invoke-Gh @('run', 'view', "$runId", '--repo', $Repo, '--json', 'jobs')
+    if ($view.Code -ne 0) { return $false }
+    $jobs = @(($view.Out | ConvertFrom-Json).jobs)
+    return @($jobs | Where-Object { $_ -and @($_.steps).Count -gt 0 }).Count -eq 0
+}
+
 function Start-Build {
+    for ($try = 1; $try -le 2; $try++) {
+        $runId = Start-BuildRun
+        if ($runId) { return $runId }
+        Say '    GitHub 没分到苹果电脑（排了 15 分钟被取消，一步都没跑），再让 CI 编一次'
+    }
+    throw '两次都没分到苹果电脑，过一会儿再跑。'
+}
+
+# 让 CI 编一次，等它编完：编成了返回运行编号；没分到苹果电脑返回 $null；别的都报错
+function Start-BuildRun {
     $before = (Get-Date).ToUniversalTime().AddSeconds(-30)
     $runId = $null
     for ($attempt = 1; $attempt -le 3 -and -not $runId; $attempt++) {
@@ -218,6 +247,7 @@ function Start-Build {
         }
         if ($info.status -eq 'completed') {
             if ($info.conclusion -ne 'success') {
+                if (Test-NoRunner $runId) { return $null }
                 throw ("CI 没编成（{0}）：https://github.com/{1}/actions/runs/{2}" -f $info.conclusion, $Repo, $runId)
             }
             return $runId
@@ -234,6 +264,54 @@ function Test-BuildInput([string]$path) {
     return $path.StartsWith('ios-swift/')
 }
 
+function Invoke-Git([string[]]$Arguments) {
+    return Invoke-Tool -Exe $script:Git -Arguments (@('-C', $RepoRoot) + $Arguments) -Log $script:GhLog
+}
+
+# 两个提交之间改了哪些文件。两个都在本地就用 git 直接比（临时分支删了、提交说明改过的也认得）；
+# 不在本地就问 GitHub，只认 $to 在 $from 后面的。认不出返回 $null（就重编）
+function Get-ChangedFiles([string]$from, [string]$to) {
+    if ($script:Git) {
+        $a = Invoke-Git @('cat-file', '-e', "$from^{commit}")
+        $b = Invoke-Git @('cat-file', '-e', "$to^{commit}")
+        if ($a.Code -eq 0 -and $b.Code -eq 0) {
+            $d = Invoke-Git @('-c', 'core.quotepath=off', 'diff', '--name-only', $from, $to)
+            # 逗号：空的列表也原样返回，不变成 $null
+            if ($d.Code -eq 0) { return , @($d.Out -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+        }
+    }
+    $r = Invoke-Tool -Exe $script:Gh -Arguments @('api', "repos/$Repo/compare/$from...$to", '--jq', '{status: .status, files: [(.files // [])[].filename]}') -Log $script:GhLog
+    if ($r.Code -ne 0) { return $null }
+    $diff = $r.Out | ConvertFrom-Json
+    if ($diff.status -ne 'ahead') { return $null }
+    return , @($diff.files)
+}
+
+# -Push：把这个文件夹现在的提交推到临时分支 devtest/<提交号>。返回提交号
+function Push-TempBranch {
+    $env:GIT_TERMINAL_PROMPT = '0'
+    $sha = (Invoke-Git @('rev-parse', 'HEAD')).Out.Trim()
+    if ($sha -notmatch '^[0-9a-f]{40}$') { throw '读不出这个文件夹现在的提交（git rev-parse HEAD）。' }
+    $dirty = (Invoke-Git @('status', '--porcelain', '--', 'ios-swift', '.github')).Out.Trim()
+    if ($dirty) { Say '    注意：ios-swift/ 或 .github/ 下有没提交的改动，这次只测已经提交的' }
+    $branch = 'devtest/' + $sha.Substring(0, 12)
+    $script:PushClock = [Diagnostics.Stopwatch]::StartNew()
+    $r = Invoke-Git @('push', 'origin', "HEAD:refs/heads/$branch")
+    if ($r.Code -ne 0) { throw ("推到临时分支 {0} 没成功：{1}" -f $branch, $r.Err.Trim()) }
+    $script:TempBranch = $branch
+    $script:Timings.branch = $branch
+    Say ("    推到了临时分支 {0}（提交 {1}），跑完删掉" -f $branch, $sha.Substring(0, 7))
+    return $sha
+}
+
+function Remove-TempBranch {
+    if (-not $script:TempBranch) { return }
+    $r = Invoke-Git @('push', 'origin', '--delete', $script:TempBranch)
+    if ($r.Code -eq 0) { Say ("删掉了临时分支 {0}" -f $script:TempBranch) }
+    else { Say ("临时分支 {0} 没删掉，过后再删：git push origin --delete {0}" -f $script:TempBranch) }
+    $script:TempBranch = $null
+}
+
 # 最近一次编好、还没过 3 天的（CI 只留 3 天）。给了 $head：只在那次编的提交到 $head 之间没改编出来的东西时才用它
 function Find-LastBuild([string]$head) {
     $list = Invoke-Gh @('run', 'list', '--repo', $Repo, '--workflow', $Workflow, '--status', 'success',
@@ -243,11 +321,11 @@ function Find-LastBuild([string]$head) {
     if ($runs.Count -eq 0) { return $null }
     $run = $runs | Sort-Object { [datetime]$_.createdAt } -Descending | Select-Object -First 1
     if ($head -and $run.headSha -ne $head) {
-        $compare = Invoke-Gh @('api', "repos/$Repo/compare/$($run.headSha)...$head", '--jq', '{status: .status, files: [(.files // [])[].filename]}')
-        $diff = $compare.Out | ConvertFrom-Json
-        $changed = @($diff.files | Where-Object { Test-BuildInput $_ })
-        if ($diff.status -ne 'ahead' -or $changed.Count -gt 0) { return $null }
-        Say ("    上次编的提交 {0} 以后只改了 App 和测试以外的文件（{1} 个），不重编" -f $run.headSha.Substring(0, 7), @($diff.files).Count)
+        $files = Get-ChangedFiles $run.headSha $head
+        if ($null -eq $files) { return $null }
+        $changed = @($files | Where-Object { Test-BuildInput $_ })
+        if ($changed.Count -gt 0) { return $null }
+        Say ("    上次编的提交 {0} 以后只改了 App 和测试以外的文件（{1} 个），不重编" -f $run.headSha.Substring(0, 7), $files.Count)
     }
     $script:Timings.run = $run.number
     $script:Timings.skipBuild = $true
@@ -471,6 +549,7 @@ try {
         exit 0
     }
 
+    if ($Push -and ($SkipBuild -or $PSBoundParameters.ContainsKey('Ref'))) { throw '-Push 测的是这个文件夹现在的提交，不跟 -Ref、-SkipBuild 一起用。' }
     Test-Tools
     Find-Phone
     # 从编到卸都占着手机：别的对话同时跑会编新的（吊销这次的证书）、卸掉这次装的
@@ -499,9 +578,17 @@ try {
         Start-Phase 'build' '[1/8] 找最近一次编好的测试版'
         $runId = Find-LastBuild ''
         if (-not $runId) { throw '3 天内没有编好的测试版：去掉 -SkipBuild 重跑。' }
+    } elseif ($Push) {
+        Start-Phase 'build' '[1/8] 推到临时分支，看编过没有'
+        $head = Push-TempBranch
+        $Ref = $script:TempBranch
     } else {
         Start-Phase 'build' "[1/8] 看 GitHub 上 $Ref 最新的提交编过没有"
         $head = (Invoke-Gh @('api', "repos/$Repo/commits/$Ref", '--jq', '.sha')).Out.Trim()
+        # 拿到本地好直接比（没拿到就问 GitHub）
+        if ($script:Git) { Invoke-Git @('fetch', '--quiet', 'origin', $Ref) | Out-Null }
+    }
+    if (-not $SkipBuild) {
         if (-not $Rebuild) { $runId = Find-LastBuild $head }
         if (-not $runId) {
             Say ("    提交 {0} 要编：让 CI 编（大约 6 分钟，前面有别的在跑要排队）" -f $head.Substring(0, 7))
@@ -577,6 +664,8 @@ try {
     if ($script:Installed) { try { Remove-TestApps } catch { } }
     Close-Tunnel
     Unlock-Phone
+    try { Remove-TempBranch } catch { }
+    if ($script:PushClock) { $script:Timings.fromPush = [math]::Round($script:PushClock.Elapsed.TotalSeconds, 1) }
     Remove-Item Env:DEVICE_TEST_ZIP_PASSWORD -ErrorAction SilentlyContinue
     foreach ($leftover in (Join-Path $Work 'pack'), (Join-Path $Work 'download'), (Join-Path $Work 'device-test.tar.gz')) {
         if (Test-Path $leftover) { Remove-Item -Recurse -Force $leftover -ErrorAction SilentlyContinue }
@@ -606,6 +695,11 @@ if ($script:Run -and (Test-Path $script:Run)) {
     }
     Say ("一共 {0:N0} 秒。报告：{1}" -f $script:Total.Elapsed.TotalSeconds, (Join-Path $script:Run 'report.md'))
     Say ("截图：{0}" -f (Join-Path $script:Run 'screenshots'))
+    if ($script:Timings.Contains('fromPush')) {
+        Say ("从推到临时分支到出报告：{0:N1} 分钟" -f ($script:Timings.fromPush / 60))
+        if ($exitCode -eq 0) { Say '手机上过了：给最后一个提交的说明末尾加「[真机测过]」（git commit --amend），再照常推到 ios-swift。' }
+        else { Say '手机上没过：不加「[真机测过]」。改了再用 -Push 跑。' }
+    }
     if (-not $NoOpen) { Invoke-Item $script:Run }
 }
 exit $exitCode

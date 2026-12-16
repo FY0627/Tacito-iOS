@@ -146,6 +146,8 @@
 
 用户 2026-12-14 回复「确认 R10」，范围改成：只有改了界面相关的文件才截图、跑检查，其他改动照旧只走原来那套、不开模拟器；留一个手动按钮；推 `ios-swift` 还是 `review/` 都按这个规则。
 
+12-16 用户又加了一条（「这个 CI 触发的改动我同意」）：推送的最后一个提交说明带「[真机测过]」就跳过截图检查，这次改动已经在用户的 iPhone 上测过（[ADR 0031](../decisions/0031-ios-swift-device-tests-go-ios.md)）。手机没连、没带标记的照旧跑。
+
 - 做法：把探针分支上的东西搬进 `ios-swift`，加一个工作流 `ios-swift-ui-snapshots.yml`，跟现在的构建同时跑，各占一台机器。
   - 搬进来的：UI 测试 target `BookkeepingUITests`、BKCore 里生成演示账本的 `DemoFixture`（不进 App），`ios-swift/ci/` 下的截图（`ui-snapshots.sh`）、文字识别（`ocr-ellipsis.swift`）、拼图（`contact-sheet.swift`）、判标红（`ui-snapshots-summary.py`）。
   - 出 24 张图和两张拼图，放进运行的诊断产物，留 14 天。

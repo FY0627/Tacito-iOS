@@ -8,7 +8,7 @@
 
 | | 打包（iOS Swift Build） | 截图检查（iOS Swift UI Snapshots） |
 |---|---|---|
-| 什么时候跑 | 推到 `ios-swift` 或 `review/…` 分支、改了 `ios-swift/` 下面的文件；开 PR；在 Actions 页面手动跑 | 推到同样的分支、改了界面相关的文件（清单在工作流文件开头，为什么是这些见[安全网计划](../plans/app-layer-safety-net.md) R10）；手动跑 |
+| 什么时候跑 | 推到 `ios-swift` 或 `review/…` 分支、改了 `ios-swift/` 下面的文件；开 PR；在 Actions 页面手动跑 | 推到同样的分支、改了界面相关的文件（清单在工作流文件开头，为什么是这些见[安全网计划](../plans/app-layer-safety-net.md) R10）；手动跑。最后一个提交说明带「[真机测过]」的推送跳过（12-16 起，见下面「真机测试」） |
 | 只改文档 | 不跑 | 不跑 |
 | 在哪跑 | GitHub 的苹果电脑（macOS 27、Xcode 27，Apple 芯片，3 核） | 同一种，另一台，跟打包同时跑 |
 | 一般多久 | 3–7 分钟 | 15–21 分钟 |
@@ -18,7 +18,7 @@
 
 还有两条只能手动跑的：TestFlight（不跑测试，见 [ADR 0023](../decisions/0023-ios-swift-testflight.md)），和编真机测试版的那条（见下面「真机测试」）。
 
-时间不算排队：GitHub 的机器不够时要等，第 15 次截图检查等了 10 分钟才开始。
+时间不算排队：GitHub 的机器不够时要等，第 15 次截图检查等了 10 分钟才开始。12-16 有一次截图检查跑了 24 分钟，同时排着的打包和真机测试版等了 15 分钟都没分到机器，被 GitHub 取消（「The job was not acquired by Runner」）。
 
 ## 打包那条，每一步做什么
 
@@ -87,7 +87,7 @@ BKCore 的测试，2026-12-14 第 246 次是 461 个：数据库层 20 个、业
 
 ## 真机测试
 
-不是推送以后自动跑的：在 Windows 上运行 `ios-swift/ci/device-test.ps1`，它让 CI 编测试版，再装到你的 iPhone 上跑 UI 测试（[ADR 0031](../decisions/0031-ios-swift-device-tests-go-ios.md)，怎么跑见[指南](../guides/ios-swift-device-tests.md)）。手机连着时，改了界面的对话推完自己跑（AGENTS.md「验证」）；没连时上面的截图检查兜底，它的触发没动。
+不是推送以后自动跑的：在 Windows 上运行 `ios-swift/ci/device-test.ps1`，它让 CI 编测试版，再装到你的 iPhone 上跑 UI 测试（[ADR 0031](../decisions/0031-ios-swift-device-tests-go-ios.md)，怎么跑见[指南](../guides/ios-swift-device-tests.md)）。手机连着时，改了界面的对话先用 `-Push` 把提交推到临时分支 `devtest/<提交号>`，在手机上测（推这种分支不触发打包和截图检查，测试版不用排队），过了再推到 `ios-swift`，提交说明末尾带「[真机测过]」，截图检查看到就跳过（AGENTS.md「验证」，用户 12-16 定）。手机没连时照旧推完就停，截图检查照旧跑，当兜底。
 
 - **CI 那一半**（`.github/workflows/ios-swift-device-test.yml`，只能手动跑，大约 6 分钟）：生成演示账本；只在 CI 那份拷贝里把 Bundle ID 换成 `com.fy0627.rec.devtest`、名字换成「Tacito 测试」；用开发者账号签开发版；查 Bundle ID；加密以后上传（留 3 天）；这次的开发证书留着（吊销了手机就不让装），吊销上一次真机测试留下的。
 - **手机那一半**（`BookkeepingUITests/DeviceTests.swift`，大约 1 分钟）：简体中文、正常字号，浅色、深色 × 首页、资产、统计、我的，一共 8 步；`-Pages` 另加的页（先点标签再按名字点，比如 `我的>分类`）每页浅色、深色各一步。每一步看页面出没出来、多久出来，查 C1、C2（跟截图检查同一套），截图；首页再看深浅色对不对。模拟器上跳过这个测试。跑完测试版和 runner 都卸掉。
@@ -96,6 +96,7 @@ BKCore 的测试，2026-12-14 第 246 次是 461 个：数据库层 20 个、业
 ## 不测的
 
 - App 在真机上的动画、手感：要在手机上看，方法见[真机清单](../guides/ios-swift-device-checklist.md)；真机测试只截静态的图。快慢不专门测（[ADR 0030](../decisions/0030-ios-swift-supported-iphones.md)）。
+- 带「[真机测过]」的推送不跑截图检查：真机测试只看简体中文、正常字号，繁体、英文、大号字这次没看，等下一次没带标记、改了界面的推送（或者在 Actions 页面手动跑一次截图检查）才查到。
 - 首页和统计以外的页面没有截图检查。资产、我的两页，和 `-Pages` 另加的页，只在真机测试里看简体中文、正常字号；卡包开合这类动画没有。
 - iPhone 16 Pro 以外的机型。
 - 截图里字被裁掉一半、没有省略号；位置不对、间距怪；好不好看。要看图。

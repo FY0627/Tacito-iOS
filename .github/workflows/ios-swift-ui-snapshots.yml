@@ -4,6 +4,8 @@ name: iOS Swift UI Snapshots
 # 有问题就标红（判法见 ios-swift/ci/ui-snapshots-summary.py）。跟 ios-swift-build.yml 同时跑，各占一台机器。
 # 只在改了界面相关的文件时跑，其他改动只走 ios-swift-build.yml，不开模拟器；也能在 Actions 页面手动跑。
 # 「界面相关」的清单和为什么见 docs/plans/app-layer-safety-net.md R10，改下面 paths 要同步改计划。
+# 推送的最后一个提交说明里有「[真机测过]」就跳过（用户 12-16 定）：已经在用户的 iPhone 上测过
+# （ios-swift/ci/device-test.ps1 -Push），不再占苹果电脑挡着测试版编。手机没连、没测的推送照旧跑。
 on:
   workflow_dispatch:
   push:
@@ -33,13 +35,15 @@ on:
 permissions:
   contents: read
 
+# 跳过的那次单独一组：不取消前面别的推送正在跑的截图检查
 concurrency:
-  group: ios-swift-ui-snapshots-${{ github.ref }}
+  group: ios-swift-ui-snapshots-${{ github.ref }}${{ contains(github.event.head_commit.message, '[真机测过]') && '-phone' || '' }}
   cancel-in-progress: true
 
 jobs:
   snapshots:
     name: Screenshots (home, stats) and checks
+    if: ${{ !contains(github.event.head_commit.message, '[真机测过]') }}
     runs-on: xcode-27
     # 探针里 10 次跑了 11–23 分钟（同一套设置，机器快慢差很多）
     timeout-minutes: 50

@@ -138,18 +138,15 @@ final class IngestTests: XCTestCase {
         XCTAssertEqual(count, 1)
     }
 
-    func testDistinctIdenticalTextsWithDifferentReceivedTimesAreNotSilentlyMerged() async throws {
-        // 两条完全相同的短信、系统给出不同接收时间：可能是两笔真实交易，不能静默合并
+    func testDistinctIdenticalTextsWithoutBalanceAreTwoPayments() async throws {
+        // 两条一字不差、没写余额的短信：同一笔的几份来源写法总有不同，一字不差的是同一分钟付了两笔一样多的钱，
+        // 两笔都记上，不合并、也不用用户再选（用户 12-17：合成一笔漏了帐）
         let backend = try makeBackend()
         try await addAccount(backend, last4: "0427")
         let text = "您尾号0427账户10月24日14:30消费5.00元【招商银行】"
         _ = try await backend.ingest(IngestRequest(text: text, source: .sms, receivedAt: now.addingTimeInterval(-60)))
         let second = try await backend.ingest(IngestRequest(text: text, source: .sms, receivedAt: now))
-        XCTAssertEqual(second.outcome, .pending)
-        let pending = try await backend.openPendingItems()
-        XCTAssertEqual(pending.first?.reason, .possibleDuplicate)
-        // 用户确认是另一笔真实交易
-        try await backend.confirmPending(id: pending[0].id, accountID: pending[0].candidateAccountIDs[0])
+        XCTAssertEqual(second.outcome, .recorded, second.summary)
         let count = try await backend.recordCount()
         XCTAssertEqual(count, 2)
     }
@@ -839,7 +836,7 @@ final class IngestTests: XCTestCase {
     func testFullMessageAfterShortPushFillsItAndClosesHold() async throws {
         let backend = try makeBackend()
         let account = try await cmbAccount(backend)
-        _ = try await backend.ingest(IngestRequest(text: ParserSampleTests.cmbHold, source: .auto))
+        _ = try await backend.ingest(IngestRequest(text: ParserSampleTests.cmbHold, source: .auto, receivedAt: now.addingTimeInterval(-86_400)))
         let push = try await backend.ingest(IngestRequest(text: Self.cmbPush, source: .auto))
         XCTAssertEqual(push.recordedCount, 1, push.summary)
         let sms = try await backend.ingest(IngestRequest(text: ParserSampleTests.cmbCapture, source: .auto))
@@ -897,7 +894,7 @@ final class IngestTests: XCTestCase {
     func testHoldIsClosedByHandAndCanBeReopened() async throws {
         let backend = try makeBackend()
         let account = try await cmbAccount(backend)
-        _ = try await backend.ingest(IngestRequest(text: ParserSampleTests.cmbHold, source: .auto))
+        _ = try await backend.ingest(IngestRequest(text: ParserSampleTests.cmbHold, source: .auto, receivedAt: now.addingTimeInterval(-86_400)))
         _ = try await backend.ingest(IngestRequest(text: "您尾号0002账户10月31日09:00消费人民币12.00元【招商银行】", source: .auto))
         _ = try await backend.ingest(IngestRequest(text: Self.cmbPush, source: .auto))
         var rows = try await backend.records(accountID: account.id)
@@ -1079,11 +1076,11 @@ final class IngestTests: XCTestCase {
         XCTAssertEqual(w.counterparty, "WEIXIN*Demo QR shop fo Testcity CN")
         XCTAssertEqual(latest.count, 2)
 
-        // 同一封邮件再送一次（例如自动化跑了两次）不会重复记
+        // 一字不差的同一封邮件又来一封：只写了日期，分不出是不是同一天又付了一笔一样多的，记成另一笔（不悄悄漏掉，12-17 起）
         let again = try await backend.ingest(IngestRequest(text: HangSengEmailSamples.cardNotPresent, source: .auto))
-        XCTAssertNotEqual(again.outcome, .recorded, again.summary)
+        XCTAssertEqual(again.outcome, .recorded, again.summary)
         let count = try await backend.recordCount(accountID: account.id)
-        XCTAssertEqual(count, 2)
+        XCTAssertEqual(count, 3)
     }
 
     /// 恒生转账邮件（脱敏）：只写打码的户口号码，不写卡号尾号；中英双语；金额单独一行。
@@ -1799,5 +1796,128 @@ extension IngestTests {
         XCTAssertEqual(sms.mergedCount, 0, sms.summary)
         let count = try await backend.recordCount(accountID: account.id)
         XCTAssertEqual(count, 2)
+    }
+}
+
+// MARK: 连着向同一家付了一样多的钱（用户 12-17：合成了一笔，漏帐）
+
+extension IngestTests {
+    /// 同一条短信有时收到两份：一份带发件人（「95555」那一行），一份不带。两份是同一笔
+    static func withSender(_ text: String) -> String { "95555\n" + text }
+
+    /// 只有一个渠道（「动账提醒」推送），同一分钟付了两笔 0.01：两条推送一字不差，是两笔，不合成一笔
+    func testIdenticalNoticesInOneMinuteAreTwoPayments() async throws {
+        let backend = try makeBackend()
+        let account = try await addAccount(backend, last4: "0002")
+        _ = try await backend.ingest(IngestRequest(text: Self.cmbNotice("0.01"), source: .auto, receivedAt: now))
+        let second = try await backend.ingest(IngestRequest(text: Self.cmbNotice("0.01"), source: .auto, receivedAt: now.addingTimeInterval(20)))
+        XCTAssertEqual(second.recordedCount, 1, second.summary)
+        let count = try await backend.recordCount(accountID: account.id)
+        XCTAssertEqual(count, 2, "两笔都在")
+    }
+
+    /// 每笔都收到带发件人、不带发件人两份短信，两笔同一分钟：记成两笔，每笔两份来源；先到哪份都一样
+    func testTwoChannelsTwoIdenticalPaymentsStayTwo() async throws {
+        let sms = Self.cmbQuickPay("0.01", merchant: "财付通-示例小店")
+        for order in [[sms, Self.withSender(sms), sms, Self.withSender(sms)], [sms, sms, Self.withSender(sms), Self.withSender(sms)]] {
+            let backend = try makeBackend()
+            let account = try await addAccount(backend, last4: "0002")
+            for (index, text) in order.enumerated() {
+                let result = try await backend.ingest(IngestRequest(text: text, source: .auto, receivedAt: now.addingTimeInterval(Double(index) * 5)))
+                XCTAssertEqual(result.pendingCount, 0, "第 \(index + 1) 条：\(result.summary)")
+            }
+            let rows = try await backend.records(accountID: account.id)
+            XCTAssertEqual(rows.count, 2, "两笔都在")
+            for row in rows {
+                let detail = try await backend.recordDetail(id: row.id)
+                XCTAssertEqual(detail.evidence.count, 2, "每笔一份带发件人、一份不带")
+            }
+        }
+    }
+
+    /// 两笔一样的扣款推送（没写时间）先到，两条写全的短信后到：记成两笔，短信各补一笔，不问是不是重复
+    func testTwoPushesThenTwoMessagesStayTwo() async throws {
+        let backend = try makeBackend()
+        let account = try await cmbAccount(backend)
+        let push = "您绑定在Apple Pay上的账户0002（设备卡号0099）扣款人民币12.00"
+        let texts = [push, push, Self.cmbQuickPay("12.00", minute: 30, merchant: "财付通-示例小店"), Self.cmbQuickPay("12.00", minute: 31, merchant: "财付通-示例小店")]
+        for (index, text) in texts.enumerated() {
+            let result = try await backend.ingest(IngestRequest(text: text, source: .auto, receivedAt: now.addingTimeInterval(Double(index) * 20)))
+            XCTAssertEqual(result.pendingCount, 0, "第 \(index + 1) 条：\(result.summary)")
+        }
+        let rows = try await backend.records(accountID: account.id)
+        XCTAssertEqual(rows.count, 2, rows.map { "\($0.record.amountMinor) \($0.record.counterparty ?? "-")" }.joined(separator: ","))
+        XCTAssertEqual(rows.filter { $0.record.counterparty == "财付通-示例小店" }.count, 2, "两笔都补上了商户")
+    }
+}
+
+// MARK: 冻结之前先来了一条没写冻结的扣款推送（用户 12-17：记成消费，正式扣款又扣一次）
+
+extension IngestTests {
+    func cmbBalance(_ backend: LedgerBackend, _ account: Account) async throws -> Int64? {
+        try await backend.balanceSummaries()[account.id]?.primary?.ledgerDerivedMinor
+    }
+
+    /// 推送「扣款人民币48.00」先到，App 和短信的冻结通知后到：推送说的就是这笔冻结，记成冻结、不扣余额；
+    /// 第二天正式扣款的短信和推送来了，只扣一次，冻结了结
+    func testPushBeforeHoldBecomesTheHold() async throws {
+        let backend = try makeBackend()
+        let account = try await cmbAccount(backend)
+        _ = try await backend.ingest(IngestRequest(text: Self.cmbPush, source: .auto, receivedAt: now))
+        let app = try await backend.ingest(IngestRequest(text: ParserSampleTests.cmbHold, source: .auto, receivedAt: now.addingTimeInterval(4)))
+        XCTAssertEqual(app.mergedCount, 1, app.summary)
+        let sms = try await backend.ingest(IngestRequest(text: Self.withSender(ParserSampleTests.cmbHold), source: .auto, receivedAt: now.addingTimeInterval(8)))
+        XCTAssertEqual(sms.mergedCount, 1, sms.summary)
+
+        var rows = try await backend.records(accountID: account.id)
+        XCTAssertEqual(rows.count, 1, rows.map { "\($0.record.amountMinor) \($0.record.status)" }.joined(separator: ","))
+        let held = try XCTUnwrap(rows.first?.record)
+        XCTAssertEqual(held.status, .hold, "推送说的是这笔冻结")
+        XCTAssertEqual(held.currency, .jpy)
+        XCTAssertEqual(held.settlementMinor, 48_00)
+        XCTAssertNotNil(held.counterparty)
+        var balance = try await cmbBalance(backend, account)
+        XCTAssertEqual(balance, 100_00, "冻结不动余额")
+        let detail = try await backend.recordDetail(id: held.id)
+        XCTAssertEqual(detail.evidence.count, 3)
+
+        let capture = try await backend.ingest(IngestRequest(text: Self.withSender(ParserSampleTests.cmbCapture), source: .auto, receivedAt: now.addingTimeInterval(86_400)))
+        XCTAssertEqual(capture.recordedCount, 1, capture.summary)
+        let push = try await backend.ingest(IngestRequest(text: Self.cmbPush, source: .auto, receivedAt: now.addingTimeInterval(86_402)))
+        XCTAssertEqual(push.mergedCount, 1, push.summary)
+        balance = try await cmbBalance(backend, account)
+        XCTAssertEqual(balance, 52_00, "只扣一次")
+        rows = try await backend.records(accountID: account.id)
+        XCTAssertEqual(rows.count, 1, "了结的冻结收进扣款里")
+        let charge = try await backend.recordDetail(id: try XCTUnwrap(rows.first?.id))
+        XCTAssertEqual(charge.closedHolds.map(\.id), [held.id])
+    }
+
+    /// 冻结通知先到、扣款推送几秒后到：推送也是这笔冻结的，合进冻结；正式扣款来了只扣一次
+    func testPushAfterHoldJoinsTheHold() async throws {
+        let backend = try makeBackend()
+        let account = try await cmbAccount(backend)
+        _ = try await backend.ingest(IngestRequest(text: ParserSampleTests.cmbHold, source: .auto, receivedAt: now))
+        let push = try await backend.ingest(IngestRequest(text: Self.cmbPush, source: .auto, receivedAt: now.addingTimeInterval(3)))
+        XCTAssertEqual(push.mergedCount, 1, push.summary)
+        _ = try await backend.ingest(IngestRequest(text: ParserSampleTests.cmbCapture, source: .auto, receivedAt: now.addingTimeInterval(86_400)))
+        _ = try await backend.ingest(IngestRequest(text: Self.cmbPush, source: .auto, receivedAt: now.addingTimeInterval(86_402)))
+        let balance = try await cmbBalance(backend, account)
+        XCTAssertEqual(balance, 52_00, "只扣一次")
+        let rows = try await backend.records(accountID: account.id)
+        XCTAssertEqual(rows.count, 1)
+    }
+
+    /// 金额对不上的扣款推送、隔了半小时的扣款推送：是另一笔消费，照常记，不合进冻结
+    func testUnrelatedPushStaysAPurchase() async throws {
+        let backend = try makeBackend()
+        let account = try await cmbAccount(backend)
+        _ = try await backend.ingest(IngestRequest(text: "您绑定在Apple Pay上的账户0002（设备卡号0099）扣款人民币30.00", source: .auto, receivedAt: now))
+        _ = try await backend.ingest(IngestRequest(text: Self.cmbPush, source: .auto, receivedAt: now.addingTimeInterval(-1800)))
+        let hold = try await backend.ingest(IngestRequest(text: ParserSampleTests.cmbHold, source: .auto, receivedAt: now.addingTimeInterval(5)))
+        XCTAssertEqual(hold.recordedCount, 1, hold.summary)
+        let rows = try await backend.records(accountID: account.id)
+        XCTAssertEqual(rows.filter { $0.record.status == .posted }.count, 2, "两条推送照常是消费")
+        XCTAssertEqual(rows.filter { $0.record.status == .hold }.count, 1)
     }
 }

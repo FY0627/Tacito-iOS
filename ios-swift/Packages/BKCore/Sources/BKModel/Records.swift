@@ -88,6 +88,8 @@ public enum SourceKind: String, Sendable, Codable, CaseIterable {
     case manual
     /// 微信、支付宝的付款页截图（ADR 0021）：手机上识别出的文字
     case screenshot
+    /// 从别的记账 App 导出的文件导入的（千万记账、钱迹）。只给人看：算统计、余额，不参加自动记账，不拿去学分类
+    case imported = "import"
 
     public var displayName: String {
         switch self {
@@ -98,8 +100,12 @@ public enum SourceKind: String, Sendable, Codable, CaseIterable {
         case .auto: "自动化"
         case .manual: "手动记账"
         case .screenshot: "截图"
+        case .imported: "导入"
         }
     }
+
+    /// 有收到的原文（通知、短信、截图的字）。手动记的、导入的没有
+    public var hasMessage: Bool { self != .manual && self != .imported }
 }
 
 /// 用户看到的记账类型（参考 MOZE 的基础记账）：支出、收入、转帐。

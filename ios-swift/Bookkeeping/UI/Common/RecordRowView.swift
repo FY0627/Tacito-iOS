@@ -381,7 +381,7 @@ struct RecordDetailView: View {
                     if let balance = r.balanceAfterMinor { LabeledContent("通知中的余额", value: Fmt.money(balance, r.currency)) }
                     if let fee = r.includedFeeMinor { LabeledContent("通知金额含手续费", value: Fmt.money(fee, r.currency)) }
                     ForEach(detail.evidence, id: \.ingestID) { e in
-                        if e.source != .manual {
+                        if e.source.hasMessage {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("\(e.source.displayName.loc) · \(Fmt.dateTime(e.processedAt))").font(.caption).foregroundStyle(.secondary)
                                 Text(e.rawText ?? L("原文已按保留期限清理")).font(.footnote).textSelection(.enabled)

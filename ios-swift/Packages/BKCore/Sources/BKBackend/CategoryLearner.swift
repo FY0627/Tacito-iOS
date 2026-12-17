@@ -49,15 +49,16 @@ struct CategoryLearner {
     }
 
     /// 用户给这笔选了分类；`previous` 是这笔原来的分类
+    /// 从别的 App 导入的不学（用户 12-17：导入的只给人看），以后在 Tacito 里改了它的分类也不学
     func learn(_ record: LedgerRecord, categoryID: String, replacing previous: String? = nil, at time: Date) throws {
-        guard !Self.ruleKinds.contains(record.kind), let merchant = merchant(of: record) else { return }
+        guard !Self.ruleKinds.contains(record.kind), record.source != .imported, let merchant = merchant(of: record) else { return }
         try learn(key: merchant, categoryID: categoryID, replacing: previous, at: time)
         try learnSlot(record, merchant: merchant, categoryID: categoryID, replacing: previous, at: time)
     }
 
     /// 只记到时段上（时段是后来加的：以前学过的按流水回放一遍补上，`LedgerBackend.seedCategoryLearning`）
     func learnSlot(_ record: LedgerRecord, categoryID: String, at time: Date) throws {
-        guard !Self.ruleKinds.contains(record.kind), let merchant = merchant(of: record) else { return }
+        guard !Self.ruleKinds.contains(record.kind), record.source != .imported, let merchant = merchant(of: record) else { return }
         try learnSlot(record, merchant: merchant, categoryID: categoryID, replacing: nil, at: time)
     }
 

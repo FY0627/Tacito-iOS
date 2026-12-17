@@ -315,12 +315,13 @@ public enum RecordDAO {
         )
     }
 
-    /// 已经有分类的流水，从早到晚（回放给学习、分类建议体检用）。`includingAuto` 为 false 时不含自动归的，那不是用户选的
+    /// 已经有分类的流水，从早到晚（回放给学习、分类建议体检用）。`includingAuto` 为 false 时不含自动归的，那不是用户选的。
+    /// 导入的不算：别的 App 里选的分类不拿来学
     public static func categorized(_ db: SQLiteConnection, includingAuto: Bool = false) throws -> [LedgerRecord] {
         try db.query(
             """
-            SELECT \(columns) FROM records r WHERE r.status = 'posted' AND r.category_id IS NOT NULL\(includingAuto ? "" : " AND r.category_auto = 0") \
-            ORDER BY r.effective_at, r.id
+            SELECT \(columns) FROM records r WHERE r.status = 'posted' AND r.category_id IS NOT NULL AND r.source <> 'import'\
+            \(includingAuto ? "" : " AND r.category_auto = 0") ORDER BY r.effective_at, r.id
             """,
             [], map
         )
@@ -331,21 +332,24 @@ public enum RecordDAO {
         try db.query("SELECT \(rowColumns) \(rowFrom) ORDER BY r.effective_at, r.id", [], mapRow)
     }
 
-    /// 这个分类最近的流水，新的在前（算饭点用，ADR 0026）
+    /// 这个分类最近的流水，新的在前（算饭点用，ADR 0026）。导入的不算
     public static func recent(_ db: SQLiteConnection, categoryID: String, limit: Int) throws -> [LedgerRecord] {
         try db.query(
-            "SELECT \(columns) FROM records r WHERE r.status = 'posted' AND r.category_id = ? ORDER BY r.effective_at DESC, r.id DESC LIMIT ?",
+            """
+            SELECT \(columns) FROM records r WHERE r.status = 'posted' AND r.category_id = ? AND r.source <> 'import' \
+            ORDER BY r.effective_at DESC, r.id DESC LIMIT ?
+            """,
             [categoryID, limit], map
         )
     }
 
-    /// 这个类型最近 `recent` 笔有分类的流水，新的在前；通知写明的（手续费、扣息、工资、利息）和退款不算。
+    /// 这个类型最近 `recent` 笔有分类的流水，新的在前；通知写明的（手续费、扣息、工资、利息）、退款和导入的不算。
     /// 常用分类按时段排时用（ADR 0026）
     public static func recentCategorized(_ db: SQLiteConnection, type: CategoryType, recent: Int = 200) throws -> [LedgerRecord] {
         try db.query(
             """
             SELECT \(columns) FROM records r JOIN categories c ON c.id = r.category_id
-            WHERE r.status = 'posted' AND c.type = ?
+            WHERE r.status = 'posted' AND c.type = ? AND r.source <> 'import'
                 AND r.kind NOT IN ('fee', 'interestCharge', 'salary', 'interestIncome', 'refund', 'reversal')
             ORDER BY r.effective_at DESC, r.id DESC LIMIT ?
             """,
@@ -778,7 +782,7 @@ public enum RecordDAO {
         try db.query("SELECT \(columns) FROM records r WHERE r.account_id = ? AND r.status = 'hold' AND r.direction = 'outflow'", [accountID], map)
     }
 
-    /// 金额、币种、方向一致的候选记录（用于跨来源重复检测和内部转账配对）。
+    /// 金额、币种、方向一致的候选记录（用于跨来源重复检测和内部转账配对）。从别的 App 导入的不算：新来的消息不和它合、不和它配转帐
     public static func candidates(
         _ db: SQLiteConnection, amountMinor: Int64, currency: CurrencyCode, direction: FlowDirection,
         effectiveFrom: Date, effectiveTo: Date, excludingIngest: String
@@ -786,7 +790,8 @@ public enum RecordDAO {
         try db.query(
             """
             SELECT \(columns) FROM records r
-            WHERE r.amount_minor = ? AND r.currency = ? AND r.direction = ? AND r.effective_at BETWEEN ? AND ? AND r.ingest_id <> ?
+            WHERE r.amount_minor = ? AND r.currency = ? AND r.direction = ? AND r.effective_at BETWEEN ? AND ? AND r.ingest_id <> ? \
+                AND r.source <> 'import'
             ORDER BY r.effective_at
             """,
             [amountMinor, currency.rawValue, direction.rawValue, effectiveFrom, effectiveTo, excludingIngest], map
@@ -794,7 +799,7 @@ public enum RecordDAO {
     }
 
     /// 这几个账户在这段时间里（按 `effectiveAt`，含两端）这个方向的流水，不含这条输入自己记的。
-    /// 同一笔订单的几条消息金额写法不一样（外币、人民币实扣），先按时间取出来再逐笔比
+    /// 同一笔订单的几条消息金额写法不一样（外币、人民币实扣），先按时间取出来再逐笔比。导入的不算
     public static func window(
         _ db: SQLiteConnection, accountIDs: [String], direction: FlowDirection, effectiveFrom: Date, effectiveTo: Date, excludingIngest: String
     ) throws -> [LedgerRecord] {
@@ -803,7 +808,8 @@ public enum RecordDAO {
         return try db.query(
             """
             SELECT \(columns) FROM records r
-            WHERE r.account_id IN (\(placeholders)) AND r.direction = ? AND r.effective_at BETWEEN ? AND ? AND r.ingest_id <> ?
+            WHERE r.account_id IN (\(placeholders)) AND r.direction = ? AND r.effective_at BETWEEN ? AND ? AND r.ingest_id <> ? \
+                AND r.source <> 'import'
             ORDER BY r.effective_at, r.id
             """,
             accountIDs.map { $0 as SQLBindable } + [direction.rawValue, effectiveFrom, effectiveTo, excludingIngest], map
@@ -824,13 +830,13 @@ public enum RecordDAO {
         try db.query("SELECT \(columns) FROM records r WHERE r.transfer_group = ?", [group], map)
     }
 
-    /// 退款关联：同账户、同交易对方、金额不小于退款的较早流出记录。
+    /// 退款关联：同账户、同交易对方、金额不小于退款的较早流出记录。导入的不算
     public static func refundOriginCandidates(_ db: SQLiteConnection, accountID: String, counterparty: String, minAmount: Int64, currency: CurrencyCode, before: Date, after: Date) throws -> [LedgerRecord] {
         try db.query(
             """
             SELECT \(columns) FROM records r
             WHERE r.account_id = ? AND r.counterparty = ? AND r.direction = 'outflow' AND r.status = 'posted'
-              AND r.currency = ? AND r.amount_minor >= ? AND r.effective_at BETWEEN ? AND ?
+              AND r.currency = ? AND r.amount_minor >= ? AND r.effective_at BETWEEN ? AND ? AND r.source <> 'import'
             """,
             [accountID, counterparty, currency.rawValue, minAmount, after, before], map
         )
@@ -933,6 +939,17 @@ public enum IngestDAO {
         )
     }
 
+    /// 从别的 App 导入的一笔记一条输入。指纹是「import|哪家|原编号」：再导同一笔时认得出（`exists`），跳过
+    public static func insertImported(_ db: SQLiteConnection, id: String, fingerprint: String, receivedAt: Date, processedAt: Date) throws {
+        try db.run(
+            """
+            INSERT INTO ingests (id, fingerprint, source, received_at, processed_at, classification, outcome, detail, parser_version) \
+            VALUES (?, ?, ?, ?, ?, ?, ?, '', 0)
+            """,
+            [id, fingerprint, SourceKind.imported.rawValue, receivedAt, processedAt, MessageClassification.transaction.rawValue, IngestOutcome.recorded.rawValue]
+        )
+    }
+
     static let logColumns = "id, source, sender, subject, received_at, processed_at, classification, outcome, detail, raw_text, bound_account_id, raw_layout"
 
     static func mapLog(_ row: SQLiteConnection.Row) -> IngestLogEntry {
@@ -945,12 +962,12 @@ public enum IngestDAO {
     }
 
     public static func recent(_ db: SQLiteConnection, limit: Int) throws -> [IngestLogEntry] {
-        try db.query("SELECT \(logColumns) FROM ingests WHERE source <> 'manual' ORDER BY processed_at DESC LIMIT ?", [limit], mapLog)
+        try db.query("SELECT \(logColumns) FROM ingests WHERE source NOT IN ('manual', 'import') ORDER BY processed_at DESC LIMIT ?", [limit], mapLog)
     }
 
-    /// 收到过的全部通知，从早到晚（导出用）。手动记的一笔也有一条输入，但没有内容，不算
+    /// 收到过的全部通知，从早到晚（导出用）。手动记的、导入的一笔也有一条输入，但没有内容，不算
     public static func all(_ db: SQLiteConnection) throws -> [IngestLogEntry] {
-        try db.query("SELECT \(logColumns) FROM ingests WHERE source <> 'manual' ORDER BY processed_at, id", [], mapLog)
+        try db.query("SELECT \(logColumns) FROM ingests WHERE source NOT IN ('manual', 'import') ORDER BY processed_at, id", [], mapLog)
     }
 
     public static func meta(_ db: SQLiteConnection, id: String) throws -> (source: SourceKind, sender: String?, receivedAt: Date?, processedAt: Date, rawText: String?)? {

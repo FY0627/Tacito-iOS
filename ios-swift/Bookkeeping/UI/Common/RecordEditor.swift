@@ -70,7 +70,7 @@ struct RecordEditor: View {
         // 手动补记的另一边金额一样时空着（跟着这一笔改）；银行记的、或者本来就不一样的把金额写出来
         let other = detail.transferPeer?.record
         _peerCurrency = State(initialValue: other?.currency)
-        let showsAmount = other.map { $0.source != .manual || $0.money != r.money } ?? false
+        let showsAmount = other.map { $0.source.hasMessage || $0.money != r.money } ?? false
         _peerAmountText = State(initialValue: showsAmount ? other.map { MoneyInput.editingText($0.amountMinor, currency: $0.currency) } ?? "" : "")
     }
 

@@ -150,9 +150,9 @@ enum DataExport {
                 case nil: ""
                 }
             }
-            // 手动记的没有通知
-            var ingests = r.source == .manual ? [] : [r.ingestID]
-            for id in evidence[r.id] ?? [] where !ingests.contains(id) && r.source != .manual { ingests.append(id) }
+            // 手动记的、导入的没有通知
+            var ingests = r.source.hasMessage ? [r.ingestID] : []
+            for id in evidence[r.id] ?? [] where !ingests.contains(id) && r.source.hasMessage { ingests.append(id) }
             return [
                 r.id,
                 date(r.effectiveAt),

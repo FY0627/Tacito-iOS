@@ -358,6 +358,17 @@ public final class LedgerBackend: Sendable {
         }
     }
 
+    /// 把别的记账 App 读出来的账写进账本（搬旧账 R03，`OtherAppImport`）。整份一个写事务，出错整份不导。
+    /// 导入前界面先存一份副本（`saveDatabaseCopy`），撤销和导入备份一样用它覆盖回去。`currency`：没写币种的按这个（「我的」里的主要币种）
+    public func importOtherApp(_ ledger: ForeignLedger, currency: CurrencyCode) async throws -> OtherAppImportSummary {
+        let now = clock()
+        let calendar = calendar
+        let newID = newID
+        return try await database.write { db in
+            try OtherAppImport.run(db, ledger: ledger, currency: currency, now: now, calendar: calendar, newID: newID)
+        }
+    }
+
     /// 把现在的数据存一份完整的副本（导入前自动存，撤销用）
     public func saveDatabaseCopy(to url: URL) async throws {
         try await database.read { db in try DataExport.saveCopy(db, to: url) }
@@ -411,9 +422,9 @@ public final class LedgerBackend: Sendable {
             if record.kind != .transferIn, record.kind != .transferOut { record.transferParty = nil }
             if let group = original.transferGroupID {
                 let peer = try RecordDAO.inGroup(db, group: group).first { $0.id != id }
-                // 手动补记的另一边跟着这一笔改。手动合成转帐的另一边是用户自己记的支出（收入），和银行通知记的一样不跟着改时间、方向
+                // 手动补记的（导入的）另一边跟着这一笔改。手动合成转帐的另一边是用户自己记的支出（收入），和银行通知记的一样不跟着改时间、方向
                 var follows = false
-                if let peer, peer.source == .manual { follows = try !RecordDAO.isMergedTransfer(db, id: peer.id) }
+                if let peer, !peer.source.hasMessage { follows = try !RecordDAO.isMergedTransfer(db, id: peer.id) }
                 let stillTransfer = record.kind.isTransferLike && record.transferParty != .other
                 let toItself = peer?.accountID == record.accountID && (edit.peerCurrency ?? peer?.currency) == record.currency
                 let confirmedPeer = edit.peer == .keep && edit.peerAmountMinor != nil
@@ -486,7 +497,7 @@ public final class LedgerBackend: Sendable {
         let recordID = record.id
         let current = try record.transferGroupID.map { group in try RecordDAO.inGroup(db, group: group).filter { $0.id != recordID } } ?? []
         if case .account(let peerID) = change, current.count == 1, current[0].accountID == peerID { return }
-        for peer in current where peer.source == .manual {
+        for peer in current where !peer.source.hasMessage {
             if try !RecordDAO.isMergedTransfer(db, id: peer.id) { _ = try RecordDAO.delete(db, id: peer.id) }
         }
         if let group = record.transferGroupID { try RecordDAO.dissolveTransferGroup(db, group: group) }

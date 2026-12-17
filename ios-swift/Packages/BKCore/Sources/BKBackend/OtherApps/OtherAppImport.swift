@@ -1,0 +1,217 @@
+import Foundation
+import BKModel
+import BKDatabase
+
+/// 导完给用户看的：进了几笔、以前导过的几笔、导不了的是哪几笔、新建了哪些账户（「整理账户」页用）
+public struct OtherAppImportSummary: Hashable, Sendable {
+    public var app: OtherApp
+    /// 这次进账本的几笔（转帐两边算一笔）
+    public var imported: Int
+    /// 以前导过、这次跳过的几笔
+    public var alreadyImported: Int
+    /// 导不了的几笔：读的时候就认出导不了的（余额变更、借入借出），加上写进来时发现不对的（转帐两边是同一个账户）
+    public var skipped: [ForeignSkip]
+    /// 这次新建的账户，按建的先后
+    public var newAccountIDs: [String]
+    public var newCategories: Int
+
+    public init(app: OtherApp, imported: Int, alreadyImported: Int, skipped: [ForeignSkip], newAccountIDs: [String], newCategories: Int) {
+        self.app = app
+        self.imported = imported
+        self.alreadyImported = alreadyImported
+        self.skipped = skipped
+        self.newAccountIDs = newAccountIDs
+        self.newCategories = newCategories
+    }
+}
+
+/// 把别的 App 的账写进账本（计划 R03）。在调用方的写事务里做：出错整份不导。
+///
+/// - 每笔建一条来源，指纹「import|哪家|原编号」：再导时导过的跳过（问题 13）。没有原编号的不记，每次都进。
+/// - 账户按名字找，同名的记到同一个；没有的新建：旧 App 写明了类型的照类型，没写的按名字猜；没选账户的记进「未选账户」。
+///   新建的账户初始余额是 0，从这份账最早一笔之前算起：卡片上的余额先是导入流水的合计，导完在「整理账户」里改（问题 11）。
+/// - 分类照 `OtherAppCategories` 的对照表；转帐不存分类。
+/// - 转帐两边各一笔配成一对，转进信用卡算还款；手续费是转出那边另一笔「手续费」，转入那边收到原金额（问题 16）。
+/// - 来源记成「导入」：不学分类，新来的消息不和它合、不和它配转帐（`RecordDAO.candidates` 这些查的时候排除）
+enum OtherAppImport {
+    static let unselectedAccount = "未选账户"
+
+    static func fingerprint(app: OtherApp, originalID: String) -> String { "import|\(app.rawValue)|\(originalID)" }
+
+    static func run(
+        _ db: SQLiteConnection, ledger: ForeignLedger, currency defaultCurrency: CurrencyCode, now: Date, calendar: Calendar, newID: @escaping () -> String
+    ) throws -> OtherAppImportSummary {
+        var categories = try ImportCategoryResolver(db: db, app: ledger.app, now: now, newID: newID)
+        var accounts = ImportAccountResolver(
+            db: db, hints: ledger.accounts, currency: defaultCurrency,
+            openingAt: (ledger.entries.map(\.time).min() ?? now).addingTimeInterval(-1), now: now, newID: newID
+        )
+        let feeCategory = categories.all.first { $0.autoKey == CategoryKey.fee && $0.type == .expense }?.id
+        var imported = 0
+        var already = 0
+        var skipped = ledger.skipped
+        var seen = Set<String>()
+
+        for entry in ledger.entries {
+            let fingerprint = entry.originalID.map { Self.fingerprint(app: ledger.app, originalID: $0) }
+            if let fingerprint {
+                guard try IngestDAO.exists(db, fingerprint: fingerprint) == nil, seen.insert(fingerprint).inserted else {
+                    already += 1
+                    continue
+                }
+            }
+            let currency = entry.currency ?? defaultCurrency
+            let fromName = entry.account.trimmingCharacters(in: .whitespacesAndNewlines)
+            let toName = entry.toAccount?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if entry.amountMinor <= 0 || (entry.kind == .transfer && (toName.isEmpty || toName == fromName)) {
+                skipped.append(ForeignSkip(time: entry.time, type: entry.kind.label, account: fromName, amountMinor: entry.amountMinor, currency: currency))
+                continue
+            }
+
+            let ingestID = newID()
+            try IngestDAO.insertImported(
+                db, id: ingestID, fingerprint: fingerprint ?? "import|\(ledger.app.rawValue)|-\(ingestID)", receivedAt: entry.time, processedAt: now
+            )
+            let c = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: entry.time)
+            let time = WallClock(year: c.year, month: c.month, day: c.day, hour: c.hour, minute: c.minute, second: c.second)
+            let merchant = entry.merchant.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : String($0.prefix(200)) }
+            let note = ([entry.note] + entry.tags)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: "·")
+            func record(_ account: Account, _ direction: FlowDirection, _ kind: TransactionKind, part: Int, amount: Int64, category: String?) -> LedgerRecord {
+                var record = LedgerRecord(
+                    id: newID(), accountID: account.id, amountMinor: amount, currency: currency, direction: direction, kind: kind, status: .posted,
+                    counterparty: part == 0 ? merchant : nil, transactionTime: time, receivedAt: entry.time, processedAt: now, source: .imported,
+                    ingestID: ingestID, partIndex: part, bankReference: nil, balanceAfterMinor: nil, includedFeeMinor: nil,
+                    note: part == 1 ? "" : String(note.prefix(500)), transferGroupID: nil, relatedRecordID: nil, categoryID: category
+                )
+                record.setCharge(nil, actualMinor: nil, account: account)
+                return record
+            }
+
+            let from = try accounts.account(named: fromName, currency: currency)
+            var records: [LedgerRecord]
+            switch entry.kind {
+            case .expense:
+                records = [record(from, .outflow, .purchase, part: 0, amount: entry.amountMinor,
+                                  category: try categories.resolve(type: .expense, group: entry.group, name: entry.name))]
+            case .income:
+                records = [record(from, .inflow, .income, part: 0, amount: entry.amountMinor,
+                                  category: try categories.resolve(type: .income, group: entry.group, name: entry.name))]
+            case .transfer:
+                let to = try accounts.account(named: toName, currency: currency)
+                let repayment = to.cardType == .credit
+                records = [
+                    record(from, .outflow, repayment ? .repayment : .transferOut, part: 0, amount: entry.amountMinor, category: nil),
+                    record(to, .inflow, repayment ? .repayment : .transferIn, part: 2, amount: entry.amountMinor, category: nil),
+                ]
+                let group = newID()
+                for index in records.indices { records[index].transferGroupID = group }
+            }
+            if let fee = entry.feeMinor, fee > 0 {
+                records.append(record(from, .outflow, .fee, part: 1, amount: fee, category: feeCategory))
+            }
+            for r in records {
+                _ = try RecordDAO.insertIfAbsent(db, r, dedupeKey: "i|" + r.id, now: now)
+                try RecordDAO.addEvidence(db, recordID: r.id, ingestID: ingestID, source: .imported, at: now)
+            }
+            imported += 1
+        }
+        return OtherAppImportSummary(
+            app: ledger.app, imported: imported, alreadyImported: already, skipped: skipped, newAccountIDs: accounts.created, newCategories: categories.created
+        )
+    }
+}
+
+extension ForeignEntry.Kind {
+    /// 导不了时列出来写的类型
+    var label: String {
+        switch self {
+        case .expense: "支出"
+        case .income: "收入"
+        case .transfer: "转账"
+        }
+    }
+}
+
+/// 导入时按名字找账户、没有的建上
+struct ImportAccountResolver {
+    let db: SQLiteConnection
+    let hints: [String: CardType]
+    let currency: CurrencyCode
+    let openingAt: Date
+    let now: Date
+    let newID: () -> String
+    private var cache: [String: Account] = [:]
+    private(set) var created: [String] = []
+
+    init(db: SQLiteConnection, hints: [ForeignAccount], currency: CurrencyCode, openingAt: Date, now: Date, newID: @escaping () -> String) {
+        self.db = db
+        self.hints = Dictionary(hints.compactMap { hint in hint.cardType.map { (hint.name.trimmingCharacters(in: .whitespacesAndNewlines), $0) } }) { first, _ in first }
+        self.currency = currency
+        self.openingAt = openingAt
+        self.now = now
+        self.newID = newID
+    }
+
+    /// 这个名字的账户：Tacito 里有同名的（没删的，不在卡包里的也算）就用它，没有就建。`currency`：新建时用这笔的币种
+    mutating func account(named rawName: String, currency: CurrencyCode) throws -> Account {
+        let name = rawName.isEmpty ? OtherAppImport.unselectedAccount : rawName
+        if let cached = cache[name] { return cached }
+        let existing = try AccountDAO.all(db, includeArchived: true).filter { !$0.deleted && $0.name == name }
+        if let found = existing.first(where: { !$0.archived }) ?? existing.first {
+            cache[name] = found
+            return found
+        }
+        let guess = rawName.isEmpty ? Guess(cardType: .other, bankID: nil, bankName: name, paletteID: nil) : Self.guess(name, hint: hints[name])
+        let account = Account(
+            id: newID(), name: name, bankID: guess.bankID, bankName: guess.bankName, last4: Account.placeholderLast4, cardType: guess.cardType,
+            currency: currency, paletteID: guess.paletteID ?? "ocean", sortOrder: try AccountDAO.nextSortOrder(db), createdAt: now,
+            openingBalances: [OpeningBalance(currency: currency, amountMinor: 0, at: openingAt)]
+        )
+        try AccountDAO.insert(db, account)
+        cache[name] = account
+        created.append(account.id)
+        return account
+    }
+
+    struct Guess: Equatable {
+        var cardType: CardType
+        var bankID: String?
+        var bankName: String
+        var paletteID: String?
+    }
+
+    /// 旧 App 写明了是信用卡、借记卡的照它；没写的按名字猜：有「现金」的是现金，「微信」「零钱」「支付宝」「余额宝」这些是电子钱包，
+    /// 有「信用卡」的是信用卡，其余是借记卡。银行卡名字里认得出银行的填上银行
+    static func guess(_ name: String, hint: CardType?) -> Guess {
+        let lowered = name.lowercased()
+        if hint == nil || hint?.isCard == false {
+            if hint == .cash || AccountNameHints.cashWords.contains(where: { lowered.contains($0) }) {
+                return Guess(cardType: .cash, bankID: nil, bankName: name, paletteID: nil)
+            }
+            if let wallet = WalletDirectory.all.first(where: { $0.accountNames.contains { lowered.contains($0.lowercased()) } }) {
+                return Guess(cardType: .wallet, bankID: wallet.id, bankName: name, paletteID: BankCatalog.entry(id: wallet.id)?.paletteID)
+            }
+            if hint == .wallet { return Guess(cardType: .wallet, bankID: nil, bankName: name, paletteID: nil) }
+        }
+        var type: CardType = lowered.contains("信用卡") || lowered.contains("credit") ? .credit : .debit
+        if let hint, hint.isCard { type = hint }
+        guard let bank = bank(in: name) else { return Guess(cardType: type, bankID: nil, bankName: name, paletteID: nil) }
+        return Guess(cardType: type, bankID: bank.id, bankName: bank.name, paletteID: bank.paletteID)
+    }
+
+    /// 名字里包含的银行：最长的那个叫法算。中文至少 2 个字，英文至少 4 个字母；电子钱包不算
+    static func bank(in name: String) -> BankEntry? {
+        let q = BankCatalog.normalize(name)
+        guard !q.isEmpty else { return nil }
+        var best: (length: Int, entry: BankEntry)?
+        for entry in BankCatalog.all where !AccountNameHints.catalogWallets.contains(entry.id) {
+            for key in ([entry.name, entry.localName] + entry.aliases).map(BankCatalog.normalize) where !key.isEmpty && q.contains(key) {
+                let latin = key.unicodeScalars.allSatisfy(\.isASCII)
+                guard key.count >= (latin ? 4 : 2), key.count > (best?.length ?? 0) else { continue }
+                best = (key.count, entry)
+            }
+        }
+        return best?.entry
+    }
+}

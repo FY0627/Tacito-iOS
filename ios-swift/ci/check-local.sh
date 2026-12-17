@@ -27,16 +27,25 @@ SAMPLES_DIR="$SAMPLES"
 STARTED="$(mktemp)"
 HAS_SAMPLES=""
 [ -f "$SAMPLES/samples.json" ] && HAS_SAMPLES=1
+# 别家记账 App 导出的真样本：工作区根目录的 import-samples/（哪个仓库都不进），有就挂进去跑（搬旧账计划 R02、R04、R05）
+OTHER="$(pwd)/../import-samples"
+HAS_OTHER=""
+[ -d "$OTHER" ] && HAS_OTHER=1
 if command -v cygpath >/dev/null 2>&1; then
   # Windows 的 Git Bash：换成 Windows 路径，并且别让它改写 /pkg
   PKG="$(cygpath -w "$PKG")"
   SAMPLES="$(cygpath -w "$SAMPLES")"
+  OTHER="$(cygpath -w "$OTHER")"
   export MSYS_NO_PATHCONV=1
 fi
 EXTRA=()
 if [ -n "$HAS_SAMPLES" ]; then
   echo "（带上本机的截图样本）"
   EXTRA=(-v "$SAMPLES:/samples" -e SCREENSHOT_SAMPLES_DIR=/samples -e SCREENSHOT_SAMPLES_UPDATE)
+fi
+if [ -n "$HAS_OTHER" ]; then
+  echo "（带上本机的别家导出样本）"
+  EXTRA+=(-v "$OTHER:/other-samples:ro" -e OTHER_APP_SAMPLES_DIR=/other-samples)
 fi
 docker run --rm -v "$PKG:/pkg" ${EXTRA[@]+"${EXTRA[@]}"} -w /pkg bk-swift swift test
 

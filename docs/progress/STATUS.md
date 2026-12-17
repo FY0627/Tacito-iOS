@@ -2,6 +2,12 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-18：搬旧账 R02 认是哪一家
+
+- 本次提交做了 R02：`OtherAppFile` 认千万记账（SQLite 里有 `BillRecord` 等四张表、`BillRecord` 有要用的几列）和钱迹（哪张表第一行有「时间」「分类」「类型」「金额」「账户1」，导出的 xlsx 和模板 CSV 都认，按列名取）；Tacito 的备份留给原来的备份导入。新加 `OtherAppFileTests` 7 个（微信账单、随便一张表、改过表头、少表少列都认不出）。
+- 新加 `OtherAppSampleTests`：读工作区根目录 `import-samples/` 里用户导出的真样本（不进仓库），`check-local.sh` 有这个文件夹就挂进去；两份样本都认对了。
+- `check-local.sh` 过了（BKBackendTests 525 个，跳过 1 个）。还没接到界面上。下一步：R03 导入成流水。
+
 ## 2026-12-18：搬旧账 R01 读文件的底子
 
 - 用户 12-18「确认 R01–R10」，[计划](../plans/other-apps-import-export.md)改成已确认。

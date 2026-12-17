@@ -41,6 +41,26 @@ final class OtherAppSampleTests: XCTestCase {
         }
     }
 
+    /// R05 验收：12 笔（10 笔收支、2 笔转账）导入，4 笔余额变更不导；整理账户页的余额和用户 12-17 在千万记账里看到的一样；
+    /// 分类只多一个大类（用户自己加的测试大类）
+    func testQianwanSampleImports() async throws {
+        for url in try files("千万记账") where url.pathExtension == "db" {
+            guard case .qianwan(let db) = try recognize(url) else { return XCTFail("没认出 \(url.lastPathComponent)") }
+            let ledger = try QianwanReader.read(db, currency: .cny)
+            let backend = try LedgerBackend.inMemory(calendar: ParserSampleTests.calendar, clock: { ParserSampleTests.reference })
+            let before = try await backend.categories().filter(\.isTopLevel).count
+            let summary = try await backend.importOtherApp(ledger, currency: .cny)
+            XCTAssertEqual(summary.imported, 12)
+            XCTAssertEqual(ledger.entries.filter { $0.kind == .transfer }.count, 2)
+            XCTAssertEqual(summary.skipped.map(\.type), Array(repeating: "余额变更", count: 4))
+            let balances = Dictionary(uniqueKeysWithValues: summary.newAccounts.map { ($0.name, $0.balanceMinor) })
+            XCTAssertEqual(balances, ["现金": 47_750, "微信": 76_266, "支付宝": 96_500, "测试储蓄卡0001": 504_321, "测试信用卡0002": -16_000])
+            XCTAssertEqual(summary.newAccounts.first { $0.name == "测试储蓄卡0001" }?.last4, "0001")
+            let after = try await backend.categories().filter(\.isTopLevel).count
+            XCTAssertEqual(after - before, 1)
+        }
+    }
+
     func testQianjiSamplesAreRecognized() throws {
         for url in try files("钱迹") where url.pathExtension == "xlsx" {
             guard case .qianji(let sheet) = try recognize(url) else { return XCTFail("没认出 \(url.lastPathComponent)") }

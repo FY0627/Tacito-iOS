@@ -2,6 +2,31 @@ import Foundation
 import BKModel
 import BKDatabase
 
+/// 导入新建的账户，和「整理账户」页先填好的
+public struct ImportedAccount: Hashable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    public var cardType: CardType
+    /// 现在的余额：千万记账算得出（没删的流水全部加起来），钱迹的空着
+    public var balanceMinor: Int64?
+    /// 名字最后 4 位是数字的（「测试储蓄卡0001」）当尾号，名字不改。现金、电子钱包没有尾号
+    public var last4: String?
+
+    public init(id: String, name: String, cardType: CardType, balanceMinor: Int64?, last4: String?) {
+        self.id = id
+        self.name = name
+        self.cardType = cardType
+        self.balanceMinor = balanceMinor
+        self.last4 = last4
+    }
+
+    /// 名字最后 4 位是数字的，取出来
+    public static func tail(of name: String) -> String? {
+        let tail = String(name.suffix(4))
+        return Account.isValidLast4(tail) ? tail : nil
+    }
+}
+
 /// 导完给用户看的：进了几笔、以前导过的几笔、导不了的是哪几笔、新建了哪些账户（「整理账户」页用）
 public struct OtherAppImportSummary: Hashable, Sendable {
     public var app: OtherApp
@@ -12,15 +37,15 @@ public struct OtherAppImportSummary: Hashable, Sendable {
     /// 导不了的几笔：读的时候就认出导不了的（余额变更、借入借出），加上写进来时发现不对的（转帐两边是同一个账户）
     public var skipped: [ForeignSkip]
     /// 这次新建的账户，按建的先后
-    public var newAccountIDs: [String]
+    public var newAccounts: [ImportedAccount]
     public var newCategories: Int
 
-    public init(app: OtherApp, imported: Int, alreadyImported: Int, skipped: [ForeignSkip], newAccountIDs: [String], newCategories: Int) {
+    public init(app: OtherApp, imported: Int, alreadyImported: Int, skipped: [ForeignSkip], newAccounts: [ImportedAccount], newCategories: Int) {
         self.app = app
         self.imported = imported
         self.alreadyImported = alreadyImported
         self.skipped = skipped
-        self.newAccountIDs = newAccountIDs
+        self.newAccounts = newAccounts
         self.newCategories = newCategories
     }
 }
@@ -117,7 +142,7 @@ enum OtherAppImport {
             imported += 1
         }
         return OtherAppImportSummary(
-            app: ledger.app, imported: imported, alreadyImported: already, skipped: skipped, newAccountIDs: accounts.created, newCategories: categories.created
+            app: ledger.app, imported: imported, alreadyImported: already, skipped: skipped, newAccounts: accounts.created, newCategories: categories.created
         )
     }
 }
@@ -137,16 +162,18 @@ extension ForeignEntry.Kind {
 struct ImportAccountResolver {
     let db: SQLiteConnection
     let hints: [String: CardType]
+    let balances: [String: Int64]
     let currency: CurrencyCode
     let openingAt: Date
     let now: Date
     let newID: () -> String
     private var cache: [String: Account] = [:]
-    private(set) var created: [String] = []
+    private(set) var created: [ImportedAccount] = []
 
     init(db: SQLiteConnection, hints: [ForeignAccount], currency: CurrencyCode, openingAt: Date, now: Date, newID: @escaping () -> String) {
         self.db = db
         self.hints = Dictionary(hints.compactMap { hint in hint.cardType.map { (hint.name.trimmingCharacters(in: .whitespacesAndNewlines), $0) } }) { first, _ in first }
+        balances = Dictionary(hints.compactMap { hint in hint.balanceMinor.map { (hint.name.trimmingCharacters(in: .whitespacesAndNewlines), $0) } }) { first, _ in first }
         self.currency = currency
         self.openingAt = openingAt
         self.now = now
@@ -170,7 +197,10 @@ struct ImportAccountResolver {
         )
         try AccountDAO.insert(db, account)
         cache[name] = account
-        created.append(account.id)
+        created.append(ImportedAccount(
+            id: account.id, name: name, cardType: account.cardType, balanceMinor: balances[rawName.isEmpty ? "" : name],
+            last4: account.isCard ? ImportedAccount.tail(of: name) : nil
+        ))
         return account
     }
 

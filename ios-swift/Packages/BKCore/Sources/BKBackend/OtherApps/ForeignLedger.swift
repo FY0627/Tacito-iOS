@@ -71,14 +71,16 @@ public struct ForeignSkip: Hashable, Sendable {
     }
 }
 
-/// 旧 App 里写明的账户类型（千万记账的 `credit`、`bank`）；没写的按名字猜
+/// 旧 App 里的账户：写明的类型（千万记账的 `credit`、`bank`，没写的按名字猜），能算出来的余额（千万记账，给「整理账户」页先填好）
 public struct ForeignAccount: Hashable, Sendable {
     public var name: String
     public var cardType: CardType?
+    public var balanceMinor: Int64?
 
-    public init(name: String, cardType: CardType?) {
+    public init(name: String, cardType: CardType?, balanceMinor: Int64? = nil) {
         self.name = name
         self.cardType = cardType
+        self.balanceMinor = balanceMinor
     }
 }
 

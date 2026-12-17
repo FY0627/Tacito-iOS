@@ -57,7 +57,7 @@ final class OtherAppImportTests: XCTestCase {
         let summary = try await backend.importOtherApp(ledger, currency: .cny)
         XCTAssertEqual(summary.imported, 4)
         XCTAssertEqual(summary.alreadyImported, 0)
-        XCTAssertEqual(summary.newAccountIDs.count, 4)
+        XCTAssertEqual(summary.newAccounts.count, 4)
 
         let cash = try await balance(backend, "现金")
         XCTAssertEqual(cash, -2_500)
@@ -120,8 +120,8 @@ final class OtherAppImportTests: XCTestCase {
             ]),
             currency: .cny
         )
-        XCTAssertEqual(summary.newAccountIDs.count, 6, "现金已经有了，记到它上面")
-        XCTAssertFalse(summary.newAccountIDs.contains(existing.id))
+        XCTAssertEqual(summary.newAccounts.count, 6, "现金已经有了，记到它上面")
+        XCTAssertFalse(summary.newAccounts.contains { $0.id == existing.id })
         let cash = try await balance(backend, "现金")
         XCTAssertEqual(cash, 30_000, "Tacito 里已有的账户：余额从用户填的那一刻算，以前的旧账不改它")
 
@@ -269,14 +269,14 @@ final class OtherAppImportTests: XCTestCase {
         let again = try await backend.importOtherApp(ForeignLedger(app: .qianji, entries: first), currency: .cny)
         XCTAssertEqual(again.imported, 0, "同一个文件：都导入过了")
         XCTAssertEqual(again.alreadyImported, 3)
-        XCTAssertTrue(again.newAccountIDs.isEmpty)
+        XCTAssertTrue(again.newAccounts.isEmpty)
         XCTAssertEqual(again.newCategories, 0)
 
         let later = first + [expense("4", 700, "现金", "三餐"), expense("5", 900, "支付宝", "三餐")]
         let more = try await backend.importOtherApp(ForeignLedger(app: .qianji, entries: later), currency: .cny)
         XCTAssertEqual(more.imported, 2, "后来导出的一份只进新的")
         XCTAssertEqual(more.alreadyImported, 3)
-        XCTAssertEqual(more.newAccountIDs.count, 1, "支付宝是新的；现金、微信用上次建的")
+        XCTAssertEqual(more.newAccounts.count, 1, "支付宝是新的；现金、微信用上次建的")
         let count = try await backend.records(limit: 50).count
         XCTAssertEqual(count, 6)
 
@@ -347,7 +347,7 @@ final class OtherAppImportTests: XCTestCase {
         var entry = expense("1", 3_100, card.name, "食品酒水", "早餐", merchant: "测试早餐")
         entry.time = day(20, 12, 1)
         let summary = try await backend.importOtherApp(ForeignLedger(app: .qianwan, entries: [entry]), currency: .cny)
-        XCTAssertTrue(summary.newAccountIDs.isEmpty, "名字一样，记到已有的卡上")
+        XCTAssertTrue(summary.newAccounts.isEmpty, "名字一样，记到已有的卡上")
 
         // 短信没写时间：只看金额、账户、收到的时间，手动记的一笔这样会问是不是同一笔
         let text = "您尾号8810的信用卡消费人民币31.00元，商户：测试早餐。【中国银行】"

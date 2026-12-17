@@ -181,17 +181,22 @@ struct IngestEngine {
 
         var recorded = 0, merged = 0, pending = 0
         var items: [IngestItem] = []
-        // 银行 App 的换汇页：两笔都记到同时有这两个币种的账户，记完配成一对（同卡换汇）
-        let exchangeRoute = screenshot?.exchange == true && !templateHit ? Self.exchangeRoute(parsed.events.map(\.draft), accounts: accounts) : nil
+        // 这张截图是哪一种页面（截图计划 R01）：进了待处理时看用户选过没有。模板认出的不算，按存下的位置算，和以后重读的一样
+        let screenKind = screenshot.flatMap { reading -> ScreenKind? in
+            guard !templateHit else { return nil }
+            return ScreenKind.of(text: request.text, lines: ScreenLines.decode(rawLayout) ?? request.lines, reading: reading, sender: request.sender)
+        }
+        // 银行 App 的换汇页：两笔都记到同时有这两个币种的账户，记完配成一对（同卡换汇）。
+        // 几个账户都有时，这种页面用户选过、记住了，两笔都记到那个账户（截图计划 R05）
+        var exchangeRoute = screenshot?.exchange == true && !templateHit ? Self.exchangeRoute(parsed.events.map(\.draft), accounts: accounts) : nil
+        if let route = exchangeRoute, route.pending != nil, let screenKind, let id = try remembered(screenKind, .account), route.candidates.contains(id),
+           let account = accounts.first(where: { $0.id == id && !$0.archived && !$0.deleted }) {
+            exchangeRoute = ScreenshotRoute(account: account, assumed: false, pending: nil, candidates: [])
+        }
         // 模板选了记到哪个账户（账户删了、停用了就照常找）
         let templateRoute = templateAccountID.flatMap { id in accounts.first { $0.id == id && !$0.archived } }
             .map { ScreenshotRoute(account: $0, assumed: false, pending: nil, candidates: []) }
         var exchangeIDs: [String] = []
-        // 这张截图是哪一种页面（截图计划 R01）：进了待处理时看用户选过没有。模板认出的、换汇页不算，按存下的位置算，和以后重读的一样
-        let screenKind = screenshot.flatMap { reading -> ScreenKind? in
-            guard !templateHit, exchangeRoute == nil else { return nil }
-            return ScreenKind.of(text: request.text, lines: ScreenLines.decode(rawLayout) ?? request.lines, reading: reading, sender: request.sender)
-        }
         if classification == .transaction {
             for event in parsed.events {
                 var draft = event.draft
@@ -209,17 +214,13 @@ struct IngestEngine {
                 } else if let route, let reason = route.pending {
                     outcome = .pending(reason, candidates: route.candidates, duplicateOf: nil)
                 } else {
-                    // 换汇的两笔写着同一个交易编号：按单号去重时分开卖出、买入两边
-                    var exchangeKey: String?
-                    if exchangeRoute != nil, let account = route?.account?.id, let reference = draft.bankReference {
-                        exchangeKey = ["ref", account, reference, "fx", draft.direction?.rawValue ?? "-"].joined(separator: "|")
-                    }
+                    let exchangeKey = exchangeRoute == nil ? nil : route?.account.flatMap { Self.exchangeKey($0.id, draft) }
                     outcome = try commit(
                         draft, meta: meta, boundAccountID: request.boundAccountID, accounts: accounts, forcedAccount: route?.account, duplicateCheck: true,
                         forcedDedupeKey: exchangeKey, assumedAccount: route?.assumed ?? false
                     )
                 }
-                if let screenKind, case .pending = outcome {
+                if let screenKind, exchangeRoute == nil, case .pending = outcome {
                     outcome = try rememberedChoice(outcome, draft: draft, kind: screenKind, route: route, meta: meta, accounts: accounts)
                 }
                 switch outcome {
@@ -1032,6 +1033,33 @@ struct IngestEngine {
         return ScreenshotRoute(account: nil, assumed: false, pending: .ambiguousAccount, candidates: candidates.map(\.id))
     }
 
+    /// 换汇的两笔写着同一个交易编号：按单号去重时分开卖出、买入两边
+    static func exchangeKey(_ accountID: String, _ draft: EventDraft) -> String? {
+        draft.bankReference.map { ["ref", accountID, $0, "fx", draft.direction?.rawValue ?? "-"].joined(separator: "|") }
+    }
+
+    /// 换汇页进了待处理，用户给一笔选了账户（截图计划 R05）：同一张截图的另一笔跟着记到这个账户，两笔配成换汇。
+    /// 另一笔的候选里没有这个账户、或者记不上（账户没有那个币种）时留在待处理
+    func confirmExchange(ingestID: String, recordID: String, pendingID: String, account: Account, accounts: [Account]) throws {
+        var ids = [recordID]
+        for other in try PendingDAO.open(db) where other.ingestID == ingestID && other.id != pendingID && Self.accountReasons.contains(other.reason) {
+            guard let draft = other.draft, other.candidateAccountIDs.isEmpty || other.candidateAccountIDs.contains(account.id),
+                  let meta = try IngestDAO.meta(db, id: ingestID) else { continue }
+            let outcome = try commit(
+                draft, meta: .init(ingestID: ingestID, source: meta.source, receivedAt: meta.receivedAt, processedAt: meta.processedAt),
+                boundAccountID: nil, accounts: accounts, forcedAccount: account, duplicateCheck: false, forcedDedupeKey: Self.exchangeKey(account.id, draft)
+            )
+            switch outcome {
+            case let .recorded(id), let .merged(id):
+                _ = try PendingDAO.resolve(db, id: other.id, status: .confirmed, at: now)
+                ids.append(id)
+            case .pending:
+                continue
+            }
+        }
+        if ids.count == 2, ids[0] != ids[1] { try pairExchange(ids) }
+    }
+
     /// 换汇的卖出、买入两笔配成一对（和手动记的同卡换汇一样）。已经是一对的不动；有一笔失败的不配
     func pairExchange(_ ids: [String]) throws {
         let records = try ids.compactMap { try RecordDAO.find(db, id: $0) }
@@ -1125,14 +1153,24 @@ struct IngestEngine {
         return outcome
     }
 
-    /// 这条截图是哪一种页面：按存下的原文和位置重新读一遍。原文清掉了、截图模板认出的、换汇页不算
-    func screenKind(ingestID: String) throws -> ScreenKind? {
+    /// 按存下的原文和位置重新读一遍这条截图。原文清掉了、截图模板认出的不算
+    func screenReading(ingestID: String) throws -> (raw: String, lines: [ScreenTextLine]?, reading: ScreenshotReading, sender: String?)? {
         guard let meta = try IngestDAO.meta(db, id: ingestID), meta.source == .screenshot, let raw = meta.rawText,
               ScreenTemplates.firstHit(try ScreenTemplateDAO.all(db), text: raw) == nil else { return nil }
         let lines = try screenLines(ingestID)
         let reading = ScreenshotParser.parse(raw, lines: lines, referenceDate: meta.receivedAt ?? meta.processedAt, calendar: calendar, sender: meta.sender)
-        guard !reading.exchange else { return nil }
-        return ScreenKind.of(text: raw, lines: lines, reading: reading, sender: meta.sender)
+        return (raw, lines, reading, meta.sender)
+    }
+
+    /// 这条截图是哪一种页面
+    func screenKind(ingestID: String) throws -> ScreenKind? {
+        guard let shot = try screenReading(ingestID: ingestID) else { return nil }
+        return ScreenKind.of(text: shot.raw, lines: shot.lines, reading: shot.reading, sender: shot.sender)
+    }
+
+    /// 这条截图是不是银行 App 的换汇页
+    func exchangePage(ingestID: String) throws -> Bool {
+        try screenReading(ingestID: ingestID)?.reading.exchange == true
     }
 
     /// 用户在截图的待处理里选了账户或收支：记到这种页面上

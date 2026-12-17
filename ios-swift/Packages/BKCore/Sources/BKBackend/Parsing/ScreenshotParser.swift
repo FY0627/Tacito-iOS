@@ -196,6 +196,9 @@ enum ScreenshotParser {
     private static let titleSuffix = Rx(#"(?:发出的?|的)红包$|(?:\.{2,}|…+)$|\s*[>›〉»]+$"#)
     /// 红包页上写着谁发的：「王五的红包」「某某发出红包」「某某发出的红包」。新版红包页这行下面是祝福语，不是对方
     private static let redPacketSender = Rx(#"^(.{1,24}?)(?:发出的?|的)红包$"#)
+    /// 自己发的红包点开看谁领了：「1个红包共10.00元」，下面一行一个领的人「示例阿强  10.00元」
+    private static let sentPacketTotal = Rx(#"^\d+\s*个红包\s*共\s*(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})\s*元"#, caseInsensitive: false)
+    private static let sentPacketTaker = Rx(#"^(.{1,24}?)\s+(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}\s*元$"#, caseInsensitive: false)
 
     // MARK: 换汇页（银行 App）
 
@@ -320,6 +323,15 @@ enum ScreenshotParser {
                 digits = (m.group(2, in: ns) ?? "") + "." + (m.group(3, in: ns) ?? "00")
             }
         }
+        // 自己发的红包，点开看谁领了（截图计划 R05）：没有单独一行的大金额，「1个红包共10.00元」是发出去的钱
+        var sentPacket = false
+        if digits == nil, let (row, total) = rows.enumerated().lazy.compactMap({ index, row -> (Int, String)? in
+            let ns = NSString(string: row)
+            guard let m = sentPacketTotal.first(ns) else { return nil }
+            return (index, (m.group(1, in: ns) ?? "") + "." + (m.group(2, in: ns) ?? "00"))
+        }).first {
+            (amountRow, digits, sentPacket) = (row, total, true)
+        }
         guard let digits else { return result(paymentLike ? .unrecognized : .noFinancialContent) }
         guard paymentLike else { return result(.noFinancialContent) }
 
@@ -353,7 +365,12 @@ enum ScreenshotParser {
         let status = values[.status]?.value ?? ""
         let isRefund = refund.test(titleText) || status.contains("退款成功") || (sign == "+" && refund.test(refundButton.replace(pageText, with: " ")))
         let toBusiness = businessReceipt.test(pageText)
-        let sender = isRedPacket ? Self.redPacketSender(rows: rows, before: amountRow, labelRows: labelRows) : nil
+        // 自己发的红包：发红包的是自己，对方是领的人（只有一个人领时）
+        let sender = isRedPacket && !sentPacket ? Self.redPacketSender(rows: rows, before: amountRow, labelRows: labelRows) : nil
+        let takers = sentPacket ? rows.dropFirst((amountRow ?? 0) + 1).compactMap { row -> String? in
+            let ns = NSString(string: row)
+            return sentPacketTaker.first(ns)?.group(1, in: ns)?.trimmingCharacters(in: .whitespaces)
+        } : []
 
         // 5. 方向：先看正负号，再看页面上的字。「谁已收款」先于「已收款」这类词：对方收了是自己付的。
         // 红包存进了自己的零钱是收到的，页面上写「某某发出的红包」也一样
@@ -361,6 +378,7 @@ enum ScreenshotParser {
         if sign == "-" { direction = .outflow } else if sign == "+" { direction = .inflow }
         // 卡和余额宝之间：页面上的正负号是从卡那边看的也不管，余额宝这边转入是收、转出是付
         if let fundCard { direction = fundCard.inbound ? .inflow : .outflow }
+        if direction == nil, sentPacket { direction = .outflow }
         if direction == nil {
             if isRefund || isTopUp { direction = .inflow }
             else if isWithdraw { direction = .outflow }
@@ -418,12 +436,14 @@ enum ScreenshotParser {
         // 转账页的标题是「谁已收款」：对方收的取名字；自己收的页面上没写对方，金额下面的「零钱余额」也不是。
         // 红包页取发红包的人，不取金额上面的祝福语
         var counterparty = values[.counterparty]?.value
-        if counterparty == nil || counterparty?.isEmpty == true {
+        if sentPacket {
+            counterparty = takers.count == 1 ? takers[0] : nil
+        } else if counterparty == nil || counterparty?.isEmpty == true {
             if let receiver { counterparty = receiver == "你" || receiver == "对方" ? nil : receiver }
             else if let sender { counterparty = sender == "你" || sender == "我" ? nil : sender }
             else { counterparty = Self.nameBesideAmount(rows: rows, below: amountRow, digits: digits, labelRows: labelRows) ?? title }
         }
-        if counterparty == nil, receiver == nil, sender == nil, let amountRow, amountRow + 1 < rows.count, !labelRows.contains(amountRow + 1) {
+        if counterparty == nil, !sentPacket, receiver == nil, sender == nil, let amountRow, amountRow + 1 < rows.count, !labelRows.contains(amountRow + 1) {
             let below = rows[amountRow + 1]
             // 右边跟着金额的（「订单金额 ¥12.00」）不是名称
             if below.count <= 20, !isNoise(below), !adWords.test(below), !failedWords.test(below), amountOnly.first(NSString(string: below)) == nil,

@@ -1200,13 +1200,19 @@ public final class LedgerBackend: Sendable {
             guard allowed else { throw BackendError.accountNotACandidate }
             guard let meta = try IngestDAO.meta(db, id: item.ingestID) else { throw BackendError.notFound }
             let engine = IngestEngine(db: db, now: now, calendar: calendar, newID: newID)
+            // 银行 App 的换汇页：两笔写着同一个交易编号，按单号去重时分开卖出、买入两边（和直接记的一样）
+            let exchange = try meta.source == .screenshot && IngestEngine.accountReasons.contains(item.reason) && engine.exchangePage(ingestID: item.ingestID)
             let outcome = try engine.commit(
                 draft, meta: .init(ingestID: item.ingestID, source: meta.source, receivedAt: meta.receivedAt, processedAt: meta.processedAt),
                 boundAccountID: nil, accounts: accounts, forcedAccount: account, duplicateCheck: false,
-                forcedDedupeKey: item.reason == .possibleDuplicate ? "c|" + item.id : nil
+                forcedDedupeKey: item.reason == .possibleDuplicate ? "c|" + item.id : (exchange ? IngestEngine.exchangeKey(account.id, draft) : nil)
             )
             if case .pending = outcome { throw BackendError.confirmationNotAllowed }
             _ = try PendingDAO.resolve(db, id: id, status: .confirmed, at: now)
+            // 换汇页选了一笔的账户：另一笔跟着记到这个账户，配成换汇（截图计划 R05）
+            if exchange, case let .recorded(recordID) = outcome {
+                try engine.confirmExchange(ingestID: item.ingestID, recordID: recordID, pendingID: id, account: account, accounts: accounts)
+            }
             // 截图：同一种页面记住这次选的账户、收支（截图计划 R01）
             if meta.source == .screenshot {
                 try engine.learnScreenChoice(ingestID: item.ingestID, reason: item.reason, accountID: account.id, direction: draft.direction)

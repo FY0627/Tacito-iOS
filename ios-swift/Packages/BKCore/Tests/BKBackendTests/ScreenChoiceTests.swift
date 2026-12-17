@@ -66,6 +66,36 @@ final class ScreenChoiceTests: XCTestCase {
         """
     }
 
+    /// 银行 App 的换汇页（照众安的版式编的）：页面上没有银行名称和卡号，交易编号、金额、时间每张不一样
+    func exchange(_ n: Int) -> String {
+        """
+        23:4\(n)
+        X  全部动态
+        USD 兑换 HKD  +HKD 3\(n).02
+        今天 23:3\(n)  -USD \(n).00
+        货币兑换成功
+        今天 23:3\(n)
+        USD 兑换为 HKD
+        \(n).00  3\(n).02
+        卖出 (USD)  买入 (HKD)
+        兑换汇率  1HKD = 0.128137USD
+        交易编号  20260000000000000000\(n)\(n)
+        时间  10 月 2\(n) 日 23:3\(n)
+        外汇  活期存款
+        """
+    }
+
+    func afterExchange(_ n: Int) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 10, day: 20 + n, hour: 23, minute: 40 + n))!
+    }
+
+    /// 港币卡，另有美元
+    func hkCard(_ backend: LedgerBackend, _ bankID: String, _ bankName: String, _ last4: String) async throws -> Account {
+        try await backend.addAccount(AccountDraft(
+            name: "", bankID: bankID, bankName: bankName, last4: last4, cardType: .debit, currency: .hkd, paletteID: "ocean", extraCurrencies: [.usd]
+        ))
+    }
+
     func pending(_ backend: LedgerBackend) async throws -> PendingItem {
         let items = try await backend.openPendingItems()
         return try XCTUnwrap(items.first)
@@ -175,6 +205,50 @@ final class ScreenChoiceTests: XCTestCase {
         try await backend.deleteAccount(id: second.id)
         let again = try await backend.ingestScreenshot(text: wechatDetail(2), capturedAt: at(15, 2))
         XCTAssertEqual(again.pendingCount, 1, again.summary)
+    }
+
+    /// 换汇页（截图计划 R05）：两个账户都有这两个币种时问一次；选了一笔，另一笔跟着记到同一个账户，配成换汇。
+    /// 同一种页面下次直接记到那个账户
+    func testExchangeAsksOnceThenRemembers() async throws {
+        let backend = try makeBackend()
+        let za = try await hkCard(backend, "zabank", "众安银行", "0106")
+        _ = try await hkCard(backend, "hangseng", "恒生银行", "0427")
+
+        let first = try await backend.ingestScreenshot(text: exchange(1), capturedAt: afterExchange(1))
+        XCTAssertEqual(first.pendingCount, 2, first.summary)
+        try await backend.confirmPending(id: try await pending(backend).id, accountID: za.id)
+        let left = try await backend.openPendingItems()
+        XCTAssertTrue(left.isEmpty, "选一次就够：\(left.map(\.reason))")
+        var rows = try await backend.records(accountID: za.id).map(\.record)
+        XCTAssertEqual(rows.count, 2)
+        let sold = try XCTUnwrap(rows.first { $0.direction == .outflow })
+        let bought = try XCTUnwrap(rows.first { $0.direction == .inflow })
+        XCTAssertEqual(sold.currency, .usd)
+        XCTAssertEqual(sold.amountMinor, 1_00)
+        XCTAssertEqual(bought.currency, .hkd)
+        XCTAssertEqual(bought.amountMinor, 31_02)
+        XCTAssertNotNil(sold.transferGroupID)
+        XCTAssertEqual(sold.transferGroupID, bought.transferGroupID, "卖出、买入配成同卡换汇")
+
+        let again = try await backend.ingestScreenshot(text: exchange(2), capturedAt: afterExchange(2))
+        XCTAssertEqual(again.recordedCount, 2, "同一种页面直接记：\(again.summary)")
+        rows = try await backend.records(accountID: za.id).map(\.record)
+        XCTAssertEqual(rows.count, 4)
+        let pair = rows.filter { $0.amountMinor == 2_00 || $0.amountMinor == 32_02 }
+        XCTAssertEqual(pair.count, 2)
+        XCTAssertNotNil(pair[0].transferGroupID)
+        XCTAssertEqual(pair[0].transferGroupID, pair[1].transferGroupID)
+    }
+
+    /// 换汇页不和别的页面算成一种：标签一样，换汇页另算
+    func testExchangePageIsItsOwnKind() {
+        func kind(_ text: String) -> ScreenKind {
+            let reading = ScreenshotParser.parse(text, referenceDate: now, calendar: calendar)
+            return ScreenKind.of(text: text, lines: nil, reading: reading, sender: nil)
+        }
+        XCTAssertEqual(kind(exchange(1)), kind(exchange(2)))
+        XCTAssertTrue(kind(exchange(1)).rich)
+        XCTAssertTrue(kind(exchange(1)).key.contains("换汇"), kind(exchange(1)).key)
     }
 
     /// 同一种页面按标签和 App 认，不看金额、商户、时间、单号；标签不一样的是另一种页面

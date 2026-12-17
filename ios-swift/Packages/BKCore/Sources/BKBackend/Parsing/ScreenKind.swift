@@ -6,7 +6,8 @@ import BKModel
 /// 下面的广告每天不一样，标题里的字只看金额以上（含金额那一行）。
 ///
 /// 标签有两个以上的页面，同一种页面差不多就是同一个版式，选一次就记住；
-/// 「支付成功」「完成」这种字很少的页面（`rich` 是 false），好几种页面长得一样，要连续选 3 次同一个才记住
+/// 「支付成功」「完成」这种字很少的页面（`rich` 是 false），好几种页面长得一样，要连续选 3 次同一个才记住。
+/// 银行 App 的换汇页（读出了卖出、买入两边）另算一种，选一次就记住
 struct ScreenKind: Equatable, Sendable {
     var key: String
     var rich: Bool
@@ -32,9 +33,14 @@ struct ScreenKind: Equatable, Sendable {
             .filter { row in label(of: row.map(\.text).joined(separator: " ")) == nil }
             .map { $0.map(\.text).joined(separator: " ") }.joined(separator: "\n")
         let ns = NSString(string: heading)
-        let words = Set(marks.matches(ns).compactMap { $0.group(0, in: ns) })
+        var words = Set(marks.matches(ns).compactMap { $0.group(0, in: ns) })
+        // 换汇页读出了卖出、买入两边，不会和别的页面混，标签少也选一次就记住
+        if reading.exchange { words.insert("换汇") }
         let app = reading.message.walletHint ?? reading.message.bankHint ?? sender ?? "-"
-        return ScreenKind(key: [app, found.sorted().joined(separator: ","), words.sorted().joined(separator: ",")].joined(separator: "|"), rich: found.count >= 2)
+        return ScreenKind(
+            key: [app, found.sorted().joined(separator: ","), words.sorted().joined(separator: ",")].joined(separator: "|"),
+            rich: found.count >= 2 || reading.exchange
+        )
     }
 
     /// 行首的标签：后面要么没字，要么是空格、冒号（「状态」不能吃掉「状态栏」）

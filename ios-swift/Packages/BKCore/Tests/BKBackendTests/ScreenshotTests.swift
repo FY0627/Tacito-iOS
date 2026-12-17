@@ -138,6 +138,17 @@ final class ScreenshotTests: XCTestCase {
     已存入零钱，可直接消费＞
     """
 
+    /// 自己发的红包，点开看谁领了：没有单独一行的大金额，写着「1个红包共10.00元」，下面是领的人和金额（截图计划 R05）
+    let wechatRedPacketSentList = """
+    10:09
+    •••
+    示例昵称发出的红包
+    恭喜发财，大吉大利
+    1个红包共10.00元
+    示例阿强  10.00元
+    10:09
+    """
+
     /// 支付宝账单详情（余额付）
     let alipayDetail = """
     示例外卖
@@ -391,6 +402,25 @@ final class ScreenshotTests: XCTestCase {
             XCTAssertEqual(packet.direction, .inflow, "已存入零钱：是收到的红包，不看「发出的红包」")
             XCTAssertEqual(packet.counterparty, name, "祝福语不是对方")
         }
+    }
+
+    /// 自己发的红包（截图计划 R05）：「1个红包共10.00元」是发出去的钱，领红包的人是对方；几个人领的不写对方
+    func testSentRedPacketListIsAnOutflow() async throws {
+        let backend = try makeBackend()
+        let wallet = try await addWechat(backend)
+        let result = try await backend.ingestScreenshot(text: wechatRedPacketSentList, capturedAt: at(10, 10))
+        XCTAssertEqual(result.recordedCount, 1, result.summary)
+        let group = wechatRedPacketSentList.replacingOccurrences(of: "1个红包共10.00元\n示例阿强  10.00元", with: "2个红包共8.00元\n示例阿强  5.00元\n10:12\n示例阿丽  3.00元")
+        let second = try await backend.ingestScreenshot(text: group, capturedAt: at(10, 20))
+        XCTAssertEqual(second.recordedCount, 1, second.summary)
+        let rows = try await backend.records(accountID: wallet.id).map(\.record)
+        let one = try XCTUnwrap(rows.first { $0.amountMinor == 10_00 })
+        XCTAssertEqual(one.direction, .outflow)
+        XCTAssertEqual(one.entryType, .expense)
+        XCTAssertEqual(one.counterparty, "示例阿强", "领红包的人是对方，不是发红包的自己")
+        let two = try XCTUnwrap(rows.first { $0.amountMinor == 8_00 }, "几个红包按一共发了多少记")
+        XCTAssertEqual(two.direction, .outflow)
+        XCTAssertNil(two.counterparty)
     }
 
     func testTransferPageSaysWhoReceivedTheMoney() async throws {

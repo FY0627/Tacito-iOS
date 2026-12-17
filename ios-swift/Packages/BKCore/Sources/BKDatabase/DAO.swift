@@ -1297,6 +1297,43 @@ public enum CategoryDAO {
 }
 
 /// 学到的分类：同一个商户选过哪些分类。`merchant` 是「类型|归一化的商户」（见 `CategoryLearner`）。
+/// 截图页面记住的选择（截图计划 R01，表 `screen_choices`）
+public enum ScreenChoiceDAO {
+    public enum Field: String, Sendable { case account, direction }
+
+    public struct Choice: Hashable, Sendable {
+        public var value: String
+        /// 连续选了几次这个
+        public var streak: Int
+        /// 标签多的页面：选一次就用
+        public var rich: Bool
+    }
+
+    public static func find(_ db: SQLiteConnection, pageKey: String, field: Field) throws -> Choice? {
+        try db.queryOne("SELECT value, streak, rich FROM screen_choices WHERE page_key = ? AND field = ?", [pageKey, field.rawValue]) {
+            Choice(value: $0.string(0), streak: Int($0.int(1)), rich: $0.bool(2))
+        }
+    }
+
+    /// 用户在待处理里选了一次：和上次一样，连续的次数 +1；不一样，换成这个，从 1 数起
+    public static func pick(_ db: SQLiteConnection, pageKey: String, field: Field, value: String, rich: Bool, at time: Date) throws {
+        try db.run(
+            """
+            INSERT INTO screen_choices (page_key, field, value, streak, rich, updated_at) VALUES (?, ?, ?, 1, ?, ?)
+            ON CONFLICT (page_key, field) DO UPDATE SET
+                streak = CASE WHEN value = excluded.value THEN streak + 1 ELSE 1 END,
+                value = excluded.value, rich = excluded.rich, updated_at = excluded.updated_at
+            """,
+            [pageKey, field.rawValue, value, rich, time]
+        )
+    }
+
+    /// 用户在流水详情里改了：已经记住的这种页面跟着改成新的，连续的次数不变。没记过的不加
+    public static func follow(_ db: SQLiteConnection, pageKey: String, field: Field, value: String, at time: Date) throws {
+        try db.run("UPDATE screen_choices SET value = ?, updated_at = ? WHERE page_key = ? AND field = ?", [value, time, pageKey, field.rawValue])
+    }
+}
+
 public enum MerchantCategoryDAO {
     public struct Pick: Hashable, Sendable {
         public var categoryID: String

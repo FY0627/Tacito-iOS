@@ -118,6 +118,8 @@ enum BankPage {
         .otherBank: ["收款银行", "付款银行", "对方银行", "对方开户行", "收款行", "付款行"],
     ]
     private static let lookup: [String: Key] = Dictionary(uniqueKeysWithValues: names.flatMap { key, list in list.map { ($0, key) } })
+    /// 表里全部标签的写法（认「同一种页面」用，`ScreenKind`）
+    static var labelNames: [String] { names.values.flatMap { $0 } }
 
     /// 「您尾号为1234的储蓄账户」「尾号1234的信用卡」
     private static let ownTailPhrase = Rx(#"尾号(?:为|是)?\s*(\d{4})\s*的\s*\p{Han}{0,4}?(?:账户|卡)"#)

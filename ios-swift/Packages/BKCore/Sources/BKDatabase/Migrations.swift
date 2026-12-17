@@ -5,7 +5,7 @@
 /// - 每个迁移在一个事务里执行，失败整体回滚，版本号不变；
 /// - 每次修改表结构都要在 `DatabaseTests` 里补迁移测试。
 public enum Migrations {
-    public static let latestVersion = 16
+    public static let latestVersion = 17
 
     static let steps: [(version: Int, sql: String)] = [
         (1, """
@@ -272,6 +272,20 @@ public enum Migrations {
         // 截图入账时存每段字的位置和大小（截图计划 R03）：JSON，坐标 4 位小数，跟原文（`raw_text`）同一个保留期限、一起清
         (16, """
         ALTER TABLE ingests ADD COLUMN raw_layout TEXT;
+        """),
+        // 截图进了待处理、用户选了账户或收支：记下「这种页面 → 选了什么」，同一种页面下次直接记（截图计划 R01）。
+        // `page_key` 是页面上的标签和哪个 App（`ScreenKind`），`field` 是 account 或 direction，`streak` 连续选了几次这个；
+        // `rich` 标签多的页面，选一次就用
+        (17, """
+        CREATE TABLE screen_choices (
+            page_key TEXT NOT NULL,
+            field TEXT NOT NULL,
+            value TEXT NOT NULL,
+            streak INTEGER NOT NULL,
+            rich INTEGER NOT NULL,
+            updated_at REAL NOT NULL,
+            PRIMARY KEY (page_key, field)
+        );
         """),
     ]
 

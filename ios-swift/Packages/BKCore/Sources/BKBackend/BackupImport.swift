@@ -57,7 +57,7 @@ public struct ImportSummary: Hashable, Sendable {
 ///   - 分类：同一个编号、同一个系统标识，或者同一类、同一个大类下同名的就是同一个；
 ///   - 通知：同一个编号或同一条内容（指纹）就是同一条；这里已经处理过的通知，它的待处理和余额不再加；
 ///   - 流水：同一个编号，或者换成这里的账户、通知编号之后去重键一样（同一条通知记出来的同一笔）就是同一笔；
-///   - 初始余额、学到的分类、识别模板、某天的汇率、设置：这里已经有的不变。
+///   - 初始余额、学到的分类、识别模板、截图页面记住的选择、某天的汇率、设置：这里已经有的不变。
 ///   配对的转帐、合成一单只剩一笔的（另一笔这里本来就有）不再算配对、合单。
 /// - 卡面图片在 zip 里另外放（`BackupExtras`），App 先存好再导入；图片不在这台手机上的（`keepFaceImage` 为 false），清掉图片标识，卡面用颜色。
 enum BackupImport {
@@ -66,7 +66,7 @@ enum BackupImport {
     /// 有外键的排在它引用的表后面：按这个顺序加，倒过来删
     static let tables = [
         "accounts", "opening_balances", "ingests", "records", "record_evidence", "balance_observations", "pending_items",
-        "categories", "merchant_categories", "message_templates", "screen_templates", "exchange_rate_days", "exchange_rates", "settings",
+        "categories", "merchant_categories", "message_templates", "screen_templates", "screen_choices", "exchange_rate_days", "exchange_rates", "settings",
     ]
 
     /// 从导出的 zip 里取出数据库副本，写到临时文件，打开并升级表结构
@@ -245,6 +245,11 @@ enum BackupImport {
         }
         try copy(source, "screen_templates", into: db) { row in
             row["account_id"] = remap(row["account_id"], accountMap)
+            return true
+        }
+        // 截图页面记住的账户：换成这里对应的账户
+        try copy(source, "screen_choices", into: db) { row in
+            if row.text("field") == "account" { row["value"] = remap(row["value"], accountMap) }
             return true
         }
         // 某天的汇率：这里没有这一天才加，同一天的不拼两份

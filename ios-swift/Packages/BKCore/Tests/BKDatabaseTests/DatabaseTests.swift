@@ -447,6 +447,39 @@ final class DatabaseTests: XCTestCase {
         XCTAssertEqual(try db.readSync { try IngestDAO.rawLayout($0, id: "i1") }, "[]")
     }
 
+    /// 迁移 17：加一张表记住截图页面选过的账户、收支（截图计划 R01）；原来的数据不动。选一次 +1，换了从 1 数起，改流水跟着改
+    func testMigrationFromVersion16AddsScreenChoices() throws {
+        let path = tempPath()
+        let processed = Date(timeIntervalSince1970: 1_790_000_000)
+        do {
+            let old = try SQLiteConnection(path: path)
+            for step in Migrations.steps where step.version <= 16 { try old.execute(step.sql) }
+            try old.setUserVersion(16)
+            try old.run(
+                """
+                INSERT INTO ingests (id, fingerprint, source, processed_at, raw_text, classification, outcome, detail, parser_version) \
+                VALUES (?, ?, ?, ?, ?, ?, ?, '', 1)
+                """,
+                ["i1", "f1", "screenshot", processed, "支付成功\n¥12.00", "transaction", "recorded"]
+            )
+        }
+        let db = try Database(path: path)
+        XCTAssertEqual(try db.readSync { $0.userVersion }, Migrations.latestVersion)
+        XCTAssertEqual(try db.readSync { try IngestDAO.all($0) }.first?.rawText, "支付成功\n¥12.00", "原来的数据还在")
+        XCTAssertNil(try db.readSync { try ScreenChoiceDAO.find($0, pageKey: "k", field: .account) })
+        try db.writeSync { db in
+            try ScreenChoiceDAO.pick(db, pageKey: "k", field: .account, value: "a1", rich: false, at: processed)
+            try ScreenChoiceDAO.pick(db, pageKey: "k", field: .account, value: "a1", rich: false, at: processed)
+        }
+        XCTAssertEqual(try db.readSync { try ScreenChoiceDAO.find($0, pageKey: "k", field: .account) }, .init(value: "a1", streak: 2, rich: false))
+        try db.writeSync { try ScreenChoiceDAO.pick($0, pageKey: "k", field: .account, value: "a2", rich: false, at: processed) }
+        XCTAssertEqual(try db.readSync { try ScreenChoiceDAO.find($0, pageKey: "k", field: .account) }?.streak, 1, "换了一个从 1 数起")
+        try db.writeSync { try ScreenChoiceDAO.follow($0, pageKey: "k", field: .account, value: "a3", at: processed) }
+        XCTAssertEqual(try db.readSync { try ScreenChoiceDAO.find($0, pageKey: "k", field: .account) }, .init(value: "a3", streak: 1, rich: false))
+        try db.writeSync { try ScreenChoiceDAO.follow($0, pageKey: "other", field: .direction, value: "inflow", at: processed) }
+        XCTAssertNil(try db.readSync { try ScreenChoiceDAO.find($0, pageKey: "other", field: .direction) }, "没记过的不加")
+    }
+
     func testWallClockCodecRoundTrip() {
         let clock = WallClock(year: 2026, month: 10, day: 4, hour: 9, minute: 5, second: nil)
         XCTAssertEqual(WallClockCodec.encode(clock), "2026-10-04T09:05")

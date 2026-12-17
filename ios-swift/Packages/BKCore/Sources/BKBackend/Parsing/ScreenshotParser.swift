@@ -140,6 +140,9 @@ enum ScreenshotParser {
 
     private enum Label { case ignored, method, target, status, reference, counterparty, amount, time }
 
+    /// 表里全部标签的写法（认「同一种页面」用，`ScreenKind`）
+    static var labelNames: [String] { labels.flatMap(\.names) }
+
     private static let timePreference = ["支付时间", "付款时间", "交易时间", "转账时间", "到账时间", "退款时间", "提现时间", "充值时间", "收款时间", "领取时间", "发起时间", "创建时间", "申请时间"]
 
     // MARK: 识别用正则

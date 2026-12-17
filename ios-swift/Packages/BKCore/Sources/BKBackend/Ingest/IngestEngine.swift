@@ -187,6 +187,11 @@ struct IngestEngine {
         let templateRoute = templateAccountID.flatMap { id in accounts.first { $0.id == id && !$0.archived } }
             .map { ScreenshotRoute(account: $0, assumed: false, pending: nil, candidates: []) }
         var exchangeIDs: [String] = []
+        // 这张截图是哪一种页面（截图计划 R01）：进了待处理时看用户选过没有。模板认出的、换汇页不算，按存下的位置算，和以后重读的一样
+        let screenKind = screenshot.flatMap { reading -> ScreenKind? in
+            guard !templateHit, exchangeRoute == nil else { return nil }
+            return ScreenKind.of(text: request.text, lines: ScreenLines.decode(rawLayout) ?? request.lines, reading: reading, sender: request.sender)
+        }
         if classification == .transaction {
             for event in parsed.events {
                 var draft = event.draft
@@ -196,7 +201,7 @@ struct IngestEngine {
                    let other = parsed.cardTails.first(where: { tail in ownCard.contains { $0.matches(tail: tail) } }) {
                     draft.cardTail = other
                 }
-                let outcome: CommitOutcome
+                var outcome: CommitOutcome
                 let route = templateRoute ?? exchangeRoute ?? screenshot.map { screenshotRoute(draft, reading: $0, accounts: accounts) }
                 if let issue = event.issue {
                     let candidates = route?.candidates ?? candidateIDs(for: draft, request: request, accounts: accounts)
@@ -213,6 +218,9 @@ struct IngestEngine {
                         draft, meta: meta, boundAccountID: request.boundAccountID, accounts: accounts, forcedAccount: route?.account, duplicateCheck: true,
                         forcedDedupeKey: exchangeKey, assumedAccount: route?.assumed ?? false
                     )
+                }
+                if let screenKind, case .pending = outcome {
+                    outcome = try rememberedChoice(outcome, draft: draft, kind: screenKind, route: route, meta: meta, accounts: accounts)
                 }
                 switch outcome {
                 case let .recorded(recordID):
@@ -399,8 +407,12 @@ struct IngestEngine {
             guard let raw = entry.rawText else { continue }
             let created = try PendingDAO.firstCreatedAt(db, ingestID: entry.id)
             try PendingDAO.deleteAll(db, ingestID: entry.id)
+            // 截图带上入账时存的位置：和第一次一样按版面读
             _ = try process(
-                IngestRequest(text: raw, source: entry.source, sender: entry.sender, subject: entry.subject, receivedAt: entry.receivedAt, boundAccountID: entry.boundAccountID),
+                IngestRequest(
+                    text: raw, source: entry.source, sender: entry.sender, subject: entry.subject, receivedAt: entry.receivedAt, boundAccountID: entry.boundAccountID,
+                    lines: entry.source == .screenshot ? try screenLines(entry.id) : nil
+                ),
                 ingestID: entry.id, fingerprint: nil, processedAt: entry.processedAt
             )
             // 仍然待处理的留在列表里原来的位置
@@ -1075,6 +1087,72 @@ struct IngestEngine {
             return other.filter { $0 != "*" }.range(of: pattern, options: .regularExpression) != nil
         }
         return !covers(x, y) && !covers(y, x)
+    }
+
+    // MARK: 改一次就记住（截图计划 R01）
+
+    /// 截图进待处理要选账户的原因
+    static let accountReasons: Set<PendingReason> = [.ambiguousAccount, .noWalletAccount, .missingCardTail, .noMatchingAccount]
+
+    /// 这种页面记住的选择：标签多的页面选过一次就用，字很少的页面要连续选 3 次同一个
+    func remembered(_ kind: ScreenKind, _ field: ScreenChoiceDAO.Field) throws -> String? {
+        guard let choice = try ScreenChoiceDAO.find(db, pageKey: kind.key, field: field) else { return nil }
+        return kind.rich || choice.streak >= ScreenKind.fewWordsStreak ? choice.value : nil
+    }
+
+    /// 截图进了待处理（选账户、选收支）：同一种页面用户选过、记住了，按记住的再记一次；记完还要选另一样的，再看一遍。
+    /// 记住的账户删了、停用了，或者不在这次的候选里，照常进待处理
+    func rememberedChoice(_ outcome: CommitOutcome, draft: EventDraft, kind: ScreenKind, route: ScreenshotRoute?, meta: IngestMeta, accounts: [Account]) throws -> CommitOutcome {
+        var outcome = outcome
+        var draft = draft
+        var forced = route?.account
+        var assumed = route?.assumed ?? false
+        for _ in 0..<2 {
+            guard case let .pending(reason, candidates, _) = outcome else { break }
+            if Self.accountReasons.contains(reason) {
+                guard let id = try remembered(kind, .account), candidates.isEmpty || candidates.contains(id),
+                      let account = accounts.first(where: { $0.id == id && !$0.archived && !$0.deleted }) else { break }
+                forced = account
+                assumed = false
+            } else if reason == .uncertainKind, draft.direction == nil {
+                guard let value = try remembered(kind, .direction), let direction = FlowDirection(rawValue: value) else { break }
+                draft.direction = direction
+            } else {
+                break
+            }
+            outcome = try commit(draft, meta: meta, boundAccountID: nil, accounts: accounts, forcedAccount: forced, duplicateCheck: true, assumedAccount: assumed)
+        }
+        return outcome
+    }
+
+    /// 这条截图是哪一种页面：按存下的原文和位置重新读一遍。原文清掉了、截图模板认出的、换汇页不算
+    func screenKind(ingestID: String) throws -> ScreenKind? {
+        guard let meta = try IngestDAO.meta(db, id: ingestID), meta.source == .screenshot, let raw = meta.rawText,
+              ScreenTemplates.firstHit(try ScreenTemplateDAO.all(db), text: raw) == nil else { return nil }
+        let lines = try screenLines(ingestID)
+        let reading = ScreenshotParser.parse(raw, lines: lines, referenceDate: meta.receivedAt ?? meta.processedAt, calendar: calendar, sender: meta.sender)
+        guard !reading.exchange else { return nil }
+        return ScreenKind.of(text: raw, lines: lines, reading: reading, sender: meta.sender)
+    }
+
+    /// 用户在截图的待处理里选了账户或收支：记到这种页面上
+    func learnScreenChoice(ingestID: String, reason: PendingReason, accountID: String, direction: FlowDirection?) throws {
+        guard Self.accountReasons.contains(reason) || reason == .uncertainKind, let kind = try screenKind(ingestID: ingestID) else { return }
+        if Self.accountReasons.contains(reason) {
+            try ScreenChoiceDAO.pick(db, pageKey: kind.key, field: .account, value: accountID, rich: kind.rich, at: now)
+        }
+        if reason == .uncertainKind, let direction {
+            try ScreenChoiceDAO.pick(db, pageKey: kind.key, field: .direction, value: direction.rawValue, rich: kind.rich, at: now)
+        }
+    }
+
+    /// 用户在详情里改了截图记的这一笔的账户（或收支）：这种页面记住过的跟着改成新的，没记过的不加
+    func followScreenChoice(recordID: String, accountID: String?, direction: FlowDirection?) throws {
+        for shot in try RecordDAO.evidence(db, recordID: recordID) where shot.source == .screenshot {
+            guard let kind = try screenKind(ingestID: shot.ingestID) else { continue }
+            if let accountID { try ScreenChoiceDAO.follow(db, pageKey: kind.key, field: .account, value: accountID, at: now) }
+            if let direction { try ScreenChoiceDAO.follow(db, pageKey: kind.key, field: .direction, value: direction.rawValue, at: now) }
+        }
     }
 
     /// 截图入账时存下的每段字的位置；没存（快捷指令交的字、R03 以前的截图）或已经清掉时是 nil

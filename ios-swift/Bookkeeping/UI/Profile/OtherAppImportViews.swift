@@ -2,10 +2,12 @@ import SwiftUI
 import BKBackend
 import BKModel
 
-/// 「导入数据」认出别家记账 App 的文件（搬旧账 R07）：看了再导、导完的几笔数
+/// 「导入数据」认出别家记账 App 的文件（搬旧账 R07）：看了再导、导完的几笔数。
+/// 开始用 Tacito 以后的几笔（R10）另起一行，点进去勾
 struct OtherAppPreviewSection: View {
     let fileName: String
     let preview: OtherAppPreview
+    @Binding var checked: Set<Int>
     let importAction: () -> Void
 
     var body: some View {
@@ -31,13 +33,20 @@ struct OtherAppPreviewSection: View {
                 if summary.newCategories > 0 {
                     LabeledContent("新的分类", value: L("\(summary.newCategories) 个"))
                 }
+                if !preview.later.isEmpty {
+                    NavigationLink {
+                        LaterImportList(later: preview.later, checked: $checked)
+                    } label: {
+                        LabeledContent("开始用 Tacito 以后", value: L("导入 \(checked.count) 笔，共 \(preview.later.count) 笔"))
+                    }
+                }
                 SkippedImportLink(items: summary.skipped)
             }
             Section {
                 Button(action: importAction) {
                     Label("导入", systemImage: "square.and.arrow.down")
                 }
-                .disabled(summary.imported == 0)
+                .disabled(summary.imported == 0 && checked.isEmpty)
             }
         }
     }
@@ -114,6 +123,76 @@ struct SkippedImportList: View {
         }
         .navigationTitle("不能导入")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// 开始用 Tacito 以后的几笔（R10）：一笔一行（分类 · 账户、时间、金额），点一下勾上或不勾。
+/// Tacito 里可能记过的写那一笔的时间和分类，默认不勾
+struct LaterImportList: View {
+    let later: [LaterEntry]
+    @Binding var checked: Set<Int>
+
+    var body: some View {
+        List(later) { item in
+            let on = checked.contains(item.id)
+            Button { toggle(item.id) } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(on ? Color.accentColor : Color.secondary)
+                        .imageScale(.large)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(Self.title(item.entry))
+                            Spacer(minLength: 8)
+                            Text(Fmt.money(item.entry.amountMinor, item.entry.currency ?? ExchangeRateStore.primaryCurrency))
+                                .font(.body.monospacedDigit())
+                        }
+                        Text(Fmt.date(item.entry.time, template: "yMMMdjmm"))
+                            .font(.footnote).foregroundStyle(.secondary)
+                        if let duplicate = item.possibleDuplicate {
+                            Label {
+                                Text(Self.duplicate(duplicate)).foregroundStyle(.secondary)
+                            } icon: {
+                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                            }
+                            .font(.footnote)
+                        }
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(on ? .isSelected : [])
+        }
+        .navigationTitle("开始用 Tacito 以后")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func toggle(_ id: Int) {
+        if checked.contains(id) {
+            checked.remove(id)
+        } else {
+            checked.insert(id)
+        }
+    }
+
+    /// 「三餐 · 现金」；转账「转账 · 储蓄卡 → 微信」
+    static func title(_ entry: ForeignEntry) -> String {
+        let category: String
+        switch entry.kind {
+        case .transfer: category = "转账".loc
+        case .expense, .income:
+            let name = entry.name.isEmpty ? entry.group : entry.name
+            category = name.isEmpty ? (entry.kind == .income ? "收入" : "支出").loc : name
+        }
+        let account = entry.kind == .transfer ? "\(entry.account) → \(entry.toAccount ?? "")" : entry.account
+        return account.isEmpty ? category : "\(category) · \(account)"
+    }
+
+    /// 「Tacito 里可能记过 · 2026年12月1日 12:30 · 三餐」
+    static func duplicate(_ duplicate: PossibleDuplicate) -> String {
+        let name = duplicate.category?.loc ?? duplicate.kind.displayName.loc
+        return [L("Tacito 里可能记过"), Fmt.date(duplicate.time, template: "yMMMdjmm"), name].joined(separator: " · ")
     }
 }
 

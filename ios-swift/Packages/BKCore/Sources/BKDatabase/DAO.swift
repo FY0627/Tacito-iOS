@@ -337,6 +337,19 @@ public enum RecordDAO {
         try db.query("SELECT \(rowColumns) \(rowFrom) ORDER BY r.effective_at, r.id", [], mapRow)
     }
 
+    /// 不是导入的流水里最早的时间（搬旧账 R10「开始用 Tacito」）；没有这样的流水是 nil
+    public static func earliestNotImported(_ db: SQLiteConnection) throws -> Date? {
+        try db.queryOne("SELECT MIN(effective_at) FROM records WHERE source <> 'import'", []) { $0.optionalDate(0) } ?? nil
+    }
+
+    /// 这段时间里不是导入的流水，从早到晚（搬旧账 R10 找「Tacito 里可能记过」）
+    public static func notImportedRows(_ db: SQLiteConnection, from: Date, to: Date) throws -> [RecordRow] {
+        try db.query(
+            "SELECT \(rowColumns) \(rowFrom) WHERE r.source <> 'import' AND r.effective_at BETWEEN ? AND ? ORDER BY r.effective_at, r.id",
+            [from, to], mapRow
+        )
+    }
+
     /// 这个分类最近的流水，新的在前（算饭点用，ADR 0026）。导入的不算
     public static func recent(_ db: SQLiteConnection, categoryID: String, limit: Int) throws -> [LedgerRecord] {
         try db.query(

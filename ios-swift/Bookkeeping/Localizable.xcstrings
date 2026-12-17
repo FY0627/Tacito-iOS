@@ -1189,6 +1189,28 @@
         }
       }
     },
+    "Tacito 里可能记过" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "May already be in Tacito"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tacito 里可能记过"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tacito 裡可能記過"
+          }
+        }
+      }
+    },
     "、" : {
       "localizations" : {
         "en" : {
@@ -8477,6 +8499,28 @@
         }
       }
     },
+    "导入 %lld 笔，共 %lld 笔" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import %lld of %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入 %lld 笔，共 %lld 笔"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入 %lld 筆，共 %lld 筆"
+          }
+        }
+      }
+    },
     "导入${content}" : {
       "localizations" : {
         "en" : {
@@ -9949,6 +9993,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開始"
+          }
+        }
+      }
+    },
+    "开始用 Tacito 以后" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Since You Started Tacito"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始用 Tacito 以后"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開始用 Tacito 以後"
           }
         }
       }

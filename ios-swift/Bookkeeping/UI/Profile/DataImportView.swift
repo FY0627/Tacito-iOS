@@ -6,7 +6,8 @@ import BKBackend
 /// 「导出数据」得到的 zip：先看里面有什么，勾选导入哪几样
 /// （账本、卡面图片、设置，文件里有的默认全选；导出时没勾的不出现），账本再选增量或覆盖（`BackupImport`）。
 /// 覆盖要在按钮弹出的小菜单里再点一下。导入前自动把现在的账本、设置存一份，记下新存的卡面图片，撤销上次导入全部换回去。
-/// 别家记账 App 导出的（搬旧账 R07）：先看有几笔、导不了的是哪几笔，导完打开「整理账户」；撤销一样
+/// 别家记账 App 导出的（搬旧账 R07）：先看有几笔、导不了的是哪几笔，导完打开「整理账户」；撤销一样。
+/// 开始用 Tacito 以后的几笔（R10）只导勾上的
 struct DataImportView: View {
     @Environment(LedgerStore.self) private var store
     @State private var picking = false
@@ -26,6 +27,8 @@ struct DataImportView: View {
     @State private var otherResult: OtherAppImportSummary?
     @State private var tidying: ImportTidyRequest?
     @State private var tidied = false
+    /// 开始用 Tacito 以后的几笔里勾上的（R10，`LaterEntry.id`）
+    @State private var checked: Set<Int> = []
 
     var body: some View {
         Form {
@@ -79,7 +82,7 @@ struct DataImportView: View {
                 }
             }
             if let preview, otherResult == nil {
-                OtherAppPreviewSection(fileName: fileName, preview: preview) {
+                OtherAppPreviewSection(fileName: fileName, preview: preview, checked: $checked) {
                     Task { await runOther(preview) }
                 }
             }
@@ -171,6 +174,7 @@ struct DataImportView: View {
                 includeSettings = true
             case .otherApp(let found):
                 preview = found
+                checked = Set(found.later.filter(\.checkedByDefault).map(\.id))
             case .unrecognized:
                 errorText = L("认不出这个文件")
             case .tooLarge:
@@ -209,7 +213,7 @@ struct DataImportView: View {
         busy = true
         defer { busy = false }
         do {
-            let summary = try await store.importOtherApp(preview.ledger)
+            let summary = try await store.importOtherApp(preview.ledgerToImport(checked: checked))
             otherResult = summary
             tidied = false
             canUndo = store.canUndoImport

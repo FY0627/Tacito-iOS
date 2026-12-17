@@ -25,10 +25,16 @@ public struct OtherAppPreview: Hashable, Sendable {
     public var lastDate: Date?
     /// 用到几个账户（没选账户的算一个）
     public var accounts: Int
+    /// 开始用 Tacito 的时间（R10）；Tacito 里只有导入的流水（新用户）是 nil，不分段
+    public var startedAt: Date?
+    /// 开始用 Tacito 以后、还没导过的几笔，不跟着导，让用户勾。`summary` 是不算它们时的
+    public var later: [LaterEntry]
 
-    public init(ledger: ForeignLedger, summary: OtherAppImportSummary) {
+    public init(ledger: ForeignLedger, summary: OtherAppImportSummary, startedAt: Date? = nil, later: [LaterEntry] = []) {
         self.ledger = ledger
         self.summary = summary
+        self.startedAt = startedAt
+        self.later = later
         firstDate = ledger.entries.map(\.time).min()
         lastDate = ledger.entries.map(\.time).max()
         var names = Set<String>()
@@ -37,6 +43,19 @@ public struct OtherAppPreview: Hashable, Sendable {
             if entry.kind == .transfer, let to = entry.toAccount { names.insert(to.trimmingCharacters(in: .whitespacesAndNewlines)) }
         }
         accounts = names.count
+    }
+
+    /// 点「导入」时导的：开始用 Tacito 以前的全部，以后的只导勾上的（`LaterEntry.id`）
+    public func ledgerToImport(checked: Set<Int>) -> ForeignLedger {
+        var held = Set<Int>()
+        for item in later where !checked.contains(item.id) {
+            held.insert(item.id)
+            held.formUnion(item.repeats)
+        }
+        guard !held.isEmpty else { return ledger }
+        var result = ledger
+        result.entries = ledger.entries.enumerated().filter { !held.contains($0.offset) }.map(\.element)
+        return result
     }
 }
 
@@ -64,7 +83,7 @@ extension LedgerBackend {
     }
 
     private struct DryRun: Error {
-        let summary: OtherAppImportSummary
+        let preview: OtherAppPreview
     }
 
     /// 选了文件、还没导入：看是什么。Tacito 的备份照旧（`backupInfo`）；别家的读出来，再试导一遍（不提交）算出导了会怎样。
@@ -94,23 +113,29 @@ extension LedgerBackend {
                 return .unrecognized
             }
         case .ledger(let ledger):
-            return .otherApp(OtherAppPreview(ledger: ledger, summary: try await tryImport(ledger, currency: currency)))
+            return .otherApp(try await previewOtherApp(ledger, currency: currency))
         case .unrecognized: return .unrecognized
         case .tooLarge: return .tooLarge
         }
     }
 
-    /// 照样导一遍再撤回：导了会怎样
-    private func tryImport(_ ledger: ForeignLedger, currency: CurrencyCode) async throws -> OtherAppImportSummary {
+    /// 先找出开始用 Tacito 以后的几笔（R10），再把其余的照样导一遍、撤回：导了会怎样
+    func previewOtherApp(_ ledger: ForeignLedger, currency: CurrencyCode) async throws -> OtherAppPreview {
         let now = clock()
         let calendar = calendar
         let newID = newID
         do {
             try await database.write { db -> Void in
-                throw DryRun(summary: try OtherAppImport.run(db, ledger: ledger, currency: currency, now: now, calendar: calendar, newID: newID))
+                let found = try OtherAppLater.find(db, ledger: ledger, currency: currency)
+                let empty = OtherAppImportSummary(app: ledger.app, imported: 0, alreadyImported: 0, skipped: [], newAccounts: [], newCategories: 0)
+                var preview = OtherAppPreview(ledger: ledger, summary: empty, startedAt: found.startedAt, later: found.later)
+                preview.summary = try OtherAppImport.run(
+                    db, ledger: preview.ledgerToImport(checked: []), currency: currency, now: now, calendar: calendar, newID: newID
+                )
+                throw DryRun(preview: preview)
             }
         } catch let result as DryRun {
-            return result.summary
+            return result.preview
         }
         throw BackendError.notFound
     }

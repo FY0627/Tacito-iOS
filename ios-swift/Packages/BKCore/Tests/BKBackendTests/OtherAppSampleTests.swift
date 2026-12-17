@@ -61,6 +61,26 @@ final class OtherAppSampleTests: XCTestCase {
         }
     }
 
+    /// R04 验收：13 行全认出、全导入；加上建账户时在钱迹里填的初始余额，余额和用户 12-17 在钱迹里看到的一样
+    func testQianjiSampleImports() async throws {
+        for url in try files("钱迹") where url.pathExtension == "xlsx" {
+            guard let file = try recognize(url), file.app == .qianji else { return XCTFail("没认出 \(url.lastPathComponent)") }
+            let ledger = try file.ledger(currency: .cny, calendar: ParserSampleTests.calendar)
+            XCTAssertEqual(ledger.entries.count, 13)
+            XCTAssertTrue(ledger.skipped.isEmpty)
+            let backend = try LedgerBackend.inMemory(calendar: ParserSampleTests.calendar, clock: { ParserSampleTests.reference })
+            let summary = try await backend.importOtherApp(ledger, currency: .cny)
+            XCTAssertEqual(summary.imported, 13)
+            let opening: [String: Int64] = ["现金": 50_000, "测试储蓄卡": 1_000_000, "微信": 20_000, "测试信用卡": 0, "支付宝": 0, "未选账户": 0]
+            let balances = try await backend.balanceSummaries()
+            var got: [String: Int64] = [:]
+            for account in try await backend.accounts() {
+                got[account.name] = (balances[account.id]?.items.first?.ledgerDerivedMinor ?? 0) + (opening[account.name] ?? 0)
+            }
+            XCTAssertEqual(got, ["现金": 47_750, "测试储蓄卡": 484_331, "支付宝": 96_400, "微信": 69_600, "测试信用卡": 3_990, "未选账户": 6_666])
+        }
+    }
+
     func testQianjiSamplesAreRecognized() throws {
         for url in try files("钱迹") where url.pathExtension == "xlsx" {
             guard case .qianji(let sheet) = try recognize(url) else { return XCTFail("没认出 \(url.lastPathComponent)") }

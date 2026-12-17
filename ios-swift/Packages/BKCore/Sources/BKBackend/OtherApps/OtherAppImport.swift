@@ -68,7 +68,7 @@ enum OtherAppImport {
     ) throws -> OtherAppImportSummary {
         var categories = try ImportCategoryResolver(db: db, app: ledger.app, now: now, newID: newID)
         var accounts = ImportAccountResolver(
-            db: db, hints: ledger.accounts, currency: defaultCurrency,
+            db: db, ledger: ledger, currency: defaultCurrency,
             openingAt: (ledger.entries.map(\.time).min() ?? now).addingTimeInterval(-1), now: now, newID: newID
         )
         let feeCategory = categories.all.first { $0.autoKey == CategoryKey.fee && $0.type == .expense }?.id
@@ -113,7 +113,7 @@ enum OtherAppImport {
                 return record
             }
 
-            let from = try accounts.account(named: fromName, currency: currency)
+            let from = try accounts.account(named: fromName)
             var records: [LedgerRecord]
             switch entry.kind {
             case .expense:
@@ -123,7 +123,7 @@ enum OtherAppImport {
                 records = [record(from, .inflow, .income, part: 0, amount: entry.amountMinor,
                                   category: try categories.resolve(type: .income, group: entry.group, name: entry.name))]
             case .transfer:
-                let to = try accounts.account(named: toName, currency: currency)
+                let to = try accounts.account(named: toName)
                 let repayment = to.cardType == .credit
                 records = [
                     record(from, .outflow, repayment ? .repayment : .transferOut, part: 0, amount: entry.amountMinor, category: nil),
@@ -163,6 +163,8 @@ struct ImportAccountResolver {
     let db: SQLiteConnection
     let hints: [String: CardType]
     let balances: [String: Int64]
+    /// 每个账户名用到的币种，用得多的在前（一样多时主要币种在前）：新建的账户主币种用第一个，其余的当其他币种
+    let currencies: [String: [CurrencyCode]]
     let currency: CurrencyCode
     let openingAt: Date
     let now: Date
@@ -170,8 +172,22 @@ struct ImportAccountResolver {
     private var cache: [String: Account] = [:]
     private(set) var created: [ImportedAccount] = []
 
-    init(db: SQLiteConnection, hints: [ForeignAccount], currency: CurrencyCode, openingAt: Date, now: Date, newID: @escaping () -> String) {
+    init(db: SQLiteConnection, ledger: ForeignLedger, currency: CurrencyCode, openingAt: Date, now: Date, newID: @escaping () -> String) {
         self.db = db
+        let hints = ledger.accounts
+        var counts: [String: [CurrencyCode: Int]] = [:]
+        for entry in ledger.entries where entry.amountMinor > 0 {
+            for name in [entry.account] + (entry.kind == .transfer ? [entry.toAccount ?? ""] : []) {
+                counts[name.trimmingCharacters(in: .whitespacesAndNewlines), default: [:]][entry.currency ?? currency, default: 0] += 1
+            }
+        }
+        currencies = counts.mapValues { used in
+            used.sorted { a, b in
+                if a.value != b.value { return a.value > b.value }
+                if (a.key == currency) != (b.key == currency) { return a.key == currency }
+                return a.key < b.key
+            }.map(\.key)
+        }
         self.hints = Dictionary(hints.compactMap { hint in hint.cardType.map { (hint.name.trimmingCharacters(in: .whitespacesAndNewlines), $0) } }) { first, _ in first }
         balances = Dictionary(hints.compactMap { hint in hint.balanceMinor.map { (hint.name.trimmingCharacters(in: .whitespacesAndNewlines), $0) } }) { first, _ in first }
         self.currency = currency
@@ -180,8 +196,8 @@ struct ImportAccountResolver {
         self.newID = newID
     }
 
-    /// 这个名字的账户：Tacito 里有同名的（没删的，不在卡包里的也算）就用它，没有就建。`currency`：新建时用这笔的币种
-    mutating func account(named rawName: String, currency: CurrencyCode) throws -> Account {
+    /// 这个名字的账户：Tacito 里有同名的（没删的，不在卡包里的也算）就用它，没有就建，带上这份账里它用到的币种，都从 0 起算
+    mutating func account(named rawName: String) throws -> Account {
         let name = rawName.isEmpty ? OtherAppImport.unselectedAccount : rawName
         if let cached = cache[name] { return cached }
         let existing = try AccountDAO.all(db, includeArchived: true).filter { !$0.deleted && $0.name == name }
@@ -190,10 +206,11 @@ struct ImportAccountResolver {
             return found
         }
         let guess = rawName.isEmpty ? Guess(cardType: .other, bankID: nil, bankName: name, paletteID: nil) : Self.guess(name, hint: hints[name])
+        let used = currencies[rawName] ?? [currency]
         let account = Account(
             id: newID(), name: name, bankID: guess.bankID, bankName: guess.bankName, last4: Account.placeholderLast4, cardType: guess.cardType,
-            currency: currency, paletteID: guess.paletteID ?? "ocean", sortOrder: try AccountDAO.nextSortOrder(db), createdAt: now,
-            openingBalances: [OpeningBalance(currency: currency, amountMinor: 0, at: openingAt)]
+            currency: used[0], extraCurrencies: Array(used.dropFirst()), paletteID: guess.paletteID ?? "ocean",
+            sortOrder: try AccountDAO.nextSortOrder(db), createdAt: now, openingBalances: used.map { OpeningBalance(currency: $0, amountMinor: 0, at: openingAt) }
         )
         try AccountDAO.insert(db, account)
         cache[name] = account

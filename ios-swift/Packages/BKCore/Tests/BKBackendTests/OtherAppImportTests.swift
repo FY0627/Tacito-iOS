@@ -104,7 +104,19 @@ final class OtherAppImportTests: XCTestCase {
         XCTAssertEqual(row.record.note, "打印·出差·项目甲")
         XCTAssertEqual(row.record.currency, .hkd)
         let cash = try await account(backend, "现金")
-        XCTAssertEqual(cash.currency, .hkd, "新建的账户用第一笔的币种")
+        XCTAssertEqual(cash.currency, .hkd, "新建的账户用它的账用的币种")
+    }
+
+    func testAccountHoldsTheCurrenciesItUses() async throws {
+        let backend = try makeBackend()
+        var hkd = expense("1", 1_000, "现金", "其他杂项", "其他", day: 3)
+        hkd.currency = .hkd
+        let cny = [expense("2", 500, "现金", "其他杂项", "其他", day: 1), expense("3", 300, "现金", "其他杂项", "其他", day: 2)]
+        _ = try await backend.importOtherApp(ForeignLedger(app: .qianji, entries: [hkd] + cny), currency: .cny)
+        let cash = try await account(backend, "现金")
+        XCTAssertEqual(cash.currencies, [.cny, .hkd], "用得多的当主币种，别的当其他币种")
+        let items = try await backend.balanceSummaries()[cash.id]?.items ?? []
+        XCTAssertEqual(items.map(\.ledgerDerivedMinor), [-800, -1_000], "每个币种各算各的")
     }
 
     // MARK: 账户

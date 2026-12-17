@@ -99,6 +99,11 @@ public enum AccountDAO {
     }
 
     /// 卡片信息里能改的全部内容；不再持有的币种，其初始余额一起删除（已有流水保留）。
+    /// 补填尾号（搬旧账导入新建的账户，「整理账户」页）
+    public static func updateLast4(_ db: SQLiteConnection, id: String, last4: String) throws {
+        try db.run("UPDATE accounts SET last4 = ? WHERE id = ?", [last4, id])
+    }
+
     public static func updateDetails(
         _ db: SQLiteConnection, id: String, name: String, cardType: CardType, currency: CurrencyCode, extras: [CurrencyCode],
         cardNumber: String?, accountNumber: String?

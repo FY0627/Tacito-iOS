@@ -801,6 +801,31 @@ final class LedgerStore {
         await refresh()
     }
 
+    /// 「导入数据」选了文件：Tacito 的备份、别家记账 App 导出的（搬旧账 R07）、认不出。
+    /// 别家的没写币种按「我的」里的主要币种
+    func inspectImport(data: Data) async throws -> ImportFileKind {
+        guard let backend else { throw BackendError.notFound }
+        return try await backend.inspectImport(data, currency: ExchangeRateStore.primaryCurrency)
+    }
+
+    /// 导入别家的账：先把现在的账本存一份（撤销上次导入用，和导入备份一样），再导。整份一个事务，出错账本不变
+    func importOtherApp(_ ledger: ForeignLedger) async throws -> OtherAppImportSummary {
+        guard let backend else { throw BackendError.notFound }
+        // 只撤上一次导入：上次导入备份留着的设置、卡面图片不再撤
+        try? FileManager.default.removeItem(at: Self.undoCopyURL)
+        try? FileManager.default.removeItem(at: Self.undoExtrasURL)
+        try await backend.saveDatabaseCopy(to: Self.undoCopyURL)
+        let summary = try await backend.importOtherApp(ledger, currency: ExchangeRateStore.primaryCurrency)
+        await refresh()
+        return summary
+    }
+
+    /// 「整理账户」页存一个导入新建的账户（`LedgerBackend.tidyImportedAccount`）。几个都存完，页面再 `refresh` 一次
+    func tidyImportedAccount(id: String, _ tidy: ImportedAccountTidy) async throws {
+        guard let backend else { throw BackendError.notFound }
+        try await backend.tidyImportedAccount(id: id, tidy)
+    }
+
     /// 统计页：一段时间的统计，nil 表示不限。`converted` 时另外把所有币种换算成主要币种合计（统计页的总览）
     /// `accountID`：只算这个账户
     func stats(from: Date?, to: Date?, converted: Bool = false, accountID: String? = nil) async -> MonthStats? {

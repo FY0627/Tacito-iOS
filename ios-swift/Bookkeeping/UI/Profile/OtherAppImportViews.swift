@@ -1,0 +1,269 @@
+import SwiftUI
+import BKBackend
+import BKModel
+
+/// 「导入数据」认出别家记账 App 的文件（搬旧账 R07）：看了再导、导完的几笔数
+struct OtherAppPreviewSection: View {
+    let fileName: String
+    let preview: OtherAppPreview
+    let importAction: () -> Void
+
+    var body: some View {
+        let summary = preview.summary
+        if preview.ledger.entries.isEmpty && preview.ledger.skipped.isEmpty {
+            Section("「\(fileName)」里有") {
+                LabeledContent("来自", value: preview.ledger.app.displayName.loc)
+                Text("没有能导入的流水")
+            }
+        } else {
+            Section("「\(fileName)」里有") {
+                LabeledContent("来自", value: preview.ledger.app.displayName.loc)
+                if summary.alreadyImported > 0 {
+                    LabeledContent("新的流水", value: L("\(summary.imported) 笔"))
+                    LabeledContent("导入过的流水", value: L("\(summary.alreadyImported) 笔"))
+                } else {
+                    LabeledContent("流水", value: L("\(summary.imported) 笔"))
+                }
+                if let first = preview.firstDate, let last = preview.lastDate {
+                    LabeledContent("日期", value: Self.range(first, last))
+                }
+                LabeledContent("账户", value: L("\(preview.accounts) 个"))
+                if summary.newCategories > 0 {
+                    LabeledContent("新的分类", value: L("\(summary.newCategories) 个"))
+                }
+                SkippedImportLink(items: summary.skipped)
+            }
+            Section {
+                Button(action: importAction) {
+                    Label("导入", systemImage: "square.and.arrow.down")
+                }
+                .disabled(summary.imported == 0)
+            }
+        }
+    }
+
+    /// 「2025年3月1日 – 2026年12月1日」；同一天只写一个
+    static func range(_ first: Date, _ last: Date) -> String {
+        let from = Fmt.date(first, template: "yMMMd"), to = Fmt.date(last, template: "yMMMd")
+        return from == to ? from : "\(from) – \(to)"
+    }
+}
+
+/// 导完了：加了几笔、导过的几笔、新建几个账户和分类；没导的几笔点进去看
+struct OtherAppResultSection: View {
+    let result: OtherAppImportSummary
+    let tidyAction: () -> Void
+
+    var body: some View {
+        Section("导入完了") {
+            LabeledContent("加了流水", value: L("\(result.imported) 笔"))
+            if result.alreadyImported > 0 {
+                LabeledContent("导入过的流水", value: L("\(result.alreadyImported) 笔"))
+            }
+            LabeledContent("加了账户", value: L("\(result.newAccounts.count) 个"))
+            LabeledContent("加了分类", value: L("\(result.newCategories) 个"))
+            SkippedImportLink(items: result.skipped)
+        }
+        if !result.newAccounts.isEmpty {
+            Section {
+                Button(action: tidyAction) {
+                    Label("整理账户", systemImage: "creditcard")
+                }
+            }
+        }
+    }
+}
+
+/// 「不能导入 N 笔 ›」：余额变更、借贷这些导不了的，点进去看是哪几笔
+private struct SkippedImportLink: View {
+    let items: [ForeignSkip]
+
+    var body: some View {
+        if !items.isEmpty {
+            NavigationLink {
+                SkippedImportList(items: items)
+            } label: {
+                LabeledContent("不能导入", value: L("\(items.count) 笔"))
+            }
+        }
+    }
+}
+
+/// 没导入的每一笔：类型、金额，下面是日期和账户
+struct SkippedImportList: View {
+    let items: [ForeignSkip]
+
+    var body: some View {
+        List(items.indices, id: \.self) { index in
+            let item = items[index]
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(item.type.loc)
+                    Spacer(minLength: 8)
+                    if let amount = item.amountMinor {
+                        Text(Fmt.money(amount, item.currency ?? ExchangeRateStore.primaryCurrency))
+                            .font(.body.monospacedDigit())
+                    }
+                }
+                let detail = [item.time.map { Fmt.date($0, template: "yMMMdjmm") }, item.account.isEmpty ? nil : item.account]
+                    .compactMap { $0 }.joined(separator: " · ")
+                if !detail.isEmpty {
+                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle("不能导入")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// 打开「整理账户」要的：导了几笔、新建了哪些账户；`prefillBalances` 是第一次打开（千万记账的余额填进去）
+struct ImportTidyRequest: Identifiable {
+    let id = UUID()
+    let imported: Int
+    let accounts: [ImportedAccount]
+    let prefillBalances: Bool
+}
+
+/// 整理账户（问题 11）：导入新建的每个账户改名称、卡类型，填尾号和现在的余额，能跳过。
+/// 名字最后 4 位是数字的先填进尾号；千万记账的余额先填上，钱迹的空着（灰字是 App 里现在算出来的）。
+/// 余额和卡片信息里的校准余额一样，从现在算起
+struct ImportTidyView: View {
+    @Environment(LedgerStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let request: ImportTidyRequest
+    let onSaved: () -> Void
+    @State private var drafts: [String: Draft] = [:]
+    @State private var saving = false
+    @State private var problem: InputProblem?
+
+    struct Draft: Hashable {
+        var name: String
+        var cardType: CardType
+        var last4: String
+        var balance: BalanceInput
+    }
+
+    private struct Row: Identifiable {
+        let imported: ImportedAccount
+        let account: Account
+        var id: String { account.id }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Label(L("导入了 \(request.imported) 笔"), systemImage: "checkmark.circle")
+                }
+                ForEach(rows) { row in
+                    Section(row.imported.name) {
+                        TextField("账户名称", text: binding(row).name)
+                        if row.account.isCard {
+                            Picker("卡类型", selection: binding(row).cardType) {
+                                ForEach(CardType.cardCases, id: \.self) { Text($0.displayName.loc).tag($0) }
+                            }
+                            LabeledContent("尾号") {
+                                TextField(Account.placeholderLast4, text: binding(row).last4)
+                                    .keyboardType(.numberPad)
+                                    .multilineTextAlignment(.trailing)
+                                    .font(.body.monospacedDigit())
+                            }
+                        } else {
+                            LabeledContent("类型", value: row.account.cardType.displayName.loc)
+                        }
+                        OpeningBalanceRow(
+                            currency: row.account.currency, input: binding(row).balance,
+                            placeholderTitle: "现在的余额", emptyPlaceholder: currentBalance(row)
+                        )
+                    }
+                }
+            }
+            .disabled(saving)
+            .navigationTitle("整理账户")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("跳过") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { Task { await save() } }
+                        .disabled(saving)
+                }
+            }
+            .inputProblemAlert($problem)
+        }
+    }
+
+    /// 账户删了的不列
+    private var rows: [Row] {
+        request.accounts.compactMap { imported in
+            store.accounts.first { $0.id == imported.id }.map { Row(imported: imported, account: $0) }
+        }
+    }
+
+    private func initial(_ row: Row) -> Draft {
+        let account = row.account
+        let last4 = account.last4 == Account.placeholderLast4 ? (row.imported.last4 ?? "") : account.last4
+        var balance = BalanceInput(isDebt: current(row).map { $0 < 0 } ?? (account.cardType == .credit))
+        if request.prefillBalances, let minor = row.imported.balanceMinor {
+            balance = BalanceInput(text: MoneyInput.editingText(minor, currency: account.currency), isDebt: minor < 0)
+        }
+        return Draft(name: account.name, cardType: account.cardType, last4: last4, balance: balance)
+    }
+
+    private func binding(_ row: Row) -> Binding<Draft> {
+        Binding { drafts[row.id] ?? initial(row) } set: { drafts[row.id] = $0 }
+    }
+
+    /// App 里现在算出来的余额
+    private func current(_ row: Row) -> Int64? {
+        store.balances[row.id]?.primary?.ledgerDerivedMinor
+    }
+
+    /// 输入框空着时的灰字：现在的余额（空着就不改）
+    private func currentBalance(_ row: Row) -> String {
+        guard let minor = current(row) else { return MoneyInput.placeholder(row.account.currency) }
+        return MoneyFormat.plain(minor == .min ? 0 : abs(minor), exponent: row.account.currency.minorUnitExponent)
+    }
+
+    private func save() async {
+        var edits: [(row: Row, tidy: ImportedAccountTidy)] = []
+        for row in rows {
+            let draft = drafts[row.id] ?? initial(row)
+            let last4 = draft.last4.trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? row.account.name : draft.name
+            if row.account.isCard, !last4.isEmpty, !Account.isValidLast4(last4) {
+                problem = InputProblem(title: title, message: L("后四位必须是 4 位数字。"))
+                return
+            }
+            let balance: Int64?
+            switch draft.balance.value(row.account.currency) {
+            case .invalid:
+                problem = InputProblem(title: title, message: L("金额格式不对，例如 1234.56"))
+                return
+            case .empty: balance = nil
+            case .valid(let minor): balance = minor
+            }
+            edits.append((row: row, tidy: ImportedAccountTidy(name: draft.name, cardType: draft.cardType, last4: last4, balanceMinor: balance)))
+        }
+        saving = true
+        defer { saving = false }
+        for edit in edits {
+            do {
+                try await store.tidyImportedAccount(id: edit.row.id, edit.tidy)
+            } catch BackendError.invalidAccount(.duplicateAccount) {
+                problem = InputProblem(title: edit.row.imported.name, message: L("已经有一张同一银行、同一尾号的\(edit.tidy.cardType.displayName.loc)。"))
+                await store.refresh()
+                return
+            } catch {
+                problem = InputProblem(title: L("保存失败：\(error.localizedDescription)"))
+                await store.refresh()
+                return
+            }
+        }
+        await store.refresh()
+        onSaved()
+        dismiss()
+    }
+}

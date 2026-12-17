@@ -205,7 +205,13 @@ struct ImportAccountResolver {
             cache[name] = found
             return found
         }
-        let guess = rawName.isEmpty ? Guess(cardType: .other, bankID: nil, bankName: name, paletteID: nil) : Self.guess(name, hint: hints[name])
+        var guess = rawName.isEmpty ? Guess(cardType: .other, bankID: nil, bankName: name, paletteID: nil) : Self.guess(name, hint: hints[name])
+        // 同一家银行、同一种卡、都还没填尾号的已经有一张（添加账户时算重复）：这张先不填银行，名字照旧显示
+        if guess.bankID != nil, guess.cardType.isCard, try AccountDAO.all(db).contains(where: {
+            $0.last4 == Account.placeholderLast4 && $0.bankName == guess.bankName && $0.cardType == guess.cardType
+        }) {
+            guess = Guess(cardType: guess.cardType, bankID: nil, bankName: name, paletteID: nil)
+        }
         let used = currencies[rawName] ?? [currency]
         let account = Account(
             id: newID(), name: name, bankID: guess.bankID, bankName: guess.bankName, last4: Account.placeholderLast4, cardType: guess.cardType,

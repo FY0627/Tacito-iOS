@@ -2,9 +2,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 import BKBackend
 
-/// 导入数据（「我的 › 数据」，ADR 0019）：选一个「导出数据」得到的 zip，先看里面有什么，勾选导入哪几样
+/// 导入数据（「我的 › 数据」，ADR 0019）：选一个文件，按内容认是什么。
+/// 「导出数据」得到的 zip：先看里面有什么，勾选导入哪几样
 /// （账本、卡面图片、设置，文件里有的默认全选；导出时没勾的不出现），账本再选增量或覆盖（`BackupImport`）。
-/// 覆盖要在按钮弹出的小菜单里再点一下。导入前自动把现在的账本、设置存一份，记下新存的卡面图片，撤销上次导入全部换回去
+/// 覆盖要在按钮弹出的小菜单里再点一下。导入前自动把现在的账本、设置存一份，记下新存的卡面图片，撤销上次导入全部换回去。
+/// 别家记账 App 导出的（搬旧账 R07）：先看有几笔、导不了的是哪几笔，导完打开「整理账户」；撤销一样
 struct DataImportView: View {
     @Environment(LedgerStore.self) private var store
     @State private var picking = false
@@ -20,12 +22,16 @@ struct DataImportView: View {
     @State private var canUndo = false
     @State private var busy = false
     @State private var errorText: String?
+    @State private var preview: OtherAppPreview?
+    @State private var otherResult: OtherAppImportSummary?
+    @State private var tidying: ImportTidyRequest?
+    @State private var tidied = false
 
     var body: some View {
         Form {
             Section {
                 Button { picking = true } label: {
-                    Label(archive == nil ? "选择文件" : "换一个文件", systemImage: "doc.zipper")
+                    Label(archive == nil && preview == nil ? "选择文件" : "换一个文件", systemImage: "doc")
                 }
             }
             if let info, archive != nil, result == nil, restored.isEmpty {
@@ -71,6 +77,14 @@ struct DataImportView: View {
                         .disabled(!faces(info) && !settings(info))
                     }
                 }
+            }
+            if let preview, otherResult == nil {
+                OtherAppPreviewSection(fileName: fileName, preview: preview) {
+                    Task { await runOther(preview) }
+                }
+            }
+            if let otherResult {
+                OtherAppResultSection(result: otherResult) { openTidy(otherResult) }
             }
             if !restored.isEmpty {
                 Section("导入完了") {
@@ -118,9 +132,12 @@ struct DataImportView: View {
         .disabled(busy)
         .navigationTitle("导入数据")
         .navigationBarTitleDisplayMode(.inline)
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { picked in
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { picked in
             guard case .success(let url) = picked else { return }
             Task { await load(url) }
+        }
+        .sheet(item: $tidying) { request in
+            ImportTidyView(request: request) { tidied = true }
         }
         .task { canUndo = store.canUndoImport }
     }
@@ -135,19 +152,34 @@ struct DataImportView: View {
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 return try Data(contentsOf: url)
             }.value
-            info = try await store.backupInfo(archive: data)
-            archive = data
-            fileName = url.lastPathComponent
-            includeLedger = info?.hasLedger ?? true
-            includeFaces = true
-            includeSettings = true
+            let kind = try await store.inspectImport(data: data)
+            archive = nil
+            info = nil
+            preview = nil
             result = nil
+            otherResult = nil
             restored = []
             undone = false
             errorText = nil
+            fileName = url.lastPathComponent
+            switch kind {
+            case .backup(let backup):
+                info = backup
+                archive = data
+                includeLedger = backup.hasLedger
+                includeFaces = true
+                includeSettings = true
+            case .otherApp(let found):
+                preview = found
+            case .unrecognized:
+                errorText = L("认不出这个文件")
+            case .tooLarge:
+                errorText = L("这个文件太大了")
+            }
         } catch {
             archive = nil
             info = nil
+            preview = nil
             errorText = message(error)
         }
     }
@@ -173,12 +205,34 @@ struct DataImportView: View {
         }
     }
 
+    private func runOther(_ preview: OtherAppPreview) async {
+        busy = true
+        defer { busy = false }
+        do {
+            let summary = try await store.importOtherApp(preview.ledger)
+            otherResult = summary
+            tidied = false
+            canUndo = store.canUndoImport
+            undone = false
+            errorText = nil
+            if !summary.newAccounts.isEmpty { openTidy(summary) }
+        } catch {
+            errorText = message(error)
+        }
+    }
+
+    private func openTidy(_ summary: OtherAppImportSummary) {
+        tidying = ImportTidyRequest(imported: summary.imported, accounts: summary.newAccounts, prefillBalances: !tidied)
+    }
+
     private func undo() async {
         busy = true
         defer { busy = false }
         do {
             try await store.undoImport()
             result = nil
+            otherResult = nil
+            preview = nil
             restored = []
             undone = true
             canUndo = store.canUndoImport

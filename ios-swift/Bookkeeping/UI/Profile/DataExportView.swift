@@ -5,9 +5,19 @@ import BKBackend
 /// 导出数据（「我的 › 数据」，ADR 0019）：先勾选导出哪几样——账本（能导回来的数据库副本）、表格（每种数据一个 CSV）、
 /// 卡面图片、「我的」里的设置，默认全选——再点「导出」打成一个 zip（`DataExport`），用系统的分享菜单存到「文件」或发出去。
 /// 用不着的不打包，文件小、传得快（比如换手机只要账本和图片，想在表格里看只要表格）。
-/// 勾选旁边写着有多少、大概多大。文件只在这台手机上生成，App 不联网
+/// 勾选旁边写着有多少、大概多大。文件只在这台手机上生成，App 不联网。
+/// 「给哪个 App」选钱迹（搬旧账 R08）：勾选收起来，导出一个钱迹导入模板认的 CSV
 struct DataExportView: View {
+    /// 导出给谁用
+    enum Target: Hashable {
+        case tacito
+        case qianji
+    }
+
     @Environment(LedgerStore.self) private var store
+    @State private var target: Target = .tacito
+    /// 导出给钱迹的结果：几笔、没导出的转账
+    @State private var otherSummary: OtherAppExportSummary?
     @State private var choice = LedgerStore.ExportChoice()
     @State private var preview: LedgerStore.ExportPreview?
     /// 按现在的勾选导出的文件；改了勾选就作废
@@ -18,22 +28,31 @@ struct DataExportView: View {
     var body: some View {
         Form {
             Section {
-                Toggle(isOn: $choice.ledger) {
-                    row("账本（导入用）", detail: ledgerDetail, systemImage: "list.bullet.rectangle")
+                Picker("给哪个 App", selection: $target) {
+                    Text(verbatim: "Tacito").tag(Target.tacito)
+                    Text(OtherApp.qianji.displayName.loc).tag(Target.qianji)
                 }
-                Toggle(isOn: $choice.tables) {
-                    row("表格（CSV）", detail: nil, systemImage: "tablecells")
-                }
-                if let preview, preview.faceImages > 0 {
-                    Toggle(isOn: $choice.faceImages) {
-                        row("卡面图片", detail: L("\(preview.faceImages) 张 · \(size(preview.faceImageBytes))"), systemImage: "photo")
+            }
+
+            if target == .tacito {
+                Section {
+                    Toggle(isOn: $choice.ledger) {
+                        row("账本（导入用）", detail: ledgerDetail, systemImage: "list.bullet.rectangle")
                     }
+                    Toggle(isOn: $choice.tables) {
+                        row("表格（CSV）", detail: nil, systemImage: "tablecells")
+                    }
+                    if let preview, preview.faceImages > 0 {
+                        Toggle(isOn: $choice.faceImages) {
+                            row("卡面图片", detail: L("\(preview.faceImages) 张 · \(size(preview.faceImageBytes))"), systemImage: "photo")
+                        }
+                    }
+                    Toggle(isOn: $choice.settings) {
+                        row("设置", detail: nil, systemImage: "gearshape")
+                    }
+                } header: {
+                    Text("导出内容")
                 }
-                Toggle(isOn: $choice.settings) {
-                    row("设置", detail: nil, systemImage: "gearshape")
-                }
-            } header: {
-                Text("导出内容")
             }
 
             Section {
@@ -46,11 +65,20 @@ struct DataExportView: View {
                         if busy { ProgressView() }
                     }
                 }
-                .disabled(choice.isEmpty || busy)
+                .disabled((target == .tacito && choice.isEmpty) || busy)
                 // 分享菜单关掉了还想再存一份：不用重新打包
                 if let file {
                     ShareLink(item: file) {
-                        Label(file.lastPathComponent, systemImage: "doc.zipper")
+                        Label(file.lastPathComponent, systemImage: target == .tacito ? "doc.zipper" : "doc.text")
+                    }
+                }
+            }
+
+            if target == .qianji, let otherSummary {
+                Section {
+                    LabeledContent("流水", value: L("\(otherSummary.rows) 笔"))
+                    if otherSummary.skippedTransfers > 0 {
+                        LabeledContent("没导出的转账", value: L("\(otherSummary.skippedTransfers) 笔"))
                     }
                 }
             }
@@ -68,6 +96,10 @@ struct DataExportView: View {
             if preview.faceImages == 0 { choice.faceImages = false }
         }
         .onChange(of: choice) { file = nil }
+        .onChange(of: target) {
+            file = nil
+            otherSummary = nil
+        }
     }
 
     private func row(_ title: LocalizedStringKey, detail: String?, systemImage: String) -> some View {
@@ -96,10 +128,18 @@ struct DataExportView: View {
         busy = true
         defer { busy = false }
         do {
-            let result = try await store.exportData(choice)
-            file = result.url
+            let url: URL
+            switch target {
+            case .tacito:
+                url = try await store.exportData(choice).url
+            case .qianji:
+                let result = try await store.exportForQianji()
+                url = result.url
+                otherSummary = result.summary
+            }
+            file = url
             errorText = nil
-            ShareSheet.present(result.url)
+            ShareSheet.present(url)
         } catch {
             errorText = L("导出失败：\(error.localizedDescription)")
         }

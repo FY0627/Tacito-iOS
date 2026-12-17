@@ -1189,6 +1189,28 @@
         }
       }
     },
+    "Tacito 给钱迹 %@.csv" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tacito for Qianji %@.csv"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tacito 给钱迹 %@.csv"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tacito 給錢跡 %@.csv"
+          }
+        }
+      }
+    },
     "Tacito 里可能记过" : {
       "localizations" : {
         "en" : {
@@ -14137,6 +14159,28 @@
         }
       }
     },
+    "没导出的转账" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transfers Not Exported"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没导出的转账"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒匯出的轉帳"
+          }
+        }
+      }
+    },
     "没有" : {
       "localizations" : {
         "en" : {
@@ -17081,6 +17125,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "結束"
+          }
+        }
+      }
+    },
+    "给哪个 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export For"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "给哪个 App"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "給哪個 App"
           }
         }
       }

@@ -679,6 +679,17 @@ final class LedgerStore {
         return (url, try await backend.exportData(to: url, parts: choice.parts, extras: extras))
     }
 
+    /// 导出给钱迹（搬旧账 R08）：照钱迹导入模板的一个 CSV，写在临时目录给分享菜单用
+    func exportForQianji() async throws -> (url: URL, summary: OtherAppExportSummary) {
+        guard let backend else { throw BackendError.notFound }
+        let day = Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("export", isDirectory: true)
+        try? FileManager.default.removeItem(at: root)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let url = root.appendingPathComponent(L("Tacito 给钱迹 \(day).csv"))
+        return (url, try await backend.exportForQianji(to: url))
+    }
+
     /// 这台手机上的卡面图片，按 zip 里的路径（`BackupExtras.faceImagePath`）。不要在主线程调用
     nonisolated private static func faceImageFiles() -> [String: Data] {
         let folder = CardFaceImages.fileURL("x").deletingLastPathComponent()

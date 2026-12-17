@@ -558,6 +558,96 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(result.outcome, .filtered)
     }
 
+    func testWalletSuccessUsesCheckMarkAndExcludesBothDirectionsFromStats() async throws {
+        let backend = try makeBackend()
+        let wechat = try await addWechat(backend)
+        let alipay = try await addAlipay(backend)
+        for (title, color, wallet, inbound) in [
+            ("√ 充值成功", (UInt8(7), UInt8(193), UInt8(96)), wechat, true),
+            ("• 提现成功", (UInt8(22), UInt8(119), UInt8(255)), alipay, false)
+        ] {
+            let lines = [
+                ScreenTextLine(text: title, x: 0.3, y: 0.15, width: 0.4, height: 0.03),
+                ScreenTextLine(text: "¥18.50", x: 0.3, y: 0.25, width: 0.4, height: 0.05),
+                ScreenTextLine(text: "完成", x: 0.4, y: 0.8, width: 0.2, height: 0.03)
+            ]
+            XCTAssertEqual(ScreenshotIcon.successTitle(in: lines)?.text, title)
+            let app = ScreenshotIcon.app(rgba: iconPatch(color), width: 120, height: 120, lineHeight: 40)
+            let result = try await backend.ingestScreenshot(lines: lines, capturedAt: at(13, 0), iconApp: app)
+            XCTAssertEqual(result.pendingCount, 0)
+            let records = try await backend.records(accountID: wallet.id)
+            let record = try XCTUnwrap(records.first?.record)
+            XCTAssertEqual(record.amountMinor, 1850)
+            XCTAssertEqual(record.kind, inbound ? .transferIn : .transferOut)
+            XCTAssertEqual(record.direction, inbound ? .inflow : .outflow)
+            XCTAssertEqual(record.entryType, .transfer)
+            XCTAssertEqual(record.transferParty, .own)
+            XCTAssertFalse(record.needsTransferConfirmation)
+            XCTAssertNil(record.transferGroupID, "没写卡号，不凭相同金额和时间把两张图配在一起")
+        }
+        let stats = try await backend.monthStats(year: 2026, month: 10)
+        XCTAssertEqual(stats.currencies.first?.incomeMinor ?? 0, 0)
+        XCTAssertEqual(stats.currencies.first?.expenseMinor ?? 0, 0)
+    }
+
+    func testWalletSuccessWithoutColorOnlyAsksWhichWallet() async throws {
+        for title in ["充值成功", "提现成功"] {
+            let backend = try makeBackend()
+            let wechat = try await addWechat(backend)
+            let alipay = try await addAlipay(backend)
+            _ = try await backend.ingestScreenshot(text: "12:00\n\(title)\n¥12.00\n完成", capturedAt: at(12, 0))
+            let pending = try await backend.openPendingItems()
+            let item = try XCTUnwrap(pending.first)
+            XCTAssertEqual(item.reason, .ambiguousAccount)
+            XCTAssertEqual(Set(item.candidateAccountIDs), [wechat.id, alipay.id])
+            try await backend.confirmPending(id: item.id, accountID: wechat.id)
+            let records = try await backend.records(accountID: wechat.id)
+            let record = try XCTUnwrap(records.first?.record)
+            XCTAssertEqual(record.kind, title == "充值成功" ? .transferIn : .transferOut)
+            XCTAssertEqual(record.entryType, .transfer)
+            XCTAssertFalse(record.needsTransferConfirmation)
+        }
+    }
+
+    func testWalletSuccessPairsOnlyWithTheNamedCard() async throws {
+        for inbound in [true, false] {
+            let backend = try makeBackend()
+            let wallet = try await addWechat(backend)
+            let card = try await addCard(backend)
+            let page = inbound ? "充值成功\n¥5.00\n付款方式  招商银行(0427)" : "提现成功\n¥5.00\n到账银行卡  招商银行(0427)"
+            let sms = inbound ? "您账户0427于10月24日13:00在【财付通】发生快捷支付扣款，人民币5.00" : "【招商银行】您尾号0427的储蓄卡10月24日13:00财付通提现收入人民币5.00元"
+            let notice = IngestRequest(text: sms, source: .auto, receivedAt: at(13, 0, 30))
+            if inbound { _ = try await backend.ingest(notice) }
+            _ = try await backend.ingestScreenshot(text: page, capturedAt: at(13, 0))
+            if !inbound { _ = try await backend.ingest(notice) }
+            let walletRows = try await backend.records(accountID: wallet.id)
+            let cardRows = try await backend.records(accountID: card.id)
+            let group = try XCTUnwrap(walletRows.first?.record.transferGroupID)
+            XCTAssertEqual(cardRows.first?.record.transferGroupID, group)
+            XCTAssertEqual(cardRows.first?.record.entryType, .transfer)
+        }
+    }
+
+    func testWalletSuccessFollowsWalletSideAndPageWords() throws {
+        for (page, sender, wallet, direction) in [
+            ("微信零钱充值成功\n充值金额  -¥12.00", "支付宝", "wechatpay", FlowDirection.inflow),
+            ("支付宝提现成功  回首页\n提现金额  +¥12.00", "微信支付", "alipay", FlowDirection.outflow)
+        ] {
+            let reading = ScreenshotParser.parse(page, referenceDate: now, calendar: calendar, sender: sender)
+            let draft = try XCTUnwrap(reading.message.events.first?.draft)
+            XCTAssertEqual(draft.direction, direction)
+            XCTAssertEqual(draft.walletHint, wallet)
+            XCTAssertEqual(draft.transferParty, .own)
+        }
+    }
+
+    func testPhoneTopUpAndPromotionalTextAreNotWalletTransfers() {
+        for text in ["话费充值成功\n¥30.00\n付款方式  零钱", "支付成功\n¥30.00\n充值成功后可领券"] {
+            let reading = ScreenshotParser.parse(text, referenceDate: now, calendar: calendar)
+            XCTAssertEqual(reading.message.events.first?.draft.kind, .purchase)
+        }
+    }
+
     func testWithdrawalPairsWithTheCard() async throws {
         let backend = try makeBackend()
         let wallet = try await addWechat(backend)

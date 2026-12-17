@@ -9,7 +9,10 @@ public enum ScreenshotIcon {
 
     /// 页面最上面的「支付成功」这类标题：对勾在它左边或者上面。长句子（「支付成功后可在账单中查看」）不算
     public static func successTitle(in lines: [ScreenTextLine]) -> ScreenTextLine? {
-        lines.filter { $0.text.count <= 8 && successWords.test($0.text) }.min { $0.y < $1.y }
+        lines.filter {
+            guard $0.text.contains("成功") else { return false }
+            return ($0.text.count <= 8 && successWords.test($0.text)) || ScreenshotParser.walletMoveDirection(TextNormalizer.normalize($0.text)) != nil
+        }.min { $0.y < $1.y }
     }
 
     /// 要取颜色的一块（像素，原点在左上角）：标题本身，加上左边 3 个字高、上面 5 个字高、右边和下面各半个字高。

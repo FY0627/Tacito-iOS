@@ -134,7 +134,7 @@ enum ScreenshotParser {
         (.status, ["当前状态", "交易状态", "支付状态", "转账状态", "状态"]),
         (.reference, ["交易单号", "转账单号", "订单号", "退款单号", "红包单号", "提现单号", "收款单号", "交易编号", "交易号"]),
         (.counterparty, ["收款商户", "商户名称", "收款方", "收款人", "对方账户", "对方", "转账给", "付款方", "付款人", "商户"]),
-        (.amount, ["付款金额", "支付金额", "收款金额", "转账金额", "退款金额", "实付款", "实付", "金额"]),
+        (.amount, ["付款金额", "支付金额", "收款金额", "转账金额", "退款金额", "充值金额", "提现金额", "实付款", "实付", "金额"]),
         (.time, ["支付时间", "付款时间", "交易时间", "转账时间", "收款时间", "到账时间", "退款时间", "提现时间", "充值时间", "领取时间", "发起时间", "创建时间", "申请时间"]),
     ]
 
@@ -171,6 +171,15 @@ enum ScreenshotParser {
     private static let fundMove = Rx(#"(零钱通|余额宝)\s*[-—]?\s*(?:单次|自动|定期|预约)?\s*(转入|转出)|(?<!可)(转入|转出到?)\s*(零钱通|余额宝)|(零钱通)-"#)
     /// 转入、转出完成页的标题（支付宝余额宝：「转入成功」，下面写「开始计算收益」「收益到账」，付款方式是卡）
     private static let fundResult = Rx(#"^(转入|转出)成功$"#)
+    /// 钱包成功页可能只剩对勾、标题和金额。只认完整标题，排除「话费充值成功」和广告。
+    private static let walletResult = Rx(#"^[^\p{L}\p{N}]*(?:(?:微信|支付宝)\s*)?(?:零钱|余额)?(充值|提现)成功(?:\s*(?:回首页|完成|返回))?$"#)
+
+    static func walletMoveDirection(_ title: String) -> FlowDirection? {
+        let ns = NSString(string: title)
+        guard let verb = walletResult.first(ns)?.group(1, in: ns) else { return nil }
+        return verb == "充值" ? .inflow : .outflow
+    }
+
     private static let withdraw = Rx(#"(?:零钱|余额)提现|提现-到|提现到|^提现"#)
     private static let topUp = Rx(#"(?:零钱|余额)充值|充值-来自|充值到(?:零钱|余额)"#)
     private static let refund = Rx(#"退款"#)
@@ -357,8 +366,11 @@ enum ScreenshotParser {
         if fundCard == nil, fundMove.test(pageText) || fundPage(pageText: pageText, heading: heading, app: app) != nil { return result(.noFinancialContent) }
         let title = Self.title(rows: rows, amountRow: amountRow, labelRows: labelRows)
         let titleText = title ?? ""
-        let isWithdraw = fundCard.map { !$0.inbound } ?? (withdraw.test(titleText) || withdraw.test(pageText))
-        let isTopUp = fundCard.map(\.inbound) ?? (topUp.test(titleText) || topUp.test(pageText))
+        let aboveAmount = rows.prefix(amountRow ?? values[.amount]?.row ?? 0)
+        let walletMove = fundCard == nil ? aboveAmount.lazy.compactMap(walletMoveDirection).first : nil
+        let inbound = fundCard?.inbound ?? walletMove.map { $0 == .inflow }
+        let isWithdraw = inbound.map { !$0 } ?? (withdraw.test(titleText) || withdraw.test(pageText))
+        let isTopUp = inbound ?? (topUp.test(titleText) || topUp.test(pageText))
         // 红包写在金额上面（「王五的红包」）或标签里（「红包单号」）；金额下面广告里的「每天都可赚红包」不算
         let isRedPacket = rows.enumerated().contains { index, row in
             index != methodRow && ((amountRow.map { index <= $0 } ?? true) || labelRows.contains(index)) && row.contains("红包")
@@ -378,8 +390,8 @@ enum ScreenshotParser {
         // 红包存进了自己的零钱是收到的，页面上写「某某发出的红包」也一样
         var direction: FlowDirection?
         if sign == "-" { direction = .outflow } else if sign == "+" { direction = .inflow }
-        // 卡和余额宝之间：页面上的正负号是从卡那边看的也不管，余额宝这边转入是收、转出是付
-        if let fundCard { direction = fundCard.inbound ? .inflow : .outflow }
+        // 金额的正负号可能是从银行卡那边看的，方向按钱包、余额宝这一边算。
+        if let inbound { direction = inbound ? .inflow : .outflow }
         if direction == nil, sentPacket { direction = .outflow }
         if direction == nil {
             if isRefund || isTopUp { direction = .inflow }
@@ -465,8 +477,11 @@ enum ScreenshotParser {
 
         let amount = AmountText(digits: digits, currencyCandidates: [.cny], preferredCurrency: .cny)
         let snippet = [counterparty, (sign ?? "") + digits, method].compactMap { $0 }.joined(separator: " ")
-        // 微信转账不会是自己转给自己（用户 12-17）：转给别人、收到别人的钱，不问对方是不是自己的账户。提现、充值、零钱通进出是自己的钱，照旧
-        let party: TransferParty? = app == "wechatpay" && (kind == .transferIn || kind == .transferOut) && !isWithdraw && !isTopUp && fundCard == nil ? .other : nil
+        // 充值、提现成功页即使没写卡号，也先算本人账户间转账。微信普通转账是和别人之间的钱。
+        let party: TransferParty?
+        if walletMove != nil { party = .own }
+        else if app == "wechatpay", kind == .transferIn || kind == .transferOut, !isWithdraw, !isTopUp { party = .other }
+        else { party = nil }
         let draft = EventDraft(
             amount: amount, direction: direction, kind: kind, status: settlement, counterparty: counterparty, cardTail: cardTail,
             counterpartyTail: counterpartyTail, transactionTime: time, bankReference: ref, balanceAfter: nil, includedFee: nil, isSplitFee: false,

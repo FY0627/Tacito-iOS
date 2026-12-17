@@ -47,25 +47,27 @@ struct RecordPaymentScreenshotIntent: LiveActivityIntent {
         let state = signposter.beginInterval("Screenshot")
         defer { signposter.endInterval("Screenshot", state) }
 
+        let url = AppServices.databaseURL
+        let input = AppDiagnostics.log(for: url).begin(.screenshot, version: BuildInfo.version)
         let backend: LedgerBackend
         do {
-            backend = try AppServices.shared.backend()
+            backend = try AppServices.shared.backend(at: url)
         } catch {
+            await input.fail(.ledgerUnavailable)
             throw IntentFailure.storageUnavailable((error as? LocalizedError)?.errorDescription ?? L("无法打开本地账本"))
         }
         let result: IngestResult
         if let image {
-            let reading = try await ScreenshotReader.read(image.data)
-            result = try await backend.ingestScreenshot(lines: reading.lines, capturedAt: reading.capturedAt ?? Date(), iconApp: reading.iconApp)
-            // 认不出的先留着，在「待处理」里做成截图模板（ADR 0028）
-            if ScreenshotInbox.shouldKeep(result) { await ScreenshotInbox.save(image: image.data, reading: reading, ingestID: result.ingestID) }
+            result = try await AppDiagnostics.ingestImage(image.data, backend: backend, input: input)
         } else {
-            result = try await backend.ingestScreenshot(text: text ?? "", capturedAt: Date())
+            let content = text ?? ""
+            result = try await input.record { try await backend.ingestScreenshot(text: content, capturedAt: Date()) }
         }
         // 日志只记录结果类别，不记录截图上的文字
         AppServices.logger.info("screenshot outcome=\(result.outcome.rawValue, privacy: .public) recorded=\(result.recordedCount) merged=\(result.mergedCount) pending=\(result.pendingCount)")
         await MainActor.run { NotificationCenter.default.post(name: .ledgerDidChange, object: nil) }
-        await IngestNotifier.post(result, backend: backend, screenshot: true)
+        let delivery = await IngestNotifier.post(result, backend: backend, screenshot: true)
+        await input.finish(delivery)
         return .result(value: result.summary)
     }
 }

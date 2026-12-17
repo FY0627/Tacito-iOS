@@ -186,6 +186,8 @@ final class TemplateTests: XCTestCase {
 
         let saved = try await backend.templates()
         XCTAssertEqual(saved.count, 1)
+        XCTAssertEqual(next.diagnostics.template, .messageTemplate)
+        XCTAssertEqual(next.diagnostics.templateID, UUID(uuidString: saved[0].id))
         try await backend.deleteTemplate(id: saved[0].id)
         let remaining = try await backend.templates()
         XCTAssertTrue(remaining.isEmpty)
@@ -209,6 +211,8 @@ final class TemplateTests: XCTestCase {
 
         let next = try await backend.ingest(IngestRequest(text: "【某某银行】您尾号5566的账户于11月13日发起活期宝转入，交易金额：港币1,000.00元。", source: .sms))
         XCTAssertEqual(next.classification, .skipped)
+        XCTAssertEqual(next.diagnostics.template, .skipTemplate)
+        XCTAssertEqual(next.diagnostics.templateID, UUID(uuidString: rule.id))
         XCTAssertEqual(next.recordedCount, 0)
         XCTAssertEqual(next.pendingCount, 0)
         XCTAssertTrue(next.items.isEmpty, "不发记账结果通知")

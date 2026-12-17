@@ -77,34 +77,57 @@ enum IngestNotifier {
     }
 
     /// `screenshot`：用户自己交的付款截图（ADR 0021）。和已有的一笔合并、认不出是付款页也说一声，敲了背面总要知道有没有记上
-    static func post(_ result: IngestResult, backend: LedgerBackend, screenshot: Bool = false) async {
+    @discardableResult
+    static func post(_ result: IngestResult, backend: LedgerBackend, screenshot: Bool = false) async -> [[DiagnosticReason]] {
         // 这次记的一笔可能和灵动岛上那一笔合成了转帐：先收掉岛上那一笔（通知关了也要收）
         await LiveCategoryActivity.reconcile()
         let mode = mode
-        guard mode != .off else { return }
-        let center = UNUserNotificationCenter.current()
+        guard mode != .off else { return Array(repeating: [.notificationOff], count: max(1, result.items.count)) }
         if screenshot, result.items.isEmpty, mode == .all || result.outcome == .filtered {
             let content = UNMutableNotificationContent()
             content.body = L("截图里没有认出付款")
             content.threadIdentifier = "ingest"
-            try? await center.add(UNNotificationRequest(identifier: "screenshot-\(UUID().uuidString)", content: content, trigger: nil))
-            return
+            let status = await submit(UNNotificationRequest(identifier: "screenshot-\(UUID().uuidString)", content: content, trigger: nil))
+            return [[status]]
         }
+        guard !result.items.isEmpty else { return [[.noNotification]] }
+        var delivery: [[DiagnosticReason]] = []
         for (index, item) in result.items.enumerated() {
-            let suggestions = await categorySuggestions(for: item, backend: backend, screenshot: screenshot)
+            let options = await categorySuggestions(for: item, backend: backend, screenshot: screenshot)
+            let suggestions = options ?? CategorySuggestions()
             let id = "ingest-\(result.ingestID ?? UUID().uuidString)-\(index)"
-            // 有灵动岛时在岛上选分类（ADR 0024），这一笔不再发记账成功通知；没开成照常发
-            if mode == .all, islandMode != .off, let recordID = item.recordID, LiveCategoryActivity.eligible(item, suggestions: suggestions),
-               await LiveCategoryActivity.show(recordID: recordID, suggestions: suggestions, header: header(item)) {
-                continue
+            var steps: [DiagnosticReason] = []
+            if let reason = DiagnosticDelivery.skipActivity(
+                failuresOnly: mode == .failures, islandOff: islandMode == .off,
+                item: item, suggestions: options, screenshot: screenshot
+            ) {
+                steps.append(reason)
+            } else if let recordID = item.recordID {
+                let activity = await LiveCategoryActivity.show(recordID: recordID, suggestions: suggestions, header: header(item))
+                steps.append(activity)
+                if DiagnosticDelivery.accepted(activity) {
+                    delivery.append(steps)
+                    continue
+                }
             }
-            await send(item, id: id, suggestions: suggestions, mode: mode, screenshot: screenshot)
+            steps.append(await send(item, id: id, suggestions: suggestions, mode: mode, screenshot: screenshot))
+            delivery.append(steps)
+        }
+        return delivery
+    }
+
+    private static func submit(_ request: UNNotificationRequest) async -> DiagnosticReason {
+        do {
+            try await UNUserNotificationCenter.current().add(request)
+            return .notificationSent
+        } catch {
+            return .notificationFailed
         }
     }
 
     /// 一笔的记账结果通知
-    private static func send(_ item: IngestItem, id: String, suggestions: CategorySuggestions, mode: Mode, screenshot: Bool) async {
-        guard let body = message(item, failuresOnly: mode == .failures, autoCategory: suggestions.autoCategory?.name.loc, screenshot: screenshot) else { return }
+    private static func send(_ item: IngestItem, id: String, suggestions: CategorySuggestions, mode: Mode, screenshot: Bool) async -> DiagnosticReason {
+        guard let body = message(item, failuresOnly: mode == .failures, autoCategory: suggestions.autoCategory?.name.loc, screenshot: screenshot) else { return .noNotification }
         let content = UNMutableNotificationContent()
         content.body = body
         content.threadIdentifier = "ingest"
@@ -118,7 +141,7 @@ enum IngestNotifier {
             // 系统不让按钮露在收起的通知上，只能写一句告诉用户
             content.body += suggestions.autoCategory == nil ? L("，长按选分类") : L("，长按可改")
         }
-        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+        return await submit(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 
     // MARK: 通知上选分类
@@ -135,9 +158,9 @@ enum IngestNotifier {
 
     /// 只有选「全部」时才有成功的通知，才带按钮
     /// 截图合并到银行那一笔时补上了商户，也可以接着选分类
-    private static func categorySuggestions(for item: IngestItem, backend: LedgerBackend, screenshot: Bool) async -> CategorySuggestions {
+    private static func categorySuggestions(for item: IngestItem, backend: LedgerBackend, screenshot: Bool) async -> CategorySuggestions? {
         guard mode == .all, item.result == .recorded || (screenshot && item.result == .merged), let recordID = item.recordID else { return CategorySuggestions() }
-        return (try? await backend.categorySuggestions(recordID: recordID)) ?? CategorySuggestions()
+        return try? await backend.categorySuggestions(recordID: recordID)
     }
 
     /// 从通知扩展认的类别池子（`NotificationPicker.categoryIDs`）里轮一个，写上这条通知的第一页按钮（ADR 0020）：

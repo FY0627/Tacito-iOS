@@ -31,8 +31,7 @@ final class AppServices: Sendable {
     private init() {}
 
     /// 打开（或复用）本地账本。首次调用会创建目录并执行迁移，不要在主线程调用。
-    func backend() throws -> LedgerBackend {
-        let url = Self.databaseURL
+    func backend(at url: URL = AppServices.databaseURL) throws -> LedgerBackend {
         return try state.withLock { current in
             if let current, current.url == url { return current.backend }
             let opened = try Self.openBackend(at: url)

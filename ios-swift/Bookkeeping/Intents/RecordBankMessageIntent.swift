@@ -67,10 +67,13 @@ struct RecordBankMessageIntent: LiveActivityIntent {
         let state = signposter.beginInterval("Ingest")
         defer { signposter.endInterval("Ingest", state) }
 
+        let url = AppServices.databaseURL
+        let input = AppDiagnostics.log(for: url).begin(source.model, version: BuildInfo.version)
         let backend: LedgerBackend
         do {
-            backend = try AppServices.shared.backend()
+            backend = try AppServices.shared.backend(at: url)
         } catch {
+            await input.fail(.ledgerUnavailable)
             throw IntentFailure.storageUnavailable((error as? LocalizedError)?.errorDescription ?? L("无法打开本地账本"))
         }
         let request = IngestRequest(
@@ -82,12 +85,13 @@ struct RecordBankMessageIntent: LiveActivityIntent {
             messageID: messageID?.nilIfBlank,
             boundAccountID: account?.id
         )
-        let result = try await backend.ingest(request)
+        let result = try await input.record { try await backend.ingest(request) }
         // 日志只记录结果类别，不记录正文、金额、发件人
         AppServices.logger.info("ingest outcome=\(result.outcome.rawValue, privacy: .public) class=\(result.classification.rawValue, privacy: .public) recorded=\(result.recordedCount) pending=\(result.pendingCount)")
         await MainActor.run { NotificationCenter.default.post(name: .ledgerDidChange, object: nil) }
         // 记账结果通知（「我的」里打开后才发）
-        await IngestNotifier.post(result, backend: backend)
+        let delivery = await IngestNotifier.post(result, backend: backend)
+        await input.finish(delivery)
         return .result(value: result.summary)
     }
 }

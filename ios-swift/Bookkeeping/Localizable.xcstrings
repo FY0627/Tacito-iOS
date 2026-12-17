@@ -1673,6 +1673,28 @@
         }
       }
     },
+    "不记（朝朝宝转入转出，或点过「不记」的写法）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skipped (cash management transfer or ignored template)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不记（朝朝宝转入转出，或点过「不记」的写法）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "略過（朝朝寶轉入轉出，或已選擇略過的格式）"
+          }
+        }
+      }
+    },
     "不选" : {
       "localizations" : {
         "en" : {
@@ -2817,6 +2839,28 @@
         }
       }
     },
+    "仅通知失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failure notifications only"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅通知失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "僅通知失敗"
+          }
+        }
+      }
+    },
     "今天" : {
       "localizations" : {
         "en" : {
@@ -3455,6 +3499,28 @@
         }
       }
     },
+    "先记单边转帐" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One side of transfer recorded"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先记单边转帐"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先記單邊轉帳"
+          }
+        }
+      }
+    },
     "光大银行" : {
       "localizations" : {
         "en" : {
@@ -3551,6 +3617,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "入帳幣別"
+          }
+        }
+      }
+    },
+    "入账操作失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not save entry"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "入账操作失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記帳操作失敗"
           }
         }
       }
@@ -4239,6 +4327,28 @@
         }
       }
     },
+    "分享诊断日志" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share Diagnostic Log"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享诊断日志"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享診斷日誌"
+          }
+        }
+      }
+    },
     "分类" : {
       "localizations" : {
         "en" : {
@@ -4301,6 +4411,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "分類建議檢查"
+          }
+        }
+      }
+    },
+    "分类建议读取失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load suggestions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分类建议读取失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分類建議讀取失敗"
           }
         }
       }
@@ -6683,6 +6815,72 @@
         }
       }
     },
+    "命中不记模板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matched skip template"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "命中不记模板"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "符合略過範本"
+          }
+        }
+      }
+    },
+    "命中截图模板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matched screenshot template"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "命中截图模板"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "符合截圖範本"
+          }
+        }
+      }
+    },
+    "命中通知模板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matched notification template"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "命中通知模板"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "符合通知範本"
+          }
+        }
+      }
+    },
     "和实扣金额一样" : {
       "localizations" : {
         "en" : {
@@ -7707,6 +7905,28 @@
         }
       }
     },
+    "学到的分类不适用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Learned category not applicable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "学到的分类不适用"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "學到的分類不適用"
+          }
+        }
+      }
+    },
     "宁波银行" : {
       "localizations" : {
         "en" : {
@@ -7861,6 +8081,50 @@
         }
       }
     },
+    "实时活动已更新 · 仅提醒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Activity updated · Reminder only"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时活动已更新 · 仅提醒"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即時動態已更新 · 僅提醒"
+          }
+        }
+      }
+    },
+    "实时活动已更新 · 可选分类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Activity updated · Category picker"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时活动已更新 · 可选分类"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即時動態已更新 · 可選分類"
+          }
+        }
+      }
+    },
     "实时活动提醒" : {
       "localizations" : {
         "en" : {
@@ -7879,6 +8143,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "即時動態提醒"
+          }
+        }
+      }
+    },
+    "实时活动请求失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Activity request failed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时活动请求失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即時動態要求失敗"
+          }
+        }
+      }
+    },
+    "实时活动请求成功 · 仅提醒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Activity requested · Reminder only"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时活动请求成功 · 仅提醒"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即時動態要求成功 · 僅提醒"
+          }
+        }
+      }
+    },
+    "实时活动请求成功 · 可选分类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Activity requested · Category picker"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时活动请求成功 · 可选分类"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即時動態要求成功 · 可選分類"
           }
         }
       }
@@ -8697,6 +9027,28 @@
         }
       }
     },
+    "已合并" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merged"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已合并"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已合併"
+          }
+        }
+      }
+    },
     "已复制" : {
       "localizations" : {
         "en" : {
@@ -8797,6 +9149,50 @@
         }
       }
     },
+    "已按交易规则分类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Categorized by transaction rule"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已按交易规则分类"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已依交易規則分類"
+          }
+        }
+      }
+    },
+    "已按历史选择分类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Categorized from past choices"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已按历史选择分类"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已依歷史選擇分類"
+          }
+        }
+      }
+    },
     "已收到过银行通知" : {
       "localizations" : {
         "en" : {
@@ -8837,6 +9233,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已放入待處理"
+          }
+        }
+      }
+    },
+    "已有分类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already categorized"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已有分类"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已有分類"
           }
         }
       }
@@ -8991,6 +9409,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已選"
+          }
+        }
+      }
+    },
+    "已配成转帐" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transfer paired"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已配成转帐"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已配成轉帳"
           }
         }
       }
@@ -10185,6 +10625,28 @@
         }
       }
     },
+    "截图没有认出付款" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No payment recognized in screenshot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "截图没有认出付款"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "截圖未辨識出付款"
+          }
+        }
+      }
+    },
     "截图记账" : {
       "localizations" : {
         "en" : {
@@ -10203,6 +10665,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "截圖記帳"
+          }
+        }
+      }
+    },
+    "截图读取失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not read screenshot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "截图读取失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "截圖讀取失敗"
           }
         }
       }
@@ -11835,6 +12319,138 @@
         }
       }
     },
+    "无需分类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Category not needed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无需分类"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無需分類"
+          }
+        }
+      }
+    },
+    "无需弹出选分类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No category picker needed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无需弹出选分类"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無需顯示分類選單"
+          }
+        }
+      }
+    },
+    "无需通知" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No notification needed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无需通知"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無需通知"
+          }
+        }
+      }
+    },
+    "日志导出失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Export Log"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日志导出失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日誌匯出失敗"
+          }
+        }
+      }
+    },
+    "日志暂时无法读取" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log Temporarily Unavailable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日志暂时无法读取"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日誌暫時無法讀取"
+          }
+        }
+      }
+    },
+    "日志读取失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Read Log"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日志读取失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日誌讀取失敗"
+          }
+        }
+      }
+    },
     "日本" : {
       "localizations" : {
         "en" : {
@@ -12155,6 +12771,28 @@
         }
       }
     },
+    "暂无诊断日志" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Diagnostics Yet"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无诊断日志"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暫無診斷日誌"
+          }
+        }
+      }
+    },
     "曜石黑" : {
       "localizations" : {
         "en" : {
@@ -12387,6 +13025,28 @@
         }
       }
     },
+    "有多笔可配对" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Multiple transfer matches"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有多笔可配对"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有多筆可配對"
+          }
+        }
+      }
+    },
     "服装" : {
       "localizations" : {
         "en" : {
@@ -12515,6 +13175,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法辨識"
+          }
+        }
+      }
+    },
+    "未记录通知结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notification outcome unavailable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未记录通知结果"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未記錄通知結果"
           }
         }
       }
@@ -13267,6 +13949,50 @@
         }
       }
     },
+    "没有候选分类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No category suggestions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有候选分类"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有候選分類"
+          }
+        }
+      }
+    },
+    "没有可学习的商户" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No identifiable merchant"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可学习的商户"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有可學習的商戶"
+          }
+        }
+      }
+    },
     "没有待处理的通知" : {
       "localizations" : {
         "en" : {
@@ -13329,6 +14055,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "找不到交易金額"
+          }
+        }
+      }
+    },
+    "没有找到转帐的另一边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching transfer found"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有找到转帐的另一边"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找不到轉帳的另一方"
           }
         }
       }
@@ -14543,6 +15291,28 @@
         }
       }
     },
+    "灵动岛已关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dynamic Island off"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "灵动岛已关闭"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動態島已關閉"
+          }
+        }
+      }
+    },
     "灵动岛按钮" : {
       "localizations" : {
         "en" : {
@@ -15749,6 +16519,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "貼上一則通知，或選一張截圖"
+          }
+        }
+      }
+    },
+    "系统未允许实时活动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Activities disabled by system"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统未允许实时活动"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系統未允許即時動態"
           }
         }
       }
@@ -17425,6 +18217,28 @@
         }
       }
     },
+    "记账通知已关闭" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entry notifications off"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "记账通知已关闭"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記帳通知已關閉"
+          }
+        }
+      }
+    },
     "设备自开机后尚未解锁，账本暂时无法读写。解锁一次后会恢复。" : {
       "localizations" : {
         "en" : {
@@ -17575,6 +18389,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "辨識範本"
+          }
+        }
+      }
+    },
+    "诊断日志" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostic Log"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "诊断日志"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "診斷日誌"
           }
         }
       }
@@ -18019,6 +18855,28 @@
         }
       }
     },
+    "账本打开失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not open ledger"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账本打开失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "帳本開啟失敗"
+          }
+        }
+      }
+    },
     "账本还没打开" : {
       "localizations" : {
         "en" : {
@@ -18455,6 +19313,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "轉帳 · 這張卡轉出"
+          }
+        }
+      }
+    },
+    "转帐对象未确认" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transfer recipient unconfirmed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "转帐对象未确认"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轉帳對象未確認"
           }
         }
       }
@@ -19009,6 +19889,28 @@
         }
       }
     },
+    "连续选择次数不足" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough consistent choices"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连续选择次数不足"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連續選擇次數不足"
+          }
+        }
+      }
+    },
     "退款" : {
       "localizations" : {
         "en" : {
@@ -19489,6 +20391,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "通知來源"
+          }
+        }
+      }
+    },
+    "通知请求失败" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notification request failed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知请求失败"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知要求失敗"
+          }
+        }
+      }
+    },
+    "通知请求成功" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notification request accepted"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知请求成功"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知要求成功"
           }
         }
       }

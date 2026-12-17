@@ -32,10 +32,11 @@ final class CategoryLearningTests: XCTestCase {
 
     /// 消费一笔，返回入账的结果
     @discardableResult
-    func spend(_ backend: LedgerBackend, at merchant: String) async throws -> IngestItem {
+    func spend(_ backend: LedgerBackend, at merchant: String, expecting reason: DiagnosticReason? = nil) async throws -> IngestItem {
         sequence += 1
         let text = "您尾号8810的信用卡10月20日12:\(String(format: "%02d", sequence))消费人民币\(10 + sequence).00元，商户：\(merchant)。【中国银行】"
         let result = try await backend.ingest(IngestRequest(text: text, source: .sms, receivedAt: ParserSampleTests.reference.addingTimeInterval(Double(sequence) * 3600)))
+        if let reason { XCTAssertEqual(result.diagnostics.parts.first?.category, reason) }
         return try XCTUnwrap(result.items.first)
     }
 
@@ -98,6 +99,7 @@ final class CategoryLearningTests: XCTestCase {
             let id = try XCTUnwrap(result.items.first?.recordID)
             let row = try await record(backend, id)
             XCTAssertNil(row.category, "看不出商户，绝不自动归类")
+            XCTAssertEqual(result.diagnostics.parts.first?.category, .noMerchant)
             let suggestions = try await backend.categorySuggestions(recordID: id)
             XCTAssertEqual(suggestions.categories.first?.id, snack.id, "常用分类排在前面")
             XCTAssertNil(suggestions.preferredID, "不是这个商户选过的，不预先选")
@@ -142,7 +144,7 @@ final class CategoryLearningTests: XCTestCase {
         try await spendAndPick(backend, at: "支付宝-测试外卖", lunch.id)
         let waitingBefore = try await backend.uncategorizedCount()
 
-        let next = try await spend(backend, at: "财付通-测试外卖（人民路店）")
+        let next = try await spend(backend, at: "财付通-测试外卖（人民路店）", expecting: .learnedCategory)
         let row = try await record(backend, next.recordID)
         XCTAssertEqual(row.category?.id, lunch.id, "渠道和分店不同，是同一个商户")
         XCTAssertTrue(row.record.categoryAuto, "看得出是自动归类的")

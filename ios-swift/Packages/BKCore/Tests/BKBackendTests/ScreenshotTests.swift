@@ -1289,6 +1289,8 @@ final class ScreenshotTests: XCTestCase {
         let za = try await addZA(backend)
         let result = try await backend.ingestScreenshot(text: zaExchange, capturedAt: afterExchange)
         XCTAssertEqual(result.recordedCount, 2, result.summary)
+        XCTAssertEqual(result.diagnostics.parts.map(\.transfer), [.paired, .paired])
+        XCTAssertEqual(result.diagnostics.parts.map(\.category), [.notNeeded, .notNeeded])
         let rows = try await backend.records(accountID: za.id).map(\.record)
         XCTAssertEqual(rows.count, 2)
         let sold = try XCTUnwrap(rows.first { $0.direction == .outflow })

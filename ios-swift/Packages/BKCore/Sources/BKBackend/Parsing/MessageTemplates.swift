@@ -272,8 +272,12 @@ public enum MessageTemplates {
 
     /// 有「不记」的写法认得出这条正文
     public static func skips(_ templates: [MessageTemplate], in text: String) -> Bool {
+        firstSkip(templates, in: text) != nil
+    }
+
+    static func firstSkip(_ templates: [MessageTemplate], in text: String) -> MessageTemplate? {
         let range = NSRange(location: 0, length: NSString(string: text).length)
-        return templates.contains { template in
+        return templates.first { template in
             template.isSkip && !template.pieces.isEmpty && regex(template.pieces)?.firstMatch(in: text, range: range) != nil
         }
     }

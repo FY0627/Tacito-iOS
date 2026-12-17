@@ -23,7 +23,7 @@ struct ProfileView: View {
 
 /// 「我的」推进去的二级页面
 enum ProfileRoute: Hashable {
-    case shortcuts, notifications, primaryCurrency, exchangeRates, categories, autoSetup, screenshotSetup, categoryCheckup, templates, dataExport, dataImport, simulation
+    case shortcuts, notifications, primaryCurrency, exchangeRates, categories, autoSetup, screenshotSetup, categoryCheckup, templates, dataExport, dataImport, simulation, diagnosticLog
 }
 
 /// 「我的」的列表和导航栈。顶部一行和首页、资产页一样高、一样的位置；列表滚到它下面时垫一层磨砂背景（和首页一样）。
@@ -149,6 +149,9 @@ private struct ProfileList: View {
                 // 放在最后：连点版本号时它出现在下面，版本号那一行不会被挤走
                 if showDevTools {
                     Section("开发与调试") {
+                        NavigationLink(value: ProfileRoute.diagnosticLog) {
+                            Label("诊断日志", systemImage: "list.bullet.rectangle")
+                        }
                         NavigationLink(value: ProfileRoute.categoryCheckup) {
                             Label("分类建议体检", systemImage: "stethoscope")
                         }
@@ -256,6 +259,7 @@ private struct ProfileList: View {
         case .dataExport: DataExportView()
         case .dataImport: DataImportView()
         case .simulation: SimulationView()
+        case .diagnosticLog: DiagnosticLogView()
         }
     }
 

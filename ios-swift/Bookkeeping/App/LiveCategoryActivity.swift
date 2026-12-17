@@ -9,7 +9,7 @@ import BKModel
 /// - 有灵动岛的手机（`DynamicIsland`，按机型）在岛上选；「我的 › 通知 › 灵动岛」选了「仅提醒」的和没有灵动岛的手机一样；
 /// - 没有灵动岛的手机只放提醒（`ContentState.reminderOnly`）：锁屏卡片是提醒，记上一笔时发一次带提醒的更新，
 ///   系统把这张卡片当横幅在屏幕上方弹一下（苹果文档：没有灵动岛时，只有带 `AlertConfiguration` 的更新才弹横幅）；不放按钮，单点打开 App 这一笔；
-/// - 系统里关了实时活动、开启失败时返回 false，照常发记账结果通知（长按选分类，ADR 0020）；
+/// - 系统里关了实时活动、开启失败时返回对应原因，照常发记账结果通知（长按选分类，ADR 0020）；
 /// - 两个记账动作遵循 `LiveActivityIntent`，在它们的 perform 里开启：系统只让用户经快捷指令、Siri、小组件运行的动作从后台开启；
 /// - 不发会提醒的更新：那样岛会自己展开，几秒后不管有没有在点都会收回。长按展开再选；
 /// - 但 App 不在前台时新开启的，系统有时还是先展开几秒再收回，没有接口关掉、也留不住，也没有公开是几秒。
@@ -61,13 +61,7 @@ enum LiveCategoryActivity {
     /// 新开启的岛先放提醒多久，再换成按钮：系统自己展开几秒没有公开的数字，用户在真机上量的是 3 秒，试过 3 秒刚好
     private static let openingTime: TimeInterval = 3
     /// 转帐、退款不弹：转帐不用分类，退款跟着原交易；没确认对方的转账选了分类就是转给别人
-    private static let skippedKinds: Set<TransactionKind> = [.transferIn, .transferOut, .refund, .reversal]
-
-    /// 这一笔要在岛上选：入账成功（截图合并到的也算，`IngestNotifier` 先筛过）、还没分类、不是转帐退款
-    static func eligible(_ item: IngestItem, suggestions: CategorySuggestions) -> Bool {
-        guard item.recordID != nil, suggestions.autoCategory == nil, !suggestions.groups.isEmpty else { return false }
-        return !(item.kind.map { skippedKinds.contains($0) } ?? false)
-    }
+    private static let skippedKinds = DiagnosticDelivery.skippedKinds
 
     /// 岛上（排着）的这一笔还要选：已入账、还没分类、还是支出或收入。
     /// 和另一个账户的一笔合成了转帐（自动配对、手动合并）就不用选了，转帐不能选分类
@@ -89,14 +83,14 @@ enum LiveCategoryActivity {
 
     /// 在岛上选这一笔的分类：已经有一个就换成这一笔（原来没选的那一笔排着）。
     /// 不发会提醒的更新：那样岛会自己展开，几秒后不管有没有在点都会收回。岛收着（左边图标、右边金额），长按展开再选；
-    /// 新开启的系统有时先展开几秒：这时展开的是提醒，还有几笔待分类。成功返回 true，这一笔不再发记账成功通知
+    /// 新开启的系统有时先展开几秒：这时展开的是提醒，还有几笔待分类。成功时，这一笔不再发记账成功通知
     @MainActor
-    static func show(recordID: String, suggestions: CategorySuggestions, header: Header) async -> Bool {
+    static func show(recordID: String, suggestions: CategorySuggestions, header: Header) async -> DiagnosticReason {
         // 岛上放按钮：有灵动岛、通知设置里选的是「全部」。选「仅提醒」的和没有灵动岛的一样只放提醒
         let buttons = DynamicIsland.isPresent(model: modelIdentifier) && IngestNotifier.islandMode == .all
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             note(L("实时活动已关闭"))
-            return false
+            return .activityDisabled
         }
         let picker = makePicker(suggestions)
         store(picker, recordID: recordID)
@@ -126,7 +120,7 @@ enum LiveCategoryActivity {
             }
             for extra in current.dropFirst() { await extra.end(nil, dismissalPolicy: .immediate) }
             note(L("实时活动已更新"))
-            return true
+            return buttons ? .activityUpdated : .reminderUpdated
         }
         do {
             let activity = try Activity.request(
@@ -140,11 +134,11 @@ enum LiveCategoryActivity {
                 await announce(activity, content.state)
             }
             note(L("实时活动已开启"))
-            return true
+            return buttons ? .activityStarted : .reminderStarted
         } catch {
-            AppServices.logger.error("live activity request failed: \(String(describing: error), privacy: .public)")
-            note(L("开启失败：\(String(describing: error))"))
-            return false
+            AppServices.logger.error("live activity request failed")
+            note(L("实时活动请求失败"))
+            return .activityFailed
         }
     }
 

@@ -100,6 +100,8 @@ final class ScreenTemplateTests: XCTestCase {
 
         _ = try await backend.saveScreenTemplate(try makeTemplate(walletPage, picks: picks))
         let result = try await backend.ingestScreenshot(text: walletPage, capturedAt: at(12, 31))
+        XCTAssertEqual(result.diagnostics.template, .screenTemplate)
+        XCTAssertNotNil(result.diagnostics.templateID)
         XCTAssertEqual(result.recordedCount, 1)
         let rows = try await backend.records(accountID: card.id)
         let record = try XCTUnwrap(rows.first?.record)

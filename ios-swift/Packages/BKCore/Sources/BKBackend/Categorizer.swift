@@ -17,15 +17,21 @@ struct Categorizer {
     let calendar: Calendar
 
     /// 入账后的自动归类；已经有分类的不动
-    func categorize(recordID: String) throws {
-        guard let record = try RecordDAO.find(db, id: recordID), record.status == .posted, record.categoryID == nil,
-              !record.needsTransferConfirmation else { return }
+    @discardableResult
+    func categorize(recordID: String) throws -> DiagnosticReason {
+        guard let record = try RecordDAO.find(db, id: recordID), record.status == .posted else { return .notNeeded }
+        guard record.categoryID == nil else { return .hasCategory }
+        guard !record.needsTransferConfirmation else { return .awaitingPeer }
         let tree = CategoryTree(try CategoryDAO.all(db))
         if let category = try category(for: record, tree: tree) {
             try RecordDAO.setCategory(db, ids: [record.id], categoryID: category.id)
-        } else if let learned = try CategoryLearner(db: db, calendar: calendar).autoCategory(for: record, tree: tree) {
+            return .ruleCategory
+        }
+        let (learned, reason) = try CategoryLearner(db: db, calendar: calendar).autoDecision(for: record, tree: tree)
+        if let learned {
             try RecordDAO.setCategory(db, ids: [record.id], categoryID: learned.id, auto: true)
         }
+        return record.entryType == .transfer ? .notNeeded : reason
     }
 
     func category(for record: LedgerRecord, tree: CategoryTree) throws -> LedgerCategory? {

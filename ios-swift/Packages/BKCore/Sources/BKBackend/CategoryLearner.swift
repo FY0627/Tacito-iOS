@@ -82,16 +82,23 @@ struct CategoryLearner {
     /// 连续选够次数时可以自动归的分类。`streak` 只有体检时改，看换个次数会怎样。
     /// 先看这个时段连续选的；再看不分时段连续选的，学到的是三餐之一时换成这个时段的那一餐，不是饭点不自动归
     func autoCategory(for record: LedgerRecord, tree: CategoryTree, streak: Int = Self.autoStreak) throws -> LedgerCategory? {
-        guard let merchant = merchant(of: record) else { return nil }
+        try autoDecision(for: record, tree: tree, streak: streak).0
+    }
+
+    func autoDecision(for record: LedgerRecord, tree: CategoryTree, streak: Int = Self.autoStreak) throws -> (LedgerCategory?, DiagnosticReason) {
+        guard let merchant = merchant(of: record) else { return (nil, .noMerchant) }
+        func decision(_ category: LedgerCategory?) -> (LedgerCategory?, DiagnosticReason) {
+            (category, category == nil ? .noUsableCategory : .learnedCategory)
+        }
         let type = CategoryType(record.entryType)
         let slot = try slot(of: record, tree: tree)
         if let latest = try MerchantCategoryDAO.picks(db, merchant: Self.slotKey(merchant, slot)).first, latest.streak >= streak {
-            return usable(latest.categoryID, type: type, tree: tree)
+            return decision(usable(latest.categoryID, type: type, tree: tree))
         }
-        guard let latest = try MerchantCategoryDAO.picks(db, merchant: merchant).first, latest.streak >= streak,
-              let category = usable(latest.categoryID, type: type, tree: tree) else { return nil }
-        guard MealSlot.meal(of: category) != nil else { return category }
-        return mealCategory(for: slot, type: type, tree: tree)
+        guard let latest = try MerchantCategoryDAO.picks(db, merchant: merchant).first, latest.streak >= streak else { return (nil, .shortHistory) }
+        guard let category = usable(latest.categoryID, type: type, tree: tree) else { return (nil, .noUsableCategory) }
+        guard MealSlot.meal(of: category) != nil else { return decision(category) }
+        return decision(mealCategory(for: slot, type: type, tree: tree))
     }
 
     /// 这个时段的那一餐（默认分类里的早餐、午餐、晚餐）；不是饭点、或者那一餐的分类不能用时是 nil

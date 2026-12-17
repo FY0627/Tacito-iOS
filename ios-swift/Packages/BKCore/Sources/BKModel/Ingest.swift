@@ -85,6 +85,7 @@ public struct IngestResult: Sendable, Hashable {
     public var summary: String
     /// 每一笔交易的处理结果（用于记账结果通知），顺序与通知里的交易一致
     public var items: [IngestItem]
+    public var diagnostics = IngestDiagnostics()
 
     public init(ingestID: String?, outcome: IngestOutcome, classification: MessageClassification, recordedCount: Int, mergedCount: Int, pendingCount: Int, summary: String, items: [IngestItem] = []) {
         self.ingestID = ingestID

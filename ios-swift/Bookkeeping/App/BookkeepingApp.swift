@@ -1,4 +1,5 @@
 import SwiftUI
+import BKBackend
 import UIKit
 import UserNotifications
 
@@ -77,6 +78,7 @@ struct BookkeepingApp: App {
 
     init() {
         AppLanguage.prepare()
+        DiagnosticFiles.cleanPreviousSessions()
     }
 
     private var appearanceMode: AppearanceMode { AppearanceMode(rawValue: appearance) ?? .system }

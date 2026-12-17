@@ -59,6 +59,13 @@ struct IngestEngine {
     let calendar: Calendar
     let newID: @Sendable () -> String
 
+    // 只在本次账本事务的串行队列里使用。跨越合并、记住的选择等嵌套调用，不保存业务对象。
+    private final class PartDecisions {
+        var transfer: DiagnosticReason?
+        var category: DiagnosticReason?
+    }
+    private let current = PartDecisions()
+
     struct IngestMeta {
         var ingestID: String
         var source: SourceKind
@@ -104,22 +111,29 @@ struct IngestEngine {
         ))
         // 用户在本机做的模板优先于通用读法：认得出时只用它认出的这一笔（验证码除外）。
         // 用户点过「不记」的写法最先看：认得出就整条不记
+        var decisions = IngestDiagnostics()
         var templateHit = false
         // 截图还看用户点截图做的模板（ADR 0028）：按排好的行和段认。截图模板、通知模板都记到模板选的账户
         var templateAccountID: String?
         let templates = parsed.classification != .verificationCode && parsed.classification != .empty ? try TemplateDAO.all(db) : []
-        if MessageTemplates.skips(templates, in: parsed.cleanedText) {
+        if let skip = MessageTemplates.firstSkip(templates, in: parsed.cleanedText) {
+            decisions.template = .skipTemplate
+            decisions.templateID = UUID(uuidString: skip.id)
             parsed.classification = .skipped
             parsed.events = []
             parsed.balances = []
         } else if screenshot != nil, let found = ScreenTemplates.firstHit(try ScreenTemplateDAO.all(db), text: request.text) {
             parsed.events = [ParsedEvent(draft: ScreenTemplates.draft(found.hit, template: found.template, parsed: parsed), issue: nil)]
             parsed.classification = .transaction
+            decisions.template = .screenTemplate
+            decisions.templateID = UUID(uuidString: found.template.id)
             templateHit = true
             templateAccountID = found.template.accountID
         } else if let found = MessageTemplates.firstHit(templates, in: parsed.cleanedText) {
             parsed.events = [ParsedEvent(draft: MessageTemplates.draft(found.hit, template: found.template, parsed: parsed, partIndex: 0), issue: nil)]
             parsed.classification = .transaction
+            decisions.template = .messageTemplate
+            decisions.templateID = UUID(uuidString: found.template.id)
             templateHit = true
             templateAccountID = found.template.accountID
         }
@@ -199,6 +213,8 @@ struct IngestEngine {
         var exchangeIDs: [String] = []
         if classification == .transaction {
             for event in parsed.events {
+                current.transfer = nil
+                current.category = nil
                 var draft = event.draft
                 if draft.cardTail == nil, templateRoute == nil { draft.cardTail = fallbackTail }
                 // 同时写了账号和卡号（「Account XX01 Card XX02」），用户加的可能是其中任何一个
@@ -244,11 +260,20 @@ struct IngestEngine {
                     pending += 1
                     items.append(Self.pendingItem(draft, reason: reason, screenshot: screenshot != nil && exchangeRoute == nil))
                 }
+                if let item = items.last {
+                    decisions.parts.append(DiagnosticPart(item.result, transfer: current.transfer, category: current.category))
+                }
             }
-            if exchangeIDs.count == 2, exchangeIDs[0] != exchangeIDs[1] { try pairExchange(exchangeIDs) }
+            if exchangeIDs.count == 2, exchangeIDs[0] != exchangeIDs[1], try pairExchange(exchangeIDs) {
+                for index in items.indices where items[index].recordID.map(exchangeIDs.contains) == true {
+                    decisions.parts[index].transfer = .paired
+                    decisions.parts[index].category = .notNeeded
+                }
+            }
         } else if classification == .unrecognized, !logOnly {
             try PendingDAO.insert(db, id: newID(), ingestID: ingestID, partIndex: 0, reason: .unrecognized, draft: nil, candidates: request.boundAccountID.map { [$0] } ?? [], duplicateOf: nil, now: now)
             pending += 1
+            decisions.parts.append(DiagnosticPart(.pending(.unrecognized)))
             items.append(IngestItem(cardTail: nil, kind: nil, status: nil, amountMinor: nil, currency: nil, amountText: nil, result: .pending(.unrecognized)))
         }
 
@@ -274,7 +299,9 @@ struct IngestEngine {
         let summary = parts.joined(separator: "，")
         // 待处理项的正文要保留到处理完；其余按保留期限清理
         try IngestDAO.updateResult(db, id: ingestID, classification: classification, outcome: outcome, detail: summary, rawPurgeAfter: purgeAfter)
-        return IngestResult(ingestID: ingestID, outcome: outcome, classification: classification, recordedCount: recorded, mergedCount: merged, pendingCount: pending, summary: summary, items: items)
+        var result = IngestResult(ingestID: ingestID, outcome: outcome, classification: classification, recordedCount: recorded, mergedCount: merged, pendingCount: pending, summary: summary, items: items)
+        result.diagnostics = decisions
+        return result
     }
 
     /// Apple 钱包的交易通知（卡的名称一行、金额一行，R05）：卡的名称是发卡行，记成这家银行的卡的支出。
@@ -616,7 +643,7 @@ struct IngestEngine {
         try linkRefund(record)
         try closeHold(of: record, holdTime: draft.holdTime)
         try closeHoldByAmount(record, holdTime: draft.holdTime)
-        try Categorizer(db: db, calendar: calendar).categorize(recordID: record.id)
+        current.category = try Categorizer(db: db, calendar: calendar).categorize(recordID: record.id)
         return .recorded(record.id)
     }
 
@@ -878,7 +905,7 @@ struct IngestEngine {
             if let chosen = updated.categoryID, !updated.categoryAuto {
                 try CategoryLearner(db: db, calendar: calendar).learn(updated, categoryID: chosen, at: now)
             } else if updated.categoryID == nil {
-                try Categorizer(db: db, calendar: calendar).categorize(recordID: original.id)
+                current.category = try Categorizer(db: db, calendar: calendar).categorize(recordID: original.id)
             }
         }
     }
@@ -975,7 +1002,9 @@ struct IngestEngine {
             return try screenshotPeerTails(of: other).contains { account.matches(tail: $0) }
         }
         if stated.count == 1 { return try pairTransfer(record, stated[0]) }
-        guard stated.isEmpty, record.kind.isTransferLike else { return }
+        guard stated.isEmpty else { current.transfer = .ambiguousPeer; return }
+        guard record.kind.isTransferLike else { return }
+        current.transfer = .missingPeer
 
         if record.source != .screenshot {
             var plain = candidates.filter { $0.kind.isTransferLike && $0.source != .screenshot }
@@ -984,11 +1013,12 @@ struct IngestEngine {
                 if !preferred.isEmpty { plain = preferred }
             }
             if plain.count == 1 { return try pairTransfer(record, plain[0]) }
-            guard plain.isEmpty else { return }
+            guard plain.isEmpty else { current.transfer = .ambiguousPeer; return }
         }
         // 写明了对方是自己的另一张卡，但那边的通知还没到：先单边标记为内部转账
         if peerAccounts.count == 1, !candidates.contains(where: { $0.accountID == peerAccounts[0].id }) {
             try RecordDAO.setTransferGroup(db, ids: [record.id], group: newID())
+            current.transfer = .waitingPeer
         }
     }
 
@@ -1003,6 +1033,7 @@ struct IngestEngine {
 
     /// 两笔配成转帐：都是转账的共用一个转帐组；有一边不是的改成转帐（转进信用卡的是还款），合成前的样子记着，拆开能回去
     private func pairTransfer(_ record: LedgerRecord, _ peer: LedgerRecord) throws {
+        current.transfer = .paired
         if record.kind.isTransferLike, peer.kind.isTransferLike {
             try RecordDAO.setTransferGroup(db, ids: [record.id, peer.id], group: peer.transferGroupID ?? record.transferGroupID ?? newID())
             return
@@ -1191,11 +1222,13 @@ struct IngestEngine {
     }
 
     /// 换汇的卖出、买入两笔配成一对（和手动记的同卡换汇一样）。已经是一对的不动；有一笔失败的不配
-    func pairExchange(_ ids: [String]) throws {
+    @discardableResult
+    func pairExchange(_ ids: [String]) throws -> Bool {
         let records = try ids.compactMap { try RecordDAO.find(db, id: $0) }
-        guard records.count == 2, records.allSatisfy({ $0.status == .posted }) else { return }
-        if let group = records[0].transferGroupID, records[1].transferGroupID == group { return }
+        guard records.count == 2, records.allSatisfy({ $0.status == .posted }) else { return false }
+        if let group = records[0].transferGroupID, records[1].transferGroupID == group { return true }
         try RecordDAO.setTransferGroup(db, ids: ids, group: newID())
+        return true
     }
 
     /// 截图和银行通知（或者同一笔的另一张截图）是不是同一笔：金额、币种、方向、状态一样，时间对得上，在同一个账户；
@@ -1364,7 +1397,7 @@ struct IngestEngine {
         if updated != twin { try RecordDAO.update(db, updated) }
         try RecordDAO.addEvidence(db, recordID: twin.id, ingestID: meta.ingestID, source: meta.source, at: now)
         try AccountDAO.noteSuccess(db, id: updated.accountID, at: now, source: meta.source)
-        if updated.counterparty != twin.counterparty, updated.categoryID == nil { try Categorizer(db: db, calendar: calendar).categorize(recordID: twin.id) }
+        if updated.counterparty != twin.counterparty, updated.categoryID == nil { current.category = try Categorizer(db: db, calendar: calendar).categorize(recordID: twin.id) }
         return .merged(twin.id)
     }
 }

@@ -1,6 +1,6 @@
 # 从别的记账 App 搬过来、导出给别的记账 App
 
-状态：问题 1–11 答完（12-17），写成了[计划](../plans/other-apps-import-export.md)（提议中）。12-17 晚样本到了：只拿到千万记账、钱迹两家，导入先做这两家（问题 9）。问题 12–16 答完（12 按对照表合到 Tacito 的大类、13 记编号，12-18）。重叠新提了一个办法（问题 17），用户 12-18 觉得更好，写成计划 R10。计划 12-18 确认了（R01–R10）。用户要先看导入几页的原型再写代码（问题 15）：我在 artifacts 里画了（「导入、导出数据原型」，只给用户看，不在仓库里），用户 12-18 看了说差不多，照现在 App 的样子写，界面和操作以后再调。样本怎么弄的见[样本清单](../guides/other-apps-samples.md)。涉及[导出和导入](../decisions/0019-ios-swift-export-and-import.md)、撤回的[导入账单](../decisions/0029-ios-swift-statement-import.md)、[漏记理解文档](missed-records-and-interest.md)问题 11、[不做清单](../product/promise.md) N2、[界面编号](../product/screens.md)。
+状态：问题 1–11 答完（12-17），写成了[计划](../plans/other-apps-import-export.md)（提议中）。12-17 晚样本到了：只拿到千万记账、钱迹两家，导入先做这两家（问题 9）。问题 12–16 答完（12 按对照表合到 Tacito 的大类、13 记编号，12-18）。重叠新提了一个办法（问题 17），用户 12-18 觉得更好，写成计划 R10。计划 12-18 确认了（R01–R10），12-18 做完（[ADR 0032](../decisions/0032-ios-swift-other-apps-import-export.md)）。用户要先看导入几页的原型再写代码（问题 15）：我在 artifacts 里画了（「导入、导出数据原型」，只给用户看，不在仓库里），用户 12-18 看了说差不多，照现在 App 的样子写，界面和操作以后再调。样本怎么弄的见[样本清单](../guides/other-apps-samples.md)。涉及[导出和导入](../decisions/0019-ios-swift-export-and-import.md)、撤回的[导入账单](../decisions/0029-ios-swift-statement-import.md)、[漏记理解文档](missed-records-and-interest.md)问题 11、[不做清单](../product/promise.md) N2、[界面编号](../product/screens.md)。
 
 ## 想要什么
 
@@ -162,7 +162,7 @@ App Store 中国区的评分人数（12-17），只能看个大概：是累计�
 
 ## 界面和状态
 
-提议中，确认后编进 [screens.md](../product/screens.md)：
+12-18 编进了 [screens.md](../product/screens.md)（S5、S6 和它们的动作，L6、L7），下面留着当时写的和状态表：
 
 - S5「导入数据」（`UI/Profile/DataImportView.swift`）：S5-A1 选文件，除了 zip 也能选 CSV、xlsx、xls、db；S5-A2 导入；S5-A3 整理账户：每个新建的账户填尾号、现在余额，能跳过（问题 11）；S5-A4 撤销上次导入（已有）。
 - S6「导出数据」（`UI/Profile/DataExportView.swift`）：S6-A1 选「给哪个 App」，默认 Tacito（现在的勾选），选了别家只出一个文件；S6-A2 导出，打开分享菜单。

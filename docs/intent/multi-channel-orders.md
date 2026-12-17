@@ -1,6 +1,6 @@
 # 一笔账从几个渠道进来：认成同一笔、认出冻结
 
-状态：**等回答**（2026-12-17 写）。涉及：[accounts](../features/ios-swift-auto-bookkeeping/accounts.md)「去重」、[holds-transfers-balance](../features/ios-swift-auto-bookkeeping/holds-transfers-balance.md)「完成扣款和冻结」、`BKBackend/Ingest/IngestEngine.swift`。
+状态：**已答完，写成了[计划](../plans/multi-channel-orders.md)**（2026-12-17 写，同一天用户回答）。涉及：[accounts](../features/ios-swift-auto-bookkeeping/accounts.md)「去重」、[holds-transfers-balance](../features/ios-swift-auto-bookkeeping/holds-transfers-balance.md)「完成扣款和冻结」、`BKBackend/Ingest/IngestEngine.swift`。
 
 ## 想要什么
 
@@ -70,10 +70,12 @@
   - 另一个选项：钱包通知只用来补充，自己不记；银行一直没发消息时会漏记。
   - 不回答：按推荐。
   - 风险：Apple Pay 退款要是也走钱包通知，会被当成一笔支出（导出里没见过钱包的退款通知）。
+  - **回答（12-17）**：按推荐。
 - **Q2 第二天只来了「扣款人民币 90.00」的推送（没写预授权时间），这张卡上正好有一笔还挂着的冻结、写的实扣也是 90.00：自动了结它吗？**
   - 推荐：**了结**，只在正好一笔对得上、推送没写商户和时间的时候；了结后在详情里能「取消了结」。
   - 另一个选项：照 11-11 的规则不按金额了结，冻结挂着，等用户手动了结（F5 那笔就是这样多扣的）。
   - 不回答：按推荐。
+  - **回答（12-17）**：按推荐。
 
 ## 顺带发现
 

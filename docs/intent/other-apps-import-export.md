@@ -1,6 +1,6 @@
 # 从别的记账 App 搬过来、导出给别的记账 App
 
-状态：问题 1–11 答完（12-17），写成了[计划](../plans/other-apps-import-export.md)（提议中）。12-17 晚样本到了：只拿到千万记账、钱迹两家，导入先做这两家（问题 9）。问题 12–16 答完（12 按对照表合到 Tacito 的大类、13 记编号，12-18）。重叠新提了一个办法（问题 17），用户 12-18 觉得更好，写成计划 R10。用户要先看导入几页的原型再写代码（问题 15）：我在 artifacts 里画了（「导入、导出数据原型」，只给用户看，不在仓库里），用户 12-18 看了说差不多，照现在 App 的样子写，界面和操作以后再调。样本怎么弄的见[样本清单](../guides/other-apps-samples.md)。涉及[导出和导入](../decisions/0019-ios-swift-export-and-import.md)、撤回的[导入账单](../decisions/0029-ios-swift-statement-import.md)、[漏记理解文档](missed-records-and-interest.md)问题 11、[不做清单](../product/promise.md) N2、[界面编号](../product/screens.md)。
+状态：问题 1–11 答完（12-17），写成了[计划](../plans/other-apps-import-export.md)（提议中）。12-17 晚样本到了：只拿到千万记账、钱迹两家，导入先做这两家（问题 9）。问题 12–16 答完（12 按对照表合到 Tacito 的大类、13 记编号，12-18）。重叠新提了一个办法（问题 17），用户 12-18 觉得更好，写成计划 R10。计划 12-18 确认了（R01–R10）。用户要先看导入几页的原型再写代码（问题 15）：我在 artifacts 里画了（「导入、导出数据原型」，只给用户看，不在仓库里），用户 12-18 看了说差不多，照现在 App 的样子写，界面和操作以后再调。样本怎么弄的见[样本清单](../guides/other-apps-samples.md)。涉及[导出和导入](../decisions/0019-ios-swift-export-and-import.md)、撤回的[导入账单](../decisions/0029-ios-swift-statement-import.md)、[漏记理解文档](missed-records-and-interest.md)问题 11、[不做清单](../product/promise.md) N2、[界面编号](../product/screens.md)。
 
 ## 想要什么
 

@@ -2,6 +2,12 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-18：搬旧账 R01 读文件的底子
+
+- 用户 12-18「确认 R01–R10」，[计划](../plans/other-apps-import-export.md)改成已确认。
+- 本次提交做了 R01：从撤回的导入账单（`379635f`）拿回解压和表格读法，放进 `BKBackend/OtherApps/`。`ForeignFile` 看文件开头分开：xlsx（每张表带名字，不压缩、deflate 都读）、老 xls、CSV（UTF-8 带不带 BOM、GB18030）、SQLite（拷进临时文件再只读打开，`SQLiteConnection` 加了 `readOnly`）；不是 xlsx 的 zip 留给 Tacito 备份导入；超过 50 MB、空的、坏的都报错不崩。新加 `ForeignFileTests` 10 个测试。
+- `check-local.sh` 过了（BKBackendTests 516 个，跳过 1 个）。还没接到界面上，用户用不到；两份真样本留到 R04、R05 读。下一步：R02 认是哪一家。
+
 ## 2026-12-18：搬旧账原型看过了，问题 17 写成 R10，删了给 GPT 的原型说明
 
 - 用户看了 artifacts 里的原型：差不多，照现在 App 的样子写，界面和操作以后再调（算原型定了）。本次提交把原型里定下的几页写进[计划](../plans/other-apps-import-export.md) R07（认出文件那页有什么、整理账户完了回哪）。

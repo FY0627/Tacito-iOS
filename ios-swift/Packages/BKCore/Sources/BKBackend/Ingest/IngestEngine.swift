@@ -122,7 +122,7 @@ struct IngestEngine {
             parsed.classification = .skipped
             parsed.events = []
             parsed.balances = []
-        } else if screenshot != nil, let found = ScreenTemplates.firstHit(try ScreenTemplateDAO.all(db), text: request.text) {
+        } else if screenshot != nil, let found = ScreenTemplates.firstHit(try ScreenTemplateDAO.all(db), text: request.text, lines: request.lines) {
             parsed.events = [ParsedEvent(draft: ScreenTemplates.draft(found.hit, template: found.template, parsed: parsed), issue: nil)]
             parsed.classification = .transaction
             decisions.template = .screenTemplate
@@ -507,10 +507,11 @@ struct IngestEngine {
         var count = 0
         for (ingestID, items) in Dictionary(grouping: try PendingDAO.open(db), by: \.ingestID) {
             guard let first = items.first, first.source == .screenshot, let raw = first.rawText,
-                  try !PendingDAO.ingestHasRecords(db, ingestID: ingestID), let meta = try IngestDAO.meta(db, id: ingestID),
-                  let hit = ScreenTemplates.match(template, text: raw) else { continue }
+                  try !PendingDAO.ingestHasRecords(db, ingestID: ingestID), let meta = try IngestDAO.meta(db, id: ingestID) else { continue }
+            let lines = try screenLines(ingestID)
+            guard let hit = ScreenTemplates.match(template, text: raw, lines: lines) else { continue }
             let reading = ScreenshotParser.parse(
-                raw, lines: try screenLines(ingestID), referenceDate: meta.receivedAt ?? meta.processedAt, calendar: calendar, sender: meta.sender
+                raw, lines: lines, referenceDate: meta.receivedAt ?? meta.processedAt, calendar: calendar, sender: meta.sender
             )
             var draft = ScreenTemplates.draft(hit, template: template, parsed: reading.message)
             draft.partIndex = try PendingDAO.nextPartIndex(db, ingestID: ingestID)
@@ -1052,11 +1053,12 @@ struct IngestEngine {
         let screenTemplates = try ScreenTemplateDAO.all(db)
         return try RecordDAO.evidence(db, recordID: record.id).compactMap { evidence -> String? in
             guard evidence.source == .screenshot, let raw = evidence.rawText else { return nil }
-            if let found = ScreenTemplates.firstHit(screenTemplates, text: raw) {
+            let lines = try screenLines(evidence.ingestID)
+            if let found = ScreenTemplates.firstHit(screenTemplates, text: raw, lines: lines) {
                 return found.template.accountID == nil ? nil : found.hit.cardTail
             }
             let reading = ScreenshotParser.parse(
-                raw, lines: try screenLines(evidence.ingestID), referenceDate: evidence.receivedAt ?? evidence.processedAt, calendar: calendar, sender: evidence.sender
+                raw, lines: lines, referenceDate: evidence.receivedAt ?? evidence.processedAt, calendar: calendar, sender: evidence.sender
             )
             return reading.message.events.first { $0.draft.partIndex == record.partIndex }?.draft.counterpartyTail
         }
@@ -1318,9 +1320,9 @@ struct IngestEngine {
 
     /// 按存下的原文和位置重新读一遍这条截图。原文清掉了、截图模板认出的不算
     func screenReading(ingestID: String) throws -> (raw: String, lines: [ScreenTextLine]?, reading: ScreenshotReading, sender: String?)? {
-        guard let meta = try IngestDAO.meta(db, id: ingestID), meta.source == .screenshot, let raw = meta.rawText,
-              ScreenTemplates.firstHit(try ScreenTemplateDAO.all(db), text: raw) == nil else { return nil }
+        guard let meta = try IngestDAO.meta(db, id: ingestID), meta.source == .screenshot, let raw = meta.rawText else { return nil }
         let lines = try screenLines(ingestID)
+        guard ScreenTemplates.firstHit(try ScreenTemplateDAO.all(db), text: raw, lines: lines) == nil else { return nil }
         let reading = ScreenshotParser.parse(raw, lines: lines, referenceDate: meta.receivedAt ?? meta.processedAt, calendar: calendar, sender: meta.sender)
         return (raw, lines, reading, meta.sender)
     }

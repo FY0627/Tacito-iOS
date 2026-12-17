@@ -656,6 +656,24 @@ final class ScreenshotSampleTests: XCTestCase {
         }
         let positioned = try await Self.run(corpus, withTemplates: false, positions: true)
         report += ["== 按版面读：第一批里拼得出位置的 \(positioned.count) 笔（模板骨架的位置配真实文字）", Self.summary(positioned)]
+        // R04：只给原来漏掉的活动红包做一个新模板。导出没有这张图的位置，按原文点选，另测字号。
+        if let group = corpus.groups.first(where: { group in
+            group.answer.status == "known" && group.inputs.contains { $0.target && $0.text.contains("恭喜您获得") && $0.text.contains("微信红包") }
+        }), let input = group.inputs.first(where: \.target), let account = group.answer.records?.first?.account {
+            let page = ScreenTemplates.page(input.text)
+            let symbol = try XCTUnwrap(page.firstIndex { $0 == ["¥"] || $0 == ["￥"] })
+            let parts = try ScreenTemplates.build(text: input.text, picks: [.amount: .init(row: symbol - 1, column: 0)]).get()
+            var withReward = corpus
+            withReward.templates = [SampleTemplate(
+                id: UUID().uuidString, name: "活动红包", anchors: parts.anchors, fields: parts.fields,
+                kind: TransactionKind.income.rawValue, direction: FlowDirection.inflow.rawValue, automatic: false,
+                accountID: account, createdAt: input.processedAt
+            )]
+            let results = try await Self.run(withReward, withTemplates: true)
+            XCTAssertEqual(results.filter(\.firstBatch).map(\.group), [group.id], "活动模板不应认成别的页面")
+            XCTAssertEqual(results.first { $0.group == group.id }?.tier, .right)
+            report += ["== 通用识别 + 新做的活动红包模板（只有原文）", Self.summary(results)]
+        }
         let skipped = corpus.groups.filter { !["known", "skip"].contains($0.answer.status) }
         report.append("没算进去的：" + Dictionary(grouping: skipped, by: \.answer.status).map { "\($0.key) \($0.value.count) 笔" }.sorted().joined(separator: "，"))
         report.append("== 每一笔（只用通用识别）")

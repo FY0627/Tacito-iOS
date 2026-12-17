@@ -80,6 +80,36 @@ final class ScreenTemplateTests: XCTestCase {
         XCTAssertEqual(hit.cardTail, "1111")
     }
 
+    func testNamesAndPromotionsAreNotFixedWords() throws {
+        for (title, other, fixed) in [("转给示例甲", "转给示例乙", "转给"), ("示例甲已收款", "示例乙已收款", "已收款")] {
+            let page = "示例钱包\n转账详情\n\(title)\n¥16.00\n限时优惠\n立即领取\n推荐好礼"
+            let template = try makeTemplate(page, picks: [.amount: .init(row: 3, column: 0)])
+            XCTAssertEqual(template.anchors, ["示例钱包", "转账详情", fixed])
+            XCTAssertEqual(ScreenTemplates.match(template, text: "示例钱包\n转账详情\n\(other)\n¥31.00")?.amount.digits, "31.00")
+        }
+        let sparse = "转给示例甲\n¥16.00\n限时优惠\n立即领取"
+        XCTAssertEqual(ScreenTemplates.build(text: sparse, picks: [.amount: .init(row: 1, column: 0)]).failure, .tooGeneric)
+        let page = "示例钱包\n转账详情\n收款人\n示例甲\n¥16.00\n完成"
+        let template = try makeTemplate(page, picks: [.amount: .init(row: 4, column: 0)])
+        XCTAssertFalse(template.anchors.contains("示例甲"))
+        XCTAssertNotNil(ScreenTemplates.match(template, text: page.replacingOccurrences(of: "示例甲", with: "示例乙")))
+        let merged = try makeTemplate(page.replacingOccurrences(of: "收款人\n", with: "收款人 "), picks: [.amount: .init(row: 3, column: 0)])
+        XCTAssertFalse(merged.anchors.joined().contains("示例甲"))
+    }
+
+    func testTransferTitleCannotSwitchWhoReceivedTheMoney() throws {
+        let page = "示例钱包\n转账详情\n示例甲已收款\n¥16.00\n完成"
+        let template = try makeTemplate(page, picks: [.amount: .init(row: 3, column: 0)])
+        XCTAssertNil(ScreenTemplates.match(template, text: page.replacingOccurrences(of: "示例甲", with: "你")))
+        XCTAssertNil(ScreenTemplates.match(template, text: page.replacingOccurrences(of: "示例甲", with: "")))
+        let old = ScreenTemplate(
+            id: "old", name: "示例", anchors: ["示例钱包", "已收款"],
+            fields: [.init(role: .amount, anchor: "已收款", place: .below)], kind: .income, direction: .inflow,
+            accountID: nil, createdAt: now
+        )
+        XCTAssertNil(ScreenTemplates.match(old, text: page), "旧模板仍然要求整段是「已收款」")
+    }
+
     func testDoesNotMatchAnotherPage() throws {
         let template = try makeTemplate(walletPage, picks: picks)
         let other = "9:41\n示例商城\n订单详情\n¥12.00\n收货地址  示例路\n完成"
@@ -134,17 +164,32 @@ final class ScreenTemplateTests: XCTestCase {
     }
 
     func testSavingATemplateRereadsOpenScreenshotPending() async throws {
+        try await checkReread(positioned: false)
+        try await checkReread(positioned: true)
+    }
+
+    private func checkReread(positioned: Bool) async throws {
         let backend = try makeBackend()
         let card = try await backend.addAccount(AccountDraft(name: "", bankID: "cmb", bankName: "招商银行", last4: "0427", cardType: .debit, currency: .cny, paletteID: "ocean"))
         // 像付款页（「付款方式」），看不出是付出去还是收进来：进待处理
         let page = "示例钱包\n¥8.00\n付款方式  示例银行借记卡(0427)\n完成"
-        let first = try await backend.ingestScreenshot(text: page, capturedAt: at(14, 0))
+        let original = self.positioned(page, large: ["¥8.00"])
+        let first = if positioned {
+            try await backend.ingestScreenshot(lines: original, capturedAt: at(14, 0))
+        } else {
+            try await backend.ingestScreenshot(text: page, capturedAt: at(14, 0))
+        }
         XCTAssertEqual(first.pendingCount, 1)
         let ingestID = try XCTUnwrap(first.ingestID)
         let pendingBefore = try await backend.hasOpenPending(ingestID: ingestID)
         XCTAssertTrue(pendingBefore)
 
-        let template = try makeTemplate(page, picks: [.amount: .init(row: 1, column: 0), .cardTail: .init(row: 2, column: 1)])
+        let selected: [ScreenTemplateField.Role: ScreenTemplates.Cell] = [.amount: .init(row: 1, column: 0), .cardTail: .init(row: 2, column: 1)]
+        var template = try makeTemplate(page, picks: selected)
+        if positioned {
+            template.fields = try ScreenTemplates.build(text: page, picks: selected, lines: original).get().fields
+            XCTAssertEqual(template.field(.amount)?.place, .largestAmount)
+        }
         let count = try await backend.saveScreenTemplate(template)
         XCTAssertEqual(count, 1)
         let pendingAfter = try await backend.hasOpenPending(ingestID: ingestID)
@@ -214,6 +259,101 @@ final class ScreenTemplateTests: XCTestCase {
                 ScreenTextLine(text: text, x: 0.05 + Double(c) * 0.45, y: 0.02 + Double(r) * 0.06, width: 0.4, height: 0.03)
             }
         }
+    }
+
+    func positioned(_ page: String, large: Set<String>) -> [ScreenTextLine] {
+        lines(page).map { line in
+            var line = line
+            if large.contains(line.text) { line.height = 0.05 }
+            return line
+        }
+    }
+
+    func testLargestAmountMovesAndSurvivesEditingAndBackup() async throws {
+        let page = "示例钱包\n转账详情\n转给示例甲\n¥16.00\n手续费  ¥1.00\n完成"
+        let original = positioned(page, large: ["¥16.00"])
+        let picks: [ScreenTemplateField.Role: ScreenTemplates.Cell] = [.amount: .init(row: 3, column: 0)]
+        let built = try ScreenTemplates.build(text: page, picks: picks, lines: original).get()
+        XCTAssertEqual(built.fields.first?.place, .largestAmount)
+        let layout = ScreenTemplates.skeleton(original, picks: picks, fields: built.fields, aspect: 0.5)
+        let template = ScreenTemplate(
+            id: UUID().uuidString, name: "示例钱包", anchors: built.anchors, fields: built.fields, kind: .purchase,
+            direction: .outflow, accountID: nil, createdAt: now, layout: layout
+        )
+        XCTAssertEqual(DataExport.screenTemplateRow(template, accounts: [:], date: { _ in "" })[2], "大字金额")
+        let source = try makeBackend()
+        _ = try await source.saveScreenTemplate(template)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).zip")
+        defer { try? FileManager.default.removeItem(at: url) }
+        _ = try await source.exportData(to: url)
+        let target = try makeBackend()
+        _ = try await target.importBackup(archive: Data(contentsOf: url), mode: .replace, keepFaceImage: { _ in false })
+        let saved = try await target.screenTemplates()
+        let restored = try XCTUnwrap(saved.first)
+        let sample = ScreenLayout.text(try XCTUnwrap(restored.layout?.lines))
+        XCTAssertFalse(sample.contains("示例甲"))
+        XCTAssertEqual(ScreenTemplates.picks(for: restored, in: sample), picks)
+        XCTAssertEqual(ScreenTemplates.match(restored, text: sample, lines: layout.lines)?.amount.digits, "100.00")
+
+        let other = "示例钱包\n转账详情\n转给示例乙\n手续费  ¥1.00\n立即领取  ¥99.00\n¥23.00\n完成"
+        let moved = positioned(other, large: ["¥23.00", "¥99.00"])
+        XCTAssertEqual(ScreenTemplates.match(restored, text: other, lines: moved)?.amount.digits, "23.00")
+        XCTAssertNil(ScreenTemplates.match(restored, text: other), "没有字号时不按第一笔金额猜")
+        XCTAssertNil(ScreenTemplates.match(restored, text: other, lines: original))
+        XCTAssertNil(ScreenTemplates.match(restored, text: other, lines: positioned(other, large: ["¥23.00", "¥1.00"])))
+        let unrelated = other.replacingOccurrences(of: "转给示例乙", with: "充值成功")
+        XCTAssertNil(ScreenTemplates.match(restored, text: unrelated, lines: positioned(unrelated, large: ["¥23.00"])))
+        let missing = other.replacingOccurrences(of: "¥23.00", with: "未显示")
+        XCTAssertNil(ScreenTemplates.match(restored, text: missing, lines: lines(missing)), "不能把手续费当成主金额")
+        let result = try await target.ingestScreenshot(lines: moved, capturedAt: at(15, 0))
+        XCTAssertEqual(result.diagnostics.template, .screenTemplate)
+    }
+
+    func testNewYuanTemplateAcceptsTenthsOnlyWithCurrency() async throws {
+        let page = "示例活动\n恭喜您获得\n微信红包\n8.5\n¥\n查看详情"
+        let original = positioned(page, large: ["8.5"])
+        let selected: [ScreenTemplateField.Role: ScreenTemplates.Cell] = [.amount: .init(row: 3, column: 0)]
+        let parts = try ScreenTemplates.build(text: page, picks: selected, lines: original).get()
+        let layout = ScreenTemplates.skeleton(original, picks: selected, fields: parts.fields, aspect: 0.5)
+        let backend = try makeBackend()
+        let wallet = try await backend.addAccount(.pocket(name: "示例钱包", type: .wallet, currency: .cny, paletteID: "ocean", walletID: "wechatpay"))
+        let template = ScreenTemplate(
+            id: UUID().uuidString, name: "活动红包", anchors: parts.anchors, fields: parts.fields, kind: .income,
+            direction: .inflow, accountID: wallet.id, createdAt: now, layout: layout
+        )
+        XCTAssertEqual(ScreenTemplates.match(template, text: page, lines: original)?.amount.digits, "8.50")
+        XCTAssertEqual(ScreenTemplates.picks(for: template, in: ScreenLayout.text(layout.lines)), selected)
+        XCTAssertTrue(ScreenLayout.text(layout.lines).contains("100.00"))
+        _ = try await backend.saveScreenTemplate(template)
+        let result = try await backend.ingestScreenshot(lines: original, capturedAt: at(12, 0))
+        XCTAssertEqual(result.diagnostics.template, .screenTemplate)
+        let records = try await backend.records(accountID: wallet.id)
+        XCTAssertEqual(records.map(\.record.amountMinor), [850])
+        for value in ["￥0.6", "¥  0.6", "0.6\n¥", "¥\n0.6"] {
+            let other = page.replacingOccurrences(of: "8.5\n¥", with: value)
+            XCTAssertEqual(ScreenTemplates.match(template, text: other, lines: lines(other))?.amount.digits, "0.60")
+        }
+        for value in ["0.6", "$0.6", "0.6%", "¥0.6%", "¥0", "0.6\n说明\n¥", "¥6.8235"] {
+            let other = page.replacingOccurrences(of: "8.5\n¥", with: value)
+            XCTAssertNil(ScreenTemplates.match(template, text: other, lines: lines(other)))
+            XCTAssertEqual(ScreenTemplates.build(text: other, picks: selected).failure, .invalidAmount)
+        }
+        let plain = try makeTemplate(page.replacingOccurrences(of: "8.5\n¥", with: "8.50"), picks: selected)
+        XCTAssertNil(ScreenTemplates.match(plain, text: page))
+        let noSymbol = page.replacingOccurrences(of: "8.5\n¥", with: "8.5\n¥2.00")
+        XCTAssertNil(ScreenTemplates.match(template, text: noSymbol, lines: positioned(noSymbol, large: ["8.5"])))
+        XCTAssertEqual(ScreenTemplates.build(text: page, picks: selected, allowYuanTenths: false).failure, .invalidAmount)
+        XCTAssertNil(ScreenTemplates.amount(in: "¥8.5"))
+    }
+
+    func testSmallerAmountStillUsesItsLabel() throws {
+        let page = "示例钱包\n交易详情\n¥16.00\n手续费  ¥1.00\n完成"
+        let built = try ScreenTemplates.build(
+            text: page, picks: [.amount: .init(row: 3, column: 1)], lines: positioned(page, large: ["¥16.00"])
+        ).get()
+        XCTAssertEqual(built.fields.first?.anchor, "手续费")
+        XCTAssertEqual(built.fields.first?.place, .right)
+        XCTAssertEqual(built.fields.first?.allowsYuanTenths, true)
     }
 
     func testSkeletonHidesNumbersAndRebuildsTheSameTemplate() throws {

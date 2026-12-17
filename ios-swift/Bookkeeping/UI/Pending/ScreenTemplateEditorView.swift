@@ -6,7 +6,7 @@ import BKModel
 /// 截图模板的编辑页（ADR 0028）：打开一张留着的截图，识别出的每段字画成框，点框选「金额」「卡号」「对方」，
 /// 再和记账一样选支出 / 收入 / 转帐、记到哪个账户，保存。以后同样的页面按这个模板认。
 ///
-/// 模板只保存页面上固定的字和每样东西挨着哪段字（`ScreenTemplates.build`），不保存截图和截图上的数字。
+/// 模板只保存页面上固定的字和每样东西的找法（`ScreenTemplates.build`），不保存截图和截图上的数字。
 /// 另存一份版面骨架（每段字和位置，数字换成示例，`ScreenTemplates.skeleton`），之后照着它画出页面来改这个模板。
 /// 保存后这张截图删掉；没进待处理的这张按模板再记一遍，待处理里同样的截图也按它重新识别。
 /// 记到选了账户时，截图上的卡号是转帐的另一边（银行卡转进余额宝这类）
@@ -236,7 +236,13 @@ struct ScreenTemplateEditorView: View {
 
     private var built: Result<(anchors: [String], fields: [ScreenTemplateField]), ScreenTemplates.BuildError>? {
         guard !picks.isEmpty else { return nil }
-        return ScreenTemplates.build(text: text, picks: picks)
+        if let existing, picks == ScreenTemplates.picks(for: existing, in: text) {
+            return .success((existing.anchors, existing.fields))
+        }
+        return ScreenTemplates.build(
+            text: text, picks: picks, lines: lines,
+            allowYuanTenths: existing == nil || existing?.field(.amount)?.allowsYuanTenths == true
+        )
     }
 
     private var template: ScreenTemplate? {
@@ -279,7 +285,7 @@ struct ScreenTemplateEditorView: View {
 
     /// 用这个模板读这张截图读出来的
     private var preview: ScreenTemplates.Hit? {
-        template.flatMap { ScreenTemplates.match($0, text: text) }
+        template.flatMap { ScreenTemplates.match($0, text: text, lines: lines) }
     }
 
     private func summary(_ hit: ScreenTemplates.Hit) -> String {

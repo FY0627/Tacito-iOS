@@ -270,12 +270,12 @@ enum DataExport {
     static func screenTemplateRow(_ t: ScreenTemplate, accounts: [String: String], date: (Date?) -> String) -> [String] {
         func place(_ role: ScreenTemplateField.Role) -> String {
             guard let field = t.field(role) else { return "" }
-            let side = switch field.place {
-            case .right: "右边"
-            case .below: "下面"
-            case .above: "上面"
+            switch field.place {
+            case .right: return "「\(field.anchor)」右边"
+            case .below: return "「\(field.anchor)」下面"
+            case .above: return "「\(field.anchor)」上面"
+            case .largestAmount: return "大字金额"
             }
-            return "「\(field.anchor)」\(side)"
         }
         let entry = MessageTemplate.entry(kind: t.kind, direction: t.direction)
         let target = t.accountID.map { accounts[$0] ?? $0 } ?? (t.field(.cardTail) == nil ? "自动" : "按截图上的卡号")

@@ -3,8 +3,8 @@ import Foundation
 /// 截图模板：用户在 App 里打开一张认不出的截图，点出哪段是金额、卡号、对方做成的（ADR 0028）。
 /// 只保存在这台 iPhone，不保存截图，也不保存截图上的数字。
 ///
-/// 保存的是「页面上固定的字」（`anchors`：没点到、不含数字的字，用来认出同一种页面）
-/// 和「每样东西挨着哪段固定的字」（`fields`：例如「付款方式」同一行右边、「转入成功」下面第一个金额）。
+/// 保存的是「页面上固定的字」（`anchors`，用来认出同一种页面）
+/// 和每样东西的找法（`fields`：例如大字金额、「付款方式」同一行右边）。
 /// 不存位置坐标：手机屏幕大小、广告长短不一样，挨着固定的字找才稳。
 ///
 /// 另存一份版面骨架（`layout`），只给编辑页用：每段字和位置，数字换成示例。认截图不看它
@@ -49,7 +49,7 @@ public struct ScreenTemplate: Identifiable, Hashable, Sendable, Codable {
     }
 }
 
-/// 截图上的一样东西挨着哪段固定的字
+/// 截图上的一样东西怎么找
 public struct ScreenTemplateField: Hashable, Sendable, Codable {
     public enum Role: String, Hashable, Sendable, Codable, CaseIterable {
         case amount
@@ -64,11 +64,17 @@ public struct ScreenTemplateField: Hashable, Sendable, Codable {
         case below
         /// 上面第一个像它的
         case above
+        /// 找字最大的金额。anchor 只用来认页面，不用它定金额的位置
+        case largestAmount
     }
 
     public var role: Role
     public var anchor: String
     public var place: Place
+    /// 新模板的金额字段另记带名字的标题，只有这种模板才把「转给某人」按「转给」比。
+    public var transferTitle: String?
+    /// 新建时点的金额带 ¥ 才允许同类截图上带 ¥ 的一位小数。旧模板没有这个标记。
+    public var allowsYuanTenths: Bool?
 
     public init(role: Role, anchor: String, place: Place) {
         self.role = role

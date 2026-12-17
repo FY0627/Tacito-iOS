@@ -570,7 +570,7 @@ struct IngestEngine {
             kind: draft.kind, status: draft.status, counterparty: draft.counterparty, transactionTime: draft.transactionTime,
             receivedAt: receivedAt, processedAt: meta.processedAt, source: meta.source, ingestID: meta.ingestID,
             partIndex: draft.partIndex, bankReference: draft.bankReference, balanceAfterMinor: balanceMinor,
-            includedFeeMinor: includedFeeMinor, note: "", transferGroupID: nil, relatedRecordID: nil
+            includedFeeMinor: includedFeeMinor, note: "", transferGroupID: nil, relatedRecordID: nil, transferParty: draft.transferParty
         )
         // 从账户的哪个币种扣（ADR 0018）：账户没有这笔的币种、通知写明了扣的是账户的哪个币种多少（「JPY1000.00（人民币48.00）」）时用它
         // （账户有这个币种时，括号里多半只是折合多少）；

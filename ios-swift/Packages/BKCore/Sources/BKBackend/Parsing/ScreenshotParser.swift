@@ -177,6 +177,8 @@ enum ScreenshotParser {
     /// 收款页底部「联系顾客 | 退款 | 帮助中心」里单独的「退款」是按钮，不是这笔退了款
     private static let refundButton = Rx(#"(?:^|\s|[|｜丨])退款(?=$|\s|[|｜丨])"#)
     private static let savedToWallet = Rx(#"已存入|存入零钱|存入余额"#)
+    /// 商家转进零钱、余额（「商家转账-来自示例商城」：平台提现、返现）：是收入，不是转入（用户 12-17）
+    private static let merchantPayout = Rx(#"商家转账"#)
     /// 微信收款商业版：顾客付给自己店铺的钱，存进经营账户，是收入
     private static let businessReceipt = Rx(#"经营账户|收款店铺"#)
     /// 微信转账页的标题写着谁收了钱：「你已收款，资金已存入零钱」「待你收款」是自己收，「阿翔已收款」「待阿翔确认收款」是对方收、钱是自己转出去的
@@ -397,6 +399,7 @@ enum ScreenshotParser {
         else if isTopUp { kind = .transferIn }
         else if isRefund { kind = .refund }
         else if toBusiness, direction == .inflow { kind = .income }
+        else if merchantPayout.test(titleText) || merchantPayout.test(pageText), direction == .inflow { kind = .income }
         else if isRedPacket { kind = direction == .inflow ? .income : .other }
         else if isTransfer { kind = direction == .inflow ? .transferIn : .transferOut }
         else { kind = direction == .inflow ? .income : .purchase }
@@ -462,10 +465,12 @@ enum ScreenshotParser {
 
         let amount = AmountText(digits: digits, currencyCandidates: [.cny], preferredCurrency: .cny)
         let snippet = [counterparty, (sign ?? "") + digits, method].compactMap { $0 }.joined(separator: " ")
+        // 微信转账不会是自己转给自己（用户 12-17）：转给别人、收到别人的钱，不问对方是不是自己的账户。提现、充值、零钱通进出是自己的钱，照旧
+        let party: TransferParty? = app == "wechatpay" && (kind == .transferIn || kind == .transferOut) && !isWithdraw && !isTopUp && fundCard == nil ? .other : nil
         let draft = EventDraft(
             amount: amount, direction: direction, kind: kind, status: settlement, counterparty: counterparty, cardTail: cardTail,
             counterpartyTail: counterpartyTail, transactionTime: time, bankReference: ref, balanceAfter: nil, includedFee: nil, isSplitFee: false,
-            partIndex: 0, bankHint: bankHint, walletHint: walletHint, evidenceSnippet: snippet
+            partIndex: 0, bankHint: bankHint, walletHint: walletHint, evidenceSnippet: snippet, transferParty: party
         )
         let issue: PendingReason? = direction == nil ? .uncertainKind : nil
         return result(

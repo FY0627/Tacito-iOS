@@ -440,6 +440,39 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(into.kind, .transferIn)
         XCTAssertNil(into.counterparty, "自己收的页面上没写对方，标题和「零钱余额」都不是")
         XCTAssertEqual(into.transactionTime?.sortKey, "2026-10-24T11:06:51", "收到的看收款时间")
+        // 微信转账不会是自己转给自己（用户 12-17）：不问对方是不是自己的账户，转出算支出、转入算收入
+        for row in [out, into] {
+            XCTAssertEqual(row.transferParty, .other)
+            XCTAssertFalse(row.needsTransferConfirmation)
+        }
+        XCTAssertEqual(out.entryType, .expense)
+        XCTAssertEqual(into.entryType, .income)
+    }
+
+    /// 商家转进零钱（「商家转账-来自示例商城」，平台提现、返现）：是收入，不是转入（用户 12-17）
+    func testMerchantPayoutIsIncome() async throws {
+        let backend = try makeBackend()
+        let wallet = try await addWechat(backend)
+        let page = """
+        12:52
+        X  账单  全部账单
+        商家转账-来自示例商城
+        +0.42
+        付款商家  示例网络科技有限公司
+        收款方式  零钱
+        转账时间  2026年10月24日 12:52:20
+        付款单号  12000000000000000000000000000001
+        付款备注  打开示例商城，领更多现金红包
+        """
+        let result = try await backend.ingestScreenshot(text: page, capturedAt: at(12, 53))
+        XCTAssertEqual(result.recordedCount, 1, result.summary)
+        let rows = try await backend.records(accountID: wallet.id)
+        let row = try XCTUnwrap(rows.first?.record)
+        XCTAssertEqual(row.amountMinor, 42)
+        XCTAssertEqual(row.direction, .inflow)
+        XCTAssertEqual(row.kind, .income)
+        XCTAssertEqual(row.entryType, .income)
+        XCTAssertFalse(row.needsTransferConfirmation)
     }
 
     func testPendingTransferTitles() {

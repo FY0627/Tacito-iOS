@@ -793,6 +793,33 @@ public enum RecordDAO {
         )
     }
 
+    /// 这几个账户在这段时间里（按 `effectiveAt`，含两端）这个方向的流水，不含这条输入自己记的。
+    /// 同一笔订单的几条消息金额写法不一样（外币、人民币实扣），先按时间取出来再逐笔比
+    public static func window(
+        _ db: SQLiteConnection, accountIDs: [String], direction: FlowDirection, effectiveFrom: Date, effectiveTo: Date, excludingIngest: String
+    ) throws -> [LedgerRecord] {
+        guard !accountIDs.isEmpty else { return [] }
+        let placeholders = Array(repeating: "?", count: accountIDs.count).joined(separator: ", ")
+        return try db.query(
+            """
+            SELECT \(columns) FROM records r
+            WHERE r.account_id IN (\(placeholders)) AND r.direction = ? AND r.effective_at BETWEEN ? AND ? AND r.ingest_id <> ?
+            ORDER BY r.effective_at, r.id
+            """,
+            accountIDs.map { $0 as SQLBindable } + [direction.rawValue, effectiveFrom, effectiveTo, excludingIngest], map
+        )
+    }
+
+    /// 这笔还没有单号时补上（同一笔订单的另一条消息写了）
+    public static func fillReference(_ db: SQLiteConnection, id: String, reference: String) throws {
+        try db.run("UPDATE records SET bank_reference = ? WHERE id = ? AND bank_reference IS NULL", [reference, id])
+    }
+
+    /// 有别的流水关联到这一笔（退款、了结的冻结）
+    public static func isReferenced(_ db: SQLiteConnection, id: String) throws -> Bool {
+        try db.scalarInt("SELECT COUNT(*) FROM records WHERE related_record_id = ?", [id]) > 0
+    }
+
     public static func inGroup(_ db: SQLiteConnection, group: String) throws -> [LedgerRecord] {
         try db.query("SELECT \(columns) FROM records r WHERE r.transfer_group = ?", [group], map)
     }

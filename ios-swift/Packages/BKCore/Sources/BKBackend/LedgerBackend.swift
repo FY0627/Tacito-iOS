@@ -1205,7 +1205,9 @@ public final class LedgerBackend: Sendable {
             let outcome = try engine.commit(
                 draft, meta: .init(ingestID: item.ingestID, source: meta.source, receivedAt: meta.receivedAt, processedAt: meta.processedAt),
                 boundAccountID: nil, accounts: accounts, forcedAccount: account, duplicateCheck: false,
-                forcedDedupeKey: item.reason == .possibleDuplicate ? "c|" + item.id : (exchange ? IngestEngine.exchangeKey(account.id, draft) : nil)
+                forcedDedupeKey: item.reason == .possibleDuplicate ? "c|" + item.id : (exchange ? IngestEngine.exchangeKey(account.id, draft) : nil),
+                // 银行的消息选了记到哪个账户：同一笔订单从别的渠道已经记上了的，合进那一笔（R05：钱包通知等着选卡时短信先记上了）
+                sameOrderCheck: IngestEngine.accountReasons.contains(item.reason) && IngestEngine.messageSources.contains(meta.source)
             )
             if case .pending = outcome { throw BackendError.confirmationNotAllowed }
             _ = try PendingDAO.resolve(db, id: id, status: .confirmed, at: now)

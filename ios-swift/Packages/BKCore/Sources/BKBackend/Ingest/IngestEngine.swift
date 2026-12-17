@@ -215,8 +215,13 @@ struct IngestEngine {
                     outcome = .pending(reason, candidates: route.candidates, duplicateOf: nil)
                 } else {
                     let exchangeKey = exchangeRoute == nil ? nil : route?.account.flatMap { Self.exchangeKey($0.id, draft) }
-                    outcome = try commit(
-                        draft, meta: meta, boundAccountID: request.boundAccountID, accounts: accounts, forcedAccount: route?.account, duplicateCheck: true,
+                    var forced = route?.account
+                    var walletPending: CommitOutcome?
+                    if route == nil, parsed.nameAndAmountOnly, draft.cardTail == nil, draft.walletHint == nil {
+                        (forced, walletPending) = try walletCard(draft, cards: named.filter(\.isCard), boundAccountID: request.boundAccountID, meta: meta)
+                    }
+                    outcome = try walletPending ?? commit(
+                        draft, meta: meta, boundAccountID: request.boundAccountID, accounts: accounts, forcedAccount: forced, duplicateCheck: true,
                         forcedDedupeKey: exchangeKey, assumedAccount: route?.assumed ?? false
                     )
                 }
@@ -270,6 +275,20 @@ struct IngestEngine {
         // 待处理项的正文要保留到处理完；其余按保留期限清理
         try IngestDAO.updateResult(db, id: ingestID, classification: classification, outcome: outcome, detail: summary, rawPurgeAfter: purgeAfter)
         return IngestResult(ingestID: ingestID, outcome: outcome, classification: classification, recordedCount: recorded, mergedCount: merged, pendingCount: pending, summary: summary, items: items)
+    }
+
+    /// Apple 钱包的交易通知（卡的名称一行、金额一行，R05）：卡的名称是发卡行，记成这家银行的卡的支出。
+    /// 快捷指令绑定了其中一张卡、或者只有一张，就是它；有几张时找已经记了同一笔订单的那张（R01），找不到问用户是哪张卡。
+    /// 名称里没有自己的银行（Apple 账户、公交卡）：照原来的处理
+    func walletCard(_ draft: EventDraft, cards: [Account], boundAccountID: String?, meta: IngestMeta) throws -> (Account?, CommitOutcome?) {
+        if let bound = cards.first(where: { $0.id == boundAccountID }) { return (bound, nil) }
+        guard cards.count > 1 else { return (cards.first, nil) }
+        let hits = try cards.filter { card in
+            guard case let .record(record) = try build(draft, meta: meta, account: card) else { return false }
+            return try !orderMatches(record, holdTime: draft.holdTime).isEmpty
+        }
+        if hits.count == 1 { return (hits[0], nil) }
+        return (nil, .pending(.ambiguousAccount, candidates: cards.map(\.id), duplicateOf: nil))
     }
 
     /// 已入账 / 已合并的一笔：用流水本身的金额、币种和账户尾号
@@ -517,10 +536,11 @@ struct IngestEngine {
     }
 
     /// 把一份完整草稿写成记录；需要用户介入时返回 `.pending`，不写记录。
-    /// `assumedAccount`：截图没写用什么付的，账户是猜的钱包（ADR 0021）
+    /// `assumedAccount`：截图没写用什么付的，账户是猜的钱包（ADR 0021）。
+    /// `sameOrderCheck`：消息照 R01 找同一笔订单的别的消息（默认跟 `duplicateCheck`；待处理里选了账户的也找）
     func commit(
         _ draft: EventDraft, meta: IngestMeta, boundAccountID: String?, accounts: [Account], forcedAccount: Account?, duplicateCheck: Bool,
-        forcedDedupeKey: String? = nil, assumedAccount: Bool = false
+        forcedDedupeKey: String? = nil, assumedAccount: Bool = false, sameOrderCheck: Bool? = nil
     ) throws -> CommitOutcome {
         let account: Account
         if let forcedAccount {
@@ -533,18 +553,91 @@ struct IngestEngine {
             case .none: return .pending(draft.cardTail == nil ? .missingCardTail : .noMatchingAccount, candidates: [], duplicateOf: nil)
             }
         }
+        let record: LedgerRecord
+        switch try build(draft, meta: meta, account: account) {
+        case let .pending(outcome): return outcome
+        case let .record(built): record = built
+        }
 
+        let message = Self.messageSources.contains(record.source)
+        let baseKey = forcedDedupeKey ?? dedupeKey(record)
+        var key = baseKey
+        var slot = 1
+        while let existingID = try RecordDAO.idForDedupeKey(db, key), let existing = try RecordDAO.find(db, id: existingID) {
+            // 这笔已经收过同一种写法的这条：是同一分钟又付了一样多的一笔（用户 12-17），看下一笔，都收过就新记一笔
+            if try sameStyle(of: record, in: existing) {
+                slot += 1
+                key = baseKey + "|#\(slot)"
+                continue
+            }
+            // 截图和别的来源（或者同一笔截了两次）：单号相同、时间到分钟相同，是同一笔
+            if meta.source == .screenshot || existing.source == .screenshot {
+                return try mergeScreenshot(record, into: existing, meta: meta, assumedAccount: assumedAccount)
+            }
+            // 两条消息：单号、到秒的时间或者余额一样，是同一笔；只到分钟一样的，还要商户对得上（R01），对不上是同一分钟的另一笔
+            if message, Self.messageSources.contains(existing.source) {
+                if try Self.strong(record) || sameOrder(record, existing, holdTime: draft.holdTime) {
+                    return try joinOrder(record, into: existing, others: [], dedupeKey: nil, holdTime: draft.holdTime, meta: meta)
+                }
+                slot += 1
+                key = baseKey + "|#\(slot)"
+                continue
+            }
+            if existing.source != meta.source || !duplicateCheck {
+                try RecordDAO.addEvidence(db, recordID: existingID, ingestID: meta.ingestID, source: meta.source, at: now)
+                try AccountDAO.noteSuccess(db, id: account.id, at: now, source: meta.source)
+                return .merged(existingID)
+            }
+            // 同一来源、内容不同但特征一致：可能是两笔真实交易，交给用户判断
+            return .pending(.possibleDuplicate, candidates: [account.id], duplicateOf: existingID)
+        }
+        if duplicateCheck, let twin = try screenshotTwin(of: record, accounts: accounts, assumedAccount: assumedAccount) {
+            return try mergeScreenshot(record, into: twin, meta: meta, assumedAccount: assumedAccount)
+        }
+        // 同一笔订单从别的渠道来过（钱包通知、短信、银行推送）：合成一笔，补上缺的，写了冻结的改成冻结（R01、R02）
+        if message, sameOrderCheck ?? duplicateCheck {
+            let matches = try orderMatches(record, holdTime: draft.holdTime)
+            if let twin = matches.first {
+                return try joinOrder(record, into: twin, others: Array(matches.dropFirst()), dedupeKey: key, holdTime: draft.holdTime, meta: meta)
+            }
+        }
+        if duplicateCheck, let similar = try possibleDuplicate(of: record) {
+            return .pending(.possibleDuplicate, candidates: [account.id], duplicateOf: similar.id)
+        }
+        guard try RecordDAO.insertIfAbsent(db, record, dedupeKey: key, now: now) else {
+            // 事务内不会发生；保守处理为合并
+            let existingID = try RecordDAO.idForDedupeKey(db, key) ?? record.id
+            try RecordDAO.addEvidence(db, recordID: existingID, ingestID: meta.ingestID, source: meta.source, at: now)
+            return .merged(existingID)
+        }
+        try RecordDAO.addEvidence(db, recordID: record.id, ingestID: meta.ingestID, source: meta.source, at: now)
+        try AccountDAO.noteSuccess(db, id: account.id, at: now, source: meta.source)
+        try linkTransfer(record, counterpartyTail: draft.counterpartyTail, accounts: accounts)
+        try linkRefund(record)
+        try closeHold(of: record, holdTime: draft.holdTime)
+        try closeHoldByAmount(record, holdTime: draft.holdTime)
+        try Categorizer(db: db, calendar: calendar).categorize(recordID: record.id)
+        return .recorded(record.id)
+    }
+
+    enum Built {
+        case record(LedgerRecord)
+        case pending(CommitOutcome)
+    }
+
+    /// 草稿记到这个账户时的样子（还没写进数据库）：币种、金额、手续费、余额、方向、从哪个币种扣
+    func build(_ draft: EventDraft, meta: IngestMeta, account: Account) throws -> Built {
         guard let currency = resolveCurrency(draft.amount, account: account) else {
-            return .pending(.unknownCurrency, candidates: [account.id], duplicateOf: nil)
+            return .pending(.pending(.unknownCurrency, candidates: [account.id], duplicateOf: nil))
         }
         let exponent = currency.minorUnitExponent
         guard case var .success(amountMinor) = AmountParser.minorUnits(draft.amount.digits, exponent: exponent) else {
-            return .pending(.ambiguousAmount, candidates: [account.id], duplicateOf: nil)
+            return .pending(.pending(.ambiguousAmount, candidates: [account.id], duplicateOf: nil))
         }
         var includedFeeMinor: Int64?
         if let fee = draft.includedFee {
             guard case let .success(feeMinor) = AmountParser.minorUnits(fee.digits, exponent: exponent), feeMinor < amountMinor else {
-                return .pending(.ambiguousAmount, candidates: [account.id], duplicateOf: nil)
+                return .pending(.pending(.ambiguousAmount, candidates: [account.id], duplicateOf: nil))
             }
             includedFeeMinor = feeMinor
             amountMinor -= feeMinor
@@ -560,7 +653,7 @@ struct IngestEngine {
         } else if draft.kind == .repayment {
             direction = account.cardType == .credit ? .inflow : .outflow
         } else {
-            return .pending(.uncertainKind, candidates: [account.id], duplicateOf: nil)
+            return .pending(.pending(.uncertainKind, candidates: [account.id], duplicateOf: nil))
         }
 
         // 截图上写了交易时间：按它排在那一天，不按截图的时间
@@ -589,58 +682,7 @@ struct IngestEngine {
                 record.settlementMinor = minor
             }
         }
-
-        let baseKey = forcedDedupeKey ?? dedupeKey(record)
-        var key = baseKey
-        var slot = 1
-        while let existingID = try RecordDAO.idForDedupeKey(db, key), let existing = try RecordDAO.find(db, id: existingID) {
-            // 这笔已经收过一字不差的这条：是同一分钟又付了一样多的一笔（用户 12-17），看下一笔，都收过就新记一笔
-            if try repeatsText(of: record, in: existing) {
-                slot += 1
-                key = baseKey + "|#\(slot)"
-                continue
-            }
-            // 截图和别的来源（或者同一笔截了两次）：单号相同、时间到分钟相同，是同一笔
-            if meta.source == .screenshot || existing.source == .screenshot {
-                return try mergeScreenshot(record, into: existing, meta: meta, assumedAccount: assumedAccount)
-            }
-            // 同一笔交易的另一来源（短信 + 邮件 + App 通知），证据充分：合并为来源证据。
-            // 来源分不出（一个自动化接收全部）时，同一来源的同一条输入已由指纹去重，这里视为另一来源
-            if existing.source != meta.source || meta.source == .auto || !duplicateCheck {
-                try RecordDAO.addEvidence(db, recordID: existingID, ingestID: meta.ingestID, source: meta.source, at: now)
-                try AccountDAO.noteSuccess(db, id: account.id, at: now, source: meta.source)
-                return .merged(existingID)
-            }
-            // 同一来源、内容不同但特征一致：可能是两笔真实交易，交给用户判断
-            return .pending(.possibleDuplicate, candidates: [account.id], duplicateOf: existingID)
-        }
-        if duplicateCheck, let twin = try screenshotTwin(of: record, accounts: accounts, assumedAccount: assumedAccount) {
-            return try mergeScreenshot(record, into: twin, meta: meta, assumedAccount: assumedAccount)
-        }
-        // 同一笔的两条通知，一条写全了、一条只有卡号和金额（招行 App 的推送）：合成一笔，补上时间和商户，再了结冻结
-        if duplicateCheck, let twin = try detailTwin(of: record) {
-            return try mergeDetail(record, into: twin, dedupeKey: key, holdTime: draft.holdTime, meta: meta)
-        }
-        // 冻结时银行还发了一条只写「扣款」的推送：那条说的是这笔冻结，不是又一笔消费
-        if duplicateCheck, let echo = try holdEcho(of: record) {
-            return try mergeHoldEcho(record, with: echo, dedupeKey: key, meta: meta)
-        }
-        if duplicateCheck, let similar = try possibleDuplicate(of: record) {
-            return .pending(.possibleDuplicate, candidates: [account.id], duplicateOf: similar.id)
-        }
-        guard try RecordDAO.insertIfAbsent(db, record, dedupeKey: key, now: now) else {
-            // 事务内不会发生；保守处理为合并
-            let existingID = try RecordDAO.idForDedupeKey(db, key) ?? record.id
-            try RecordDAO.addEvidence(db, recordID: existingID, ingestID: meta.ingestID, source: meta.source, at: now)
-            return .merged(existingID)
-        }
-        try RecordDAO.addEvidence(db, recordID: record.id, ingestID: meta.ingestID, source: meta.source, at: now)
-        try AccountDAO.noteSuccess(db, id: account.id, at: now, source: meta.source)
-        try linkTransfer(record, counterpartyTail: draft.counterpartyTail, accounts: accounts)
-        try linkRefund(record)
-        try closeHold(of: record, holdTime: draft.holdTime)
-        try Categorizer(db: db, calendar: calendar).categorize(recordID: record.id)
-        return .recorded(record.id)
+        return .record(record)
     }
 
     /// 多币种账户的消费：这个币种的可用余额（推算余额减还没结清的冻结）不够这一笔，银行会整笔换成主币种扣（ADR 0018）。
@@ -669,65 +711,84 @@ struct IngestEngine {
     /// 银行发来的通知（不是手动记的，也不是截图）
     static let messageSources: Set<SourceKind> = [.sms, .email, .notification, .auto, .other]
 
-    /// 同一笔交易的两条通知，一条写全了（交易时间到分钟，常常还有商户和预授权时间，招行 95555 短信）、
-    /// 一条只有卡号和金额（招行 App 推送「扣款人民币 126.84」）：同账户、同金额币种方向和状态，系统时间 20 分钟内，
-    /// 正好一边没写交易时间、另一边写到了分钟，都是银行的通知。
-    /// 已有的那笔只能有一条来源：已经合过一次的不再合，同一张卡连着两笔一样的金额时不会把第二笔并进第一笔。
-    /// 只有一笔对得上才算；几笔都像时照常交给用户判断（`possibleDuplicate`）
-    ///
-    /// 两边都写到了分钟也算：一条只写了金额（没有商户、看不出是什么交易，招行 App 推送「动账提醒 … 支出人民币 86.50 元」），
-    /// 另一条写全了（95555 短信「在支付宝-鲜丰超市快捷支付」），两边的交易时间相差不到 2 分钟
-    ///
-    /// 连着付了几笔一样多的钱，对得上的几笔是同一句推送（一字不差）：哪笔都一样，补到最早的那笔上
-    func detailTwin(of record: LedgerRecord) throws -> LedgerRecord? {
-        guard Self.messageSources.contains(record.source) else { return nil }
-        let full = record.transactionTime?.isMinutePrecise == true
-        guard full || record.transactionTime == nil else { return nil }
-        let window: TimeInterval = 20 * 60
-        let matches = try RecordDAO.candidates(
-            db, amountMinor: record.amountMinor, currency: record.currency, direction: record.direction,
-            effectiveFrom: record.effectiveAt.addingTimeInterval(-window), effectiveTo: record.effectiveAt.addingTimeInterval(window),
-            excludingIngest: record.ingestID
-        ).filter { other in
-            guard other.accountID == record.accountID, other.status == record.status, Self.messageSources.contains(other.source) else { return false }
-            if full, let mine = record.transactionTime, let theirs = other.transactionTime, theirs.isMinutePrecise {
-                return Self.isVague(other) != Self.isVague(record) && within(mine, theirs, minutes: 2)
-            }
-            return full ? other.transactionTime == nil : other.transactionTime?.isMinutePrecise == true
-        }
-        return try onlyOrEarliestTwin(of: record, among: matches)
+    // MARK: 同一笔订单的几条消息（计划 multi-channel-orders）
+
+    /// 单号、到秒的交易时间或者交易后余额：写了这些的两条一样就是同一笔，不看是哪个渠道
+    static func strong(_ record: LedgerRecord) -> Bool {
+        record.bankReference != nil || record.transactionTime?.second != nil || record.balanceAfterMinor != nil
     }
 
-    /// 对得上的几笔里能合的那一笔：只有一条来源（已经合过一次的不再合）、没收过一字不差的这条。
-    /// 只剩一笔就是它；剩几笔、每笔都是同一句通知（连着付了几笔一样多的钱）时哪笔都一样，取最早的；别的不猜
-    func onlyOrEarliestTwin(of record: LedgerRecord, among matches: [LedgerRecord]) throws -> LedgerRecord? {
-        var open: [(record: LedgerRecord, text: String?)] = []
-        for other in matches {
-            let evidence = try RecordDAO.evidence(db, recordID: other.id)
-            guard evidence.count == 1, try !repeatsText(of: record, in: other) else { continue }
-            open.append((other, evidence[0].rawText))
-        }
-        guard let first = open.first else { return nil }
-        if open.count == 1 { return first.record }
-        guard first.text != nil, open.allSatisfy({ $0.text == first.text }) else { return nil }
-        return first.record
+    /// 一条消息是从哪个渠道来的：来源加写法。写法是把数字（金额、时间、卡号）都换成「#」：同一个渠道（同一家银行的推送、短信、
+    /// 钱包通知）每次都是同一句话换数字，写法一样；不同渠道写法不一样（短信多一行发件人号码也算不一样）。
+    /// 分得出来源的（短信、邮件分开交）来源不同也是不同渠道
+    static func style(_ text: String, source: SourceKind) -> String {
+        source.rawValue + "|" + text.replacingOccurrences(of: "[0-9０-９]+", with: "#", options: .regularExpression)
     }
 
-    /// 这笔已经从同一个来源收过和这条一字不差的通知（不算这条自己）。同一笔的几份来源写法总有不同（短信多一行发件人），
-    /// 一字不差的两条是连着向同一家付了一样多的钱（用户 12-17：合成一笔漏了帐），宁可多记一笔让用户删，不悄悄漏掉。
-    /// 写了余额、单号或者时间到秒的，两笔不会一字不差：一字不差是同一条交过来两遍，照旧当成同一笔
-    func repeatsText(of record: LedgerRecord, in other: LedgerRecord) throws -> Bool {
-        guard Self.messageSources.contains(record.source), record.balanceAfterMinor == nil, record.bankReference == nil,
-              record.transactionTime?.second == nil,
-              let mine = try IngestDAO.meta(db, id: record.ingestID)?.rawText else { return false }
-        return try RecordDAO.evidence(db, recordID: other.id).contains {
-            $0.ingestID != record.ingestID && $0.source == record.source && $0.rawText == mine
-        }
+    func style(ofIngest id: String) throws -> String? {
+        guard let meta = try IngestDAO.meta(db, id: id) else { return nil }
+        return meta.rawText.map { Self.style($0, source: meta.source) }
     }
 
-    /// 只写了金额的通知：没有商户，也看不出是什么交易（「支出」「收入」）
-    static func isVague(_ record: LedgerRecord) -> Bool {
-        record.counterparty == nil && record.kind == .other
+    /// 这笔已经收到的几条消息的渠道（不算 `excluding` 这条输入）
+    func styles(ofRecord id: String, excluding ingestID: String? = nil) throws -> Set<String> {
+        Set(try RecordDAO.evidence(db, recordID: id).compactMap { evidence in
+            evidence.ingestID == ingestID ? nil : evidence.rawText.map { Self.style($0, source: evidence.source) }
+        })
+    }
+
+    /// 这笔已经收过和这条同一种写法的消息（不算这条自己）：是同一个渠道又来了一条，说的是又付了一笔（用户 12-17：合成一笔漏了帐）。
+    /// 写了单号、到秒的时间或者余额的不算：同一种写法、这些也一样，是同一条交过来两遍
+    func sameStyle(of record: LedgerRecord, in other: LedgerRecord) throws -> Bool {
+        guard Self.messageSources.contains(record.source), !Self.strong(record), let mine = try style(ofIngest: record.ingestID) else { return false }
+        return try styles(ofRecord: other.id, excluding: record.ingestID).contains(mine)
+    }
+
+    /// 这笔的金额，和写了的实扣（外币消费括号里的人民币）
+    static func amounts(_ record: LedgerRecord) -> Set<String> {
+        var result: Set<String> = [record.currency.rawValue + String(record.amountMinor)]
+        if let settlement = record.settlementMinor, let charge = record.chargeCurrency { result.insert(charge.rawValue + String(settlement)) }
+        return result
+    }
+
+    /// 两边写的商户是同一家：去掉空格和标点以后一样、一边包含另一边（「支付宝-示例超市」和「示例超市」），
+    /// 或者前 8 个字一样（外币商户的写法长短不一：「EXAMPLE.COM/JP TOKYO」和「EXAMPLE.COM/JP\TEST BUILDING」）
+    static func sameMerchant(_ a: String, _ b: String) -> Bool {
+        func plain(_ text: String) -> String {
+            String(String.UnicodeScalarView(text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }))
+        }
+        let x = plain(a), y = plain(b)
+        guard x.count >= 2, y.count >= 2 else { return true }
+        if x.contains(y) || y.contains(x) { return true }
+        return x.commonPrefix(with: y).count >= 8
+    }
+
+    /// 内地、港澳台的银行写的时间是东八区的
+    static let utc8Regions: Set<String> = ["中国内地", "中国香港", "中国澳门", "中国台湾"]
+
+    /// 银行写的时间是哪一刻：按银行所在地算（内地、香港都是东八区），不按手机的时区；别处的银行按手机的时区
+    func bankDate(of clock: WallClock?, account: Account?) -> Date? {
+        guard let clock, clock.isMinutePrecise else { return nil }
+        var calendar = self.calendar
+        if let region = BankCatalog.entry(id: account?.bankID)?.region, Self.utc8Regions.contains(region), let zone = TimeZone(secondsFromGMT: 8 * 3600) {
+            calendar.timeZone = zone
+        }
+        return calendar.date(from: DateComponents(
+            year: clock.year, month: clock.month, day: clock.day, hour: clock.hour, minute: clock.minute, second: clock.second ?? 0
+        ))
+    }
+
+    /// 时间对得上：两边都写了交易时间的差 2 分钟以内；有一边没写的，收到的时间差 30 分钟以内，
+    /// 或者写了的那边的交易时间（按银行所在地）和没写的那边收到的时间差 30 分钟以内（短信晚了几个小时才转进来）
+    func timesAgree(_ a: LedgerRecord, _ b: LedgerRecord, account: Account?) -> Bool {
+        let ta = a.transactionTime.flatMap { $0.isMinutePrecise ? $0 : nil }
+        let tb = b.transactionTime.flatMap { $0.isMinutePrecise ? $0 : nil }
+        if let ta, let tb { return within(ta, tb, minutes: 2) }
+        let gap: TimeInterval = 30 * 60
+        if abs(a.effectiveAt.timeIntervalSince(b.effectiveAt)) <= gap { return true }
+        if let at = bankDate(of: ta, account: account) { return abs(at.timeIntervalSince(b.effectiveAt)) <= gap }
+        if let bt = bankDate(of: tb, account: account) { return abs(bt.timeIntervalSince(a.effectiveAt)) <= gap }
+        return false
     }
 
     /// 两个写到分钟的交易时间相差不超过 `minutes` 分钟；有一个缺年份时只认同一分钟
@@ -736,126 +797,145 @@ struct IngestEngine {
         return abs(x.timeIntervalSince(y)) <= TimeInterval(minutes * 60)
     }
 
-    /// 把写全的那条补到只有卡号和金额的那笔上：交易时间、商户、交易性质（推送认不出时）；去重键换成写全的那条的，
-    /// 之后同一条短信（或邮件）再来按去重键合并。补上商户后没分类的重新归类；已经选了分类的（推送一到就在灵动岛上选了），
-    /// 这次选择记到补上的商户上，下次这家店照样推荐。短信写了预授权时间就了结那笔冻结
-    func mergeDetail(_ record: LedgerRecord, into twin: LedgerRecord, dedupeKey key: String, holdTime: WallClock?, meta: IngestMeta) throws -> CommitOutcome {
-        var updated = twin
-        if twin.transactionTime == nil, let time = record.transactionTime {
-            updated.transactionTime = time
-            if updated.receivedAt == nil { updated.receivedAt = record.receivedAt }
-            try RecordDAO.setDedupeKey(db, id: twin.id, key: key)
+    /// 能改、能并掉的一笔：不在转帐或合成的一单里，没关联到别的，也没有别的关联到它（退款、了结的冻结）
+    func standalone(_ record: LedgerRecord) throws -> Bool {
+        guard record.orderGroupID == nil, record.relatedRecordID == nil else { return false }
+        if let group = record.transferGroupID, try RecordDAO.inGroup(db, group: group).count > 1 { return false }
+        return try !RecordDAO.isReferenced(db, id: record.id)
+    }
+
+    /// `incoming`（新来的消息记成的那笔，或者要并进来的那笔）和已有的 `other` 是同一笔订单（R01）：
+    /// 同一个账户、方向一样、都是银行的消息；金额对得上（同币种同金额；人民币对外币消费括号里的实扣）；时间对得上；
+    /// 两边都写了商户时是同一家；单号、余额、到秒的时间写了的不冲突；`other` 还没有同一种写法的消息。
+    /// 冻结（R02）：正式扣款（写了预授权时间）不合进冻结；冻结不合进已经了结过冻结的扣款；了结了的冻结只收冻结的消息
+    func sameOrder(_ incoming: LedgerRecord, _ other: LedgerRecord, holdTime: WallClock?, incomingStyles: Set<String>? = nil) throws -> Bool {
+        guard other.id != incoming.id, other.accountID == incoming.accountID, other.direction == incoming.direction,
+              Self.messageSources.contains(other.source), other.partIndex % 2 == incoming.partIndex % 2 else { return false }
+        guard (incoming.status == .failed) == (other.status == .failed) else { return false }
+        if holdTime != nil, other.status != .posted { return false }
+        if other.status == .holdReleased, incoming.status != .hold { return false }
+        if incoming.status == .hold, other.status == .posted, try RecordDAO.isReferenced(db, id: other.id) { return false }
+        guard incoming.kind == other.kind || incoming.kind == .other || other.kind == .other else { return false }
+        guard !Self.amounts(incoming).isDisjoint(with: Self.amounts(other)) else { return false }
+        if let a = incoming.bankReference, let b = other.bankReference, a != b { return false }
+        if let a = incoming.balanceAfterMinor, let b = other.balanceAfterMinor, a != b { return false }
+        if let a = incoming.transactionTime, let b = other.transactionTime, a.second != nil, b.second != nil, a.sortKey != b.sortKey { return false }
+        if let a = incoming.counterparty, let b = other.counterparty, !Self.sameMerchant(a, b) { return false }
+        guard timesAgree(incoming, other, account: try AccountDAO.find(db, id: incoming.accountID)) else { return false }
+        if let incomingStyles {
+            return try styles(ofRecord: other.id).isDisjoint(with: incomingStyles)
         }
-        if updated.counterparty == nil, let name = record.counterparty { updated.counterparty = name }
-        if updated.kind == .other, record.kind != .other {
-            updated.kind = record.kind
-            // 去重键里有交易性质：换成写全的那条的，同一条短信再来（比如邮件也到了）按它合并
-            try RecordDAO.setDedupeKey(db, id: twin.id, key: key)
+        return try !sameStyle(of: incoming, in: other)
+    }
+
+    /// 已有的记录里和新来的这条是同一笔订单的，最早的在前。前后两天里找：晚了几个小时才转进来的短信靠它写的交易时间对上
+    func orderMatches(_ record: LedgerRecord, holdTime: WallClock?) throws -> [LedgerRecord] {
+        guard Self.messageSources.contains(record.source) else { return [] }
+        let range: TimeInterval = 2 * 86_400
+        return try RecordDAO.window(
+            db, accountIDs: [record.accountID], direction: record.direction,
+            effectiveFrom: record.effectiveAt.addingTimeInterval(-range), effectiveTo: record.effectiveAt.addingTimeInterval(range), excludingIngest: record.ingestID
+        ).filter { try sameOrder(record, $0, holdTime: holdTime) }
+    }
+
+    /// 把同一笔订单的另一条消息写的补到这笔上：交易时间、商户、交易性质（这笔认不出时）、单号；
+    /// 这笔没写实扣、那条写了外币金额和实扣的，金额换成那条写的。写了冻结的把记成消费的这笔改成冻结（R02），
+    /// 金额、商户、交易时间都换成冻结那条写的；先到的冻结不因后来没写冻结的消息改掉
+    func fill(_ target: LedgerRecord, from source: LedgerRecord) throws -> LedgerRecord {
+        var updated = target
+        let toHold = try source.status == .hold && target.status == .posted && standalone(target)
+        if toHold || (target.settlementMinor == nil && source.settlementMinor != nil && source.chargeCurrency != nil) {
+            updated.amountMinor = source.amountMinor
+            updated.currency = source.currency
+            updated.settlementMinor = source.settlementMinor
+            updated.chargeCurrency = source.chargeCurrency
         }
-        if updated != twin { _ = try RecordDAO.update(db, updated) }
-        try RecordDAO.addEvidence(db, recordID: twin.id, ingestID: meta.ingestID, source: meta.source, at: now)
-        try AccountDAO.noteSuccess(db, id: twin.accountID, at: now, source: meta.source)
-        if updated.counterparty != twin.counterparty {
+        if toHold {
+            updated.status = .hold
+            updated.kind = source.kind
+            updated.counterparty = source.counterparty ?? target.counterparty
+            updated.transactionTime = source.transactionTime ?? target.transactionTime
+        }
+        if updated.transactionTime?.isMinutePrecise != true, let time = source.transactionTime, time.isMinutePrecise { updated.transactionTime = time }
+        if updated.counterparty == nil { updated.counterparty = source.counterparty }
+        if updated.kind == .other, source.kind != .other { updated.kind = source.kind }
+        if updated.receivedAt == nil { updated.receivedAt = source.receivedAt }
+        if updated.bankReference == nil { updated.bankReference = source.bankReference }
+        return updated
+    }
+
+    /// 把补好的这笔写回去。去重键换成新来那条的（时间、性质、状态变了时）：同一条消息再从别的来源来，按它合并。
+    /// 补上商户后没分类的重新归类；已经选了分类的（推送一到就在灵动岛上选了），这次选择记到补上的商户上，下次这家店照样推荐
+    func save(_ updated: LedgerRecord, over original: LedgerRecord, dedupeKey key: String?) throws {
+        guard updated != original else { return }
+        _ = try RecordDAO.update(db, updated)
+        if updated.status != original.status { try RecordDAO.setStatus(db, id: original.id, status: updated.status) }
+        if let reference = updated.bankReference, original.bankReference == nil { try RecordDAO.fillReference(db, id: original.id, reference: reference) }
+        if let key, updated.transactionTime != original.transactionTime || updated.kind != original.kind || updated.status != original.status {
+            try RecordDAO.setDedupeKey(db, id: original.id, key: key)
+        }
+        if updated.counterparty != original.counterparty {
             if let chosen = updated.categoryID, !updated.categoryAuto {
                 try CategoryLearner(db: db, calendar: calendar).learn(updated, categoryID: chosen, at: now)
             } else if updated.categoryID == nil {
-                try Categorizer(db: db, calendar: calendar).categorize(recordID: twin.id)
+                try Categorizer(db: db, calendar: calendar).categorize(recordID: original.id)
             }
         }
+    }
+
+    /// 新来的消息合进同一笔订单已有的那笔（R01）；`others` 是也对得上的别的几笔（`joinOrder` 看能不能并进来）。
+    /// 写了预授权时间的扣款合进来以后了结那笔冻结（R03）
+    func joinOrder(_ record: LedgerRecord, into twin: LedgerRecord, others: [LedgerRecord], dedupeKey key: String?, holdTime: WallClock?, meta: IngestMeta) throws -> CommitOutcome {
+        var updated = try fill(twin, from: record)
+        try save(updated, over: twin, dedupeKey: key)
+        try RecordDAO.addEvidence(db, recordID: twin.id, ingestID: meta.ingestID, source: meta.source, at: now)
+        try AccountDAO.noteSuccess(db, id: twin.accountID, at: now, source: meta.source)
+        if updated != twin { try absorb(others, into: &updated) }
         try closeHold(of: updated, holdTime: holdTime)
         return .merged(twin.id)
     }
 
-    /// 冻结的时候银行还发了一条只写「扣款人民币48.00」的推送（没写冻结、时间和商户，招行 Apple Pay）：它说的是这笔冻结，
-    /// 不是又一笔消费（用户 12-17：记成了消费，第二天正式扣款又扣一次）。
-    /// 同一个账户的流出，都是银行的通知，系统时间 20 分钟内，推送的金额币种和冻结的一样（外币冻结比括号里的实扣）。
-    /// 推送那笔还没合过别的、不在转帐或合成的一单里；只有一笔对得上才算（几笔是同一句推送时取最早的）。
-    /// 推送先到：返回那笔推送，冻结来了把它改成冻结；冻结先到：返回那笔冻结，推送合进去
-    func holdEcho(of record: LedgerRecord) throws -> LedgerRecord? {
-        guard Self.messageSources.contains(record.source), record.direction == .outflow else { return nil }
-        let window: TimeInterval = 20 * 60
-        let from = record.effectiveAt.addingTimeInterval(-window), to = record.effectiveAt.addingTimeInterval(window)
-        func sameCharge(hold: LedgerRecord, push: LedgerRecord) -> Bool {
-            (hold.currency == push.currency && hold.amountMinor == push.amountMinor)
-                || (hold.chargeCurrency == push.currency && hold.settlementMinor == push.amountMinor)
-        }
-        func bare(_ push: LedgerRecord) -> Bool {
-            push.status == .posted && push.direction == .outflow && push.transactionTime == nil && [.purchase, .other].contains(push.kind)
-                && push.transferGroupID == nil && push.orderGroupID == nil && push.relatedRecordID == nil
-        }
-        switch record.status {
-        case .hold:
-            var pushes = try RecordDAO.candidates(
-                db, amountMinor: record.amountMinor, currency: record.currency, direction: .outflow, effectiveFrom: from, effectiveTo: to, excludingIngest: record.ingestID
-            )
-            if let settlement = record.settlementMinor, let charge = record.chargeCurrency {
-                pushes += try RecordDAO.candidates(
-                    db, amountMinor: settlement, currency: charge, direction: .outflow, effectiveFrom: from, effectiveTo: to, excludingIngest: record.ingestID
-                )
+    /// 合进来的这条让这笔多了外币金额和实扣（或者改成了冻结）：之前对不上、分开记了的同一笔订单的别的消息
+    /// （钱包通知写的日元、推送写的人民币），现在对得上了，并进这笔：来源挪过来，那笔删掉。
+    /// 那笔用户选过分类、这笔没选过的，用那笔的
+    func absorb(_ others: [LedgerRecord], into target: inout LedgerRecord) throws {
+        for other in others {
+            guard let current = try RecordDAO.find(db, id: other.id), try standalone(current) else { continue }
+            let theirs = try styles(ofRecord: current.id)
+            guard try sameOrder(current, target, holdTime: nil, incomingStyles: theirs) else { continue }
+            var merged = try fill(target, from: current)
+            if let chosen = current.categoryID, !current.categoryAuto, merged.categoryID == nil || merged.categoryAuto {
+                merged.categoryID = chosen
+                merged.categoryAuto = false
             }
-            var seen = Set<String>()
-            let matches = pushes.filter {
-                $0.accountID == record.accountID && Self.messageSources.contains($0.source) && bare($0) && sameCharge(hold: record, push: $0)
-                    && seen.insert($0.id).inserted
+            try save(merged, over: target, dedupeKey: nil)
+            for evidence in try RecordDAO.evidence(db, recordID: current.id) {
+                try RecordDAO.addEvidence(db, recordID: target.id, ingestID: evidence.ingestID, source: evidence.source, at: now)
             }
-            return try onlyOrEarliestTwin(of: record, among: matches.sorted { $0.effectiveAt < $1.effectiveAt })
-        case .posted where bare(record):
-            let holds = try RecordDAO.holds(db, accountID: record.accountID).filter {
-                Self.messageSources.contains($0.source) && $0.effectiveAt >= from && $0.effectiveAt <= to && sameCharge(hold: $0, push: record)
-            }
-            let open = try holds.filter { try !repeatsText(of: record, in: $0) }
-            return open.count == 1 ? open[0] : nil
-        default:
-            return nil
+            try RecordDAO.delete(db, id: current.id)
+            target = merged
         }
     }
 
-    /// 推送和冻结合成一笔冻结。推送先到的：那笔改成冻结（金额、币种、实扣、商户、交易时间都换成冻结通知写的），去重键换成冻结的，
-    /// 同一笔冻结的另一条通知（App 和短信各一条）再来按它合并；推送一到就选了分类的，这次选择记到补上的商户上
-    func mergeHoldEcho(_ record: LedgerRecord, with echo: LedgerRecord, dedupeKey key: String, meta: IngestMeta) throws -> CommitOutcome {
-        guard record.status == .hold else {
-            try RecordDAO.addEvidence(db, recordID: echo.id, ingestID: meta.ingestID, source: meta.source, at: now)
-            try AccountDAO.noteSuccess(db, id: echo.accountID, at: now, source: meta.source)
-            return .merged(echo.id)
-        }
-        var updated = echo
-        updated.amountMinor = record.amountMinor
-        updated.currency = record.currency
-        updated.settlementMinor = record.settlementMinor
-        updated.chargeCurrency = record.chargeCurrency
-        updated.kind = record.kind
-        updated.counterparty = record.counterparty ?? echo.counterparty
-        updated.transactionTime = record.transactionTime
-        if updated.receivedAt == nil { updated.receivedAt = record.receivedAt }
-        _ = try RecordDAO.update(db, updated)
-        try RecordDAO.setStatus(db, id: echo.id, status: .hold)
-        try RecordDAO.setDedupeKey(db, id: echo.id, key: key)
-        try RecordDAO.addEvidence(db, recordID: echo.id, ingestID: meta.ingestID, source: meta.source, at: now)
-        try AccountDAO.noteSuccess(db, id: echo.accountID, at: now, source: meta.source)
-        if updated.counterparty != echo.counterparty, let chosen = updated.categoryID, !updated.categoryAuto {
-            try CategoryLearner(db: db, calendar: calendar).learn(updated, categoryID: chosen, at: now)
-        }
-        return .merged(echo.id)
-    }
-
-    /// 跨来源的近似重复：同账户、同金额币种方向，来源不同（或分不出来源）、系统时间 20 分钟内，且正文时间不冲突。
-    /// 手动记过的一笔：时间是用户随手选的，前后 3 小时内同卡同金额就问是不是同一笔。
-    /// 只和还在的流水比：删掉的那笔不再挡着，同一条输入再交一遍照样记上
+    /// 和已有的流水可能重复，问用户。手动记过的一笔：时间是用户随手选的，前后 3 小时内同卡同金额就问是不是同一笔；
+    /// 截图和手动记的：同账户、同金额币种方向，来源不同、系统时间 20 分钟内，且正文时间不冲突。
+    /// 两条消息之间不问（R01 已经认过是不是同一笔）。只和还在的流水比：删掉的那笔不再挡着，同一条输入再交一遍照样记上
     func possibleDuplicate(of record: LedgerRecord) throws -> LedgerRecord? {
+        let message = Self.messageSources.contains(record.source)
         let window: TimeInterval = 20 * 60
         let candidates = try RecordDAO.candidates(
             db, amountMinor: record.amountMinor, currency: record.currency, direction: record.direction,
             effectiveFrom: record.effectiveAt.addingTimeInterval(-window), effectiveTo: record.effectiveAt.addingTimeInterval(window),
             excludingIngest: record.ingestID
         )
-        // 收过一字不差的这条的那笔不算：这条是连着付的又一笔
         let similar = try candidates.first { other in
             guard other.accountID == record.accountID, other.status == record.status,
-                  other.source != record.source || record.source == .auto else { return false }
+                  other.source != record.source || record.source == .auto,
+                  !(message && Self.messageSources.contains(other.source)) else { return false }
             if other.source == .manual { return true }
             if let a = other.transactionTime, let b = record.transactionTime, a.isMinutePrecise, b.isMinutePrecise, a.sortKey != b.sortKey { return false }
             if let a = other.balanceAfterMinor, let b = record.balanceAfterMinor, a != b { return false }
-            return try !repeatsText(of: record, in: other)
+            return try !sameStyle(of: record, in: other)
         }
         if let similar { return similar }
         guard record.source != .manual else { return nil }
@@ -961,14 +1041,64 @@ struct IngestEngine {
         if origins.count == 1 { try RecordDAO.setRelated(db, id: record.id, relatedID: origins[0].id) }
     }
 
-    /// 完成扣款：通知写明了之前那笔预授权的时间。同一张卡上只有一笔冻结是这个时间（精确到分钟）时，它已经了结，
+    /// 完成扣款：通知写明了之前那笔预授权的时间（R03）。同一张卡上只有一笔冻结是这个时间（差 3 分钟以内）时，它已经了结，
     /// 不再显示「冻结」，并关联到这笔扣款。不比较金额：最终扣款可以和冻结金额不同，币种也常常不同。
+    /// 那个时间没有冻结、只有一笔记成了消费的（当时没来冻结的消息，只来了没写冻结的推送、钱包通知）：它就是那笔冻结，先改成冻结再了结。
+    /// 金额只在币种一样时比；那笔没写交易时间的，拿收到的时间和预授权时间（按银行所在地）比
     func closeHold(of record: LedgerRecord, holdTime: WallClock?) throws {
         guard record.status == .posted, let holdTime, holdTime.isMinutePrecise else { return }
-        let holds = try RecordDAO.holds(db, accountID: record.accountID).filter { $0.transactionTime?.sortKey.hasPrefix(holdTime.sortKey) == true }
-        guard holds.count == 1 else { return }
-        try RecordDAO.setStatus(db, id: holds[0].id, status: .holdReleased)
-        try RecordDAO.setRelated(db, id: holds[0].id, relatedID: record.id)
+        let holds = try RecordDAO.holds(db, accountID: record.accountID).filter { hold in
+            guard let time = hold.transactionTime, time.isMinutePrecise else { return false }
+            return within(time, holdTime, minutes: 3)
+        }
+        if holds.count == 1 { return try close(holds[0], by: record) }
+        let account = try AccountDAO.find(db, id: record.accountID)
+        guard holds.isEmpty, let at = bankDate(of: holdTime, account: account) else { return }
+        let gap: TimeInterval = 3 * 60
+        let charges = try RecordDAO.window(
+            db, accountIDs: [record.accountID], direction: .outflow, effectiveFrom: at.addingTimeInterval(-86_400), effectiveTo: at.addingTimeInterval(86_400),
+            excludingIngest: record.ingestID
+        ).filter { other in
+            guard other.id != record.id, other.status == .posted, Self.messageSources.contains(other.source), [.purchase, .other].contains(other.kind),
+                  try standalone(other) else { return false }
+            let when = bankDate(of: other.transactionTime, account: account) ?? other.effectiveAt
+            guard abs(when.timeIntervalSince(at)) <= gap else { return false }
+            if other.currency == record.currency { return other.amountMinor == record.amountMinor }
+            if other.chargeCurrency == record.currency, let settlement = other.settlementMinor { return settlement == record.amountMinor }
+            return true
+        }
+        guard charges.count == 1 else { return }
+        try RecordDAO.setStatus(db, id: charges[0].id, status: .hold)
+        try close(charges[0], by: record)
+    }
+
+    /// 只写了扣款金额的推送（「扣款人民币90.00」，没写预授权时间、交易时间、商户），第二天才来（R04）：
+    /// 这张卡上正好只有一笔还挂着的冻结、它写的实扣（或者同币种的金额）就是这个数，这条推送是它的正式扣款，了结它。
+    /// 几笔都对得上、一笔都没有：照常是一笔消费。钱包通知不算：它是付款那一刻来的，不是扣款
+    func closeHoldByAmount(_ record: LedgerRecord, holdTime: WallClock?) throws {
+        guard Self.messageSources.contains(record.source), holdTime == nil, record.status == .posted, record.direction == .outflow,
+              record.transactionTime == nil, record.counterparty == nil, [.purchase, .other].contains(record.kind) else { return }
+        let holds = try RecordDAO.holds(db, accountID: record.accountID).filter { hold in
+            Self.messageSources.contains(hold.source) && hold.effectiveAt < record.effectiveAt
+                && ((hold.currency == record.currency && hold.amountMinor == record.amountMinor)
+                    || (hold.chargeCurrency == record.currency && hold.settlementMinor == record.amountMinor))
+        }
+        guard holds.count == 1, try !walletNotice(ingestID: record.ingestID) else { return }
+        try close(holds[0], by: record)
+    }
+
+    /// 这条输入是 Apple 钱包的交易通知（只有卡的名称和金额）
+    func walletNotice(ingestID: String) throws -> Bool {
+        guard let meta = try IngestDAO.meta(db, id: ingestID), let text = meta.rawText else { return false }
+        return MessageParser.parse(MessageContext(
+            text: text, source: meta.source, sender: meta.sender, subject: nil, referenceDate: meta.receivedAt ?? meta.processedAt, calendar: calendar
+        )).nameAndAmountOnly
+    }
+
+    /// 冻结了结：改成解冻，关联到这笔扣款（流水列表里收进扣款）
+    func close(_ hold: LedgerRecord, by charge: LedgerRecord) throws {
+        try RecordDAO.setStatus(db, id: hold.id, status: .holdReleased)
+        try RecordDAO.setRelated(db, id: hold.id, relatedID: charge.id)
     }
 
     func orderKey(time: WallClock?, fallback: Date) -> String {

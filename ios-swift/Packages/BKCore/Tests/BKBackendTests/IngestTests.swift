@@ -88,12 +88,13 @@ final class IngestTests: XCTestCase {
 
     // MARK: 幂等与并发
 
-    func testSameInputTwiceAsksWhileTheFirstIsThere() async throws {
+    /// 同一条短信又交了一遍：余额一样，是同一笔，合进去，不问（multi-channel-orders R01）
+    func testSameInputTwiceMergesWhileTheFirstIsThere() async throws {
         let backend = try makeBackend()
         try await addAccount(backend, last4: "0427")
         _ = try await backend.ingest(IngestRequest(text: purchase, source: .sms, sender: "95555"))
         let second = try await backend.ingest(IngestRequest(text: purchase + "  ", source: .sms, sender: "95555"))
-        XCTAssertEqual(second.outcome, .pending, "同一笔还在：交给用户判断")
+        XCTAssertEqual(second.outcome, .mergedDuplicate, second.summary)
         let count = try await backend.recordCount()
         XCTAssertEqual(count, 1)
     }
@@ -133,7 +134,7 @@ final class IngestTests: XCTestCase {
         async let a = first.ingest(IngestRequest(text: text, source: .sms, sender: "95555"))
         async let b = second.ingest(IngestRequest(text: text, source: .sms, sender: "95555"))
         let outcomes = try await [a.outcome, b.outcome].sorted { $0.rawValue < $1.rawValue }
-        XCTAssertEqual(Set(outcomes), [.recorded, .pending])
+        XCTAssertEqual(Set(outcomes), [.recorded, .mergedDuplicate])
         let count = try await first.recordCount()
         XCTAssertEqual(count, 1)
     }
@@ -176,23 +177,21 @@ final class IngestTests: XCTestCase {
         let count = try await backend.recordCount()
         XCTAssertEqual(count, 1)
 
-        // 没有分钟级时间：近似重复进待处理，不直接记两笔
+        // 没有分钟级时间：两种写法、收到的时间挨着，是同一笔，合进去，不问（multi-channel-orders R01）
         _ = try await backend.ingest(IngestRequest(text: "您尾号0427账户消费人民币12.00元【招商银行】", source: .auto))
         let weak = try await backend.ingest(IngestRequest(text: "招商银行：尾号0427账户消费12.00元", source: .auto))
-        XCTAssertEqual(weak.outcome, .pending, weak.summary)
+        XCTAssertEqual(weak.outcome, .mergedDuplicate, weak.summary)
     }
 
-    func testWeakCrossSourceMatchGoesToPending() async throws {
+    /// 短信和邮件都没写交易时间：收到的时间挨着，是同一笔，合进去，不再问用户（multi-channel-orders R01）
+    func testWeakCrossSourceMatchMerges() async throws {
         let backend = try makeBackend()
         try await addAccount(backend, last4: "0427")
         _ = try await backend.ingest(IngestRequest(text: "您尾号0427账户消费人民币38.00元【招商银行】", source: .sms))
         let email = try await backend.ingest(IngestRequest(text: "您尾号0427的储蓄卡消费人民币38.00元。", source: .email, sender: "notice@cmbchina.com"))
-        XCTAssertEqual(email.outcome, .pending)
-        let item = try await backend.openPendingItems()[0]
-        XCTAssertEqual(item.reason, .possibleDuplicate)
-        try await backend.ignorePending(id: item.id)
+        XCTAssertEqual(email.outcome, .mergedDuplicate, email.summary)
         let rows = try await backend.records()
-        XCTAssertEqual(rows.count, 1, "用户确认重复：不新增，原记录增加来源证据")
+        XCTAssertEqual(rows.count, 1, "不新增，原记录增加来源证据")
         let detail = try await backend.recordDetail(id: rows[0].id)
         XCTAssertEqual(detail.evidence.count, 2)
     }
@@ -875,13 +874,13 @@ final class IngestTests: XCTestCase {
         XCTAssertEqual(detail.evidence.count, 2)
     }
 
-    /// 同一张卡连着两笔一样的金额：第二条推送不并进已经合过的那一笔，交给用户判断
+    /// 同一张卡连着两笔一样的金额：第二条推送（同一种写法）不并进已经收过推送的那一笔，另记一笔
     func testSecondPushOfSameAmountIsNotSwallowed() async throws {
         let backend = try makeBackend()
         let account = try await cmbAccount(backend)
         _ = try await backend.ingest(IngestRequest(text: Self.cmbPush, source: .auto))
         _ = try await backend.ingest(IngestRequest(text: ParserSampleTests.cmbCapture, source: .auto))
-        let second = try await backend.ingest(IngestRequest(text: Self.cmbPush + "。", source: .auto))
+        let second = try await backend.ingest(IngestRequest(text: Self.cmbPush, source: .auto))
         XCTAssertEqual(second.mergedCount, 0, second.summary)
         XCTAssertEqual(second.recordedCount + second.pendingCount, 1)
         let rows = try await backend.records(accountID: account.id)
@@ -896,10 +895,11 @@ final class IngestTests: XCTestCase {
         let account = try await cmbAccount(backend)
         _ = try await backend.ingest(IngestRequest(text: ParserSampleTests.cmbHold, source: .auto, receivedAt: now.addingTimeInterval(-86_400)))
         _ = try await backend.ingest(IngestRequest(text: "您尾号0002账户10月31日09:00消费人民币12.00元【招商银行】", source: .auto))
-        _ = try await backend.ingest(IngestRequest(text: Self.cmbPush, source: .auto))
+        // 写了时间和商户、没写预授权时间的扣款：不知道是不是这笔冻结的，冻结还在（只写了金额的推送才按金额了结，R04）
+        _ = try await backend.ingest(IngestRequest(text: "您尾号0002账户10月31日09:30在示例商店消费人民币48.00元【招商银行】", source: .auto))
         var rows = try await backend.records(accountID: account.id)
         let hold = try XCTUnwrap(rows.first { $0.record.status == .hold })
-        XCTAssertEqual(rows.count, 3, "推送没写预授权时间：冻结还在，不按金额自动了结")
+        XCTAssertEqual(rows.count, 3, "冻结还在，不自动了结")
 
         let candidates = try await backend.holdCaptureCandidates(holdID: hold.id)
         XCTAssertEqual(candidates.map(\.record.amountMinor), [48_00, 12_00], "和冻结时写的实扣一样的在前")
@@ -1542,29 +1542,24 @@ final class IngestTests: XCTestCase {
 
     let walletNotice = "招商银行股份有限公司\nJP¥3,000"
 
+    /// 名称是发卡行、这家银行只添加了一张卡：记成这张卡的支出，币种按金额前的符号（multi-channel-orders R05）
     func testWalletNoticeIsAnExpenseInItsOwnCurrency() async throws {
         let backend = try makeBackend()
         let card = try await addAccount(backend, last4: "0002")
         for (index, text) in [walletNotice, "招商银行股份有限公司 / JP¥3,000", "招商银行股份有限公司 JP¥3,000"].enumerated() {
             let result = try await backend.ingest(IngestRequest(text: text, source: .auto, receivedAt: now.addingTimeInterval(Double(index) * 3600)))
-            XCTAssertEqual(result.pendingCount, 1, text + "：" + result.summary)
+            XCTAssertEqual(result.recordedCount, 1, text + "：" + result.summary)
         }
-        let items = try await backend.openPendingItems()
-        XCTAssertEqual(items.count, 3)
-        for item in items {
-            XCTAssertEqual(item.reason, .missingCardTail, "方向认出来了，只差选卡")
-            XCTAssertEqual(item.candidateAccountIDs, [card.id], "名称里有招商银行：这张卡是候选")
-            XCTAssertEqual(item.draft?.direction, .outflow)
-            XCTAssertEqual(item.draft?.kind, .purchase)
-            XCTAssertEqual(item.draft?.amount.currencyCandidates, [.jpy])
-            XCTAssertNil(item.draft?.counterparty, "发卡行不是商户")
-        }
-        try await backend.confirmPending(id: items[0].id, accountID: card.id)
         let rows = try await backend.records(accountID: card.id)
-        let r = try XCTUnwrap(rows.first?.record)
-        XCTAssertEqual(r.amountMinor, 3000, "日元没有小数，「3,000」是三千")
-        XCTAssertEqual(r.currency, .jpy)
-        XCTAssertEqual(r.direction, .outflow)
+        XCTAssertEqual(rows.count, 3, "隔了一小时的三笔")
+        for row in rows {
+            let r = row.record
+            XCTAssertEqual(r.amountMinor, 3000, "日元没有小数，「3,000」是三千")
+            XCTAssertEqual(r.currency, .jpy)
+            XCTAssertEqual(r.direction, .outflow)
+            XCTAssertEqual(r.kind, .purchase)
+            XCTAssertNil(r.counterparty, "发卡行不是商户")
+        }
     }
 
     func testWalletNoticeWithMerchantAndUnknownNames() async throws {
@@ -1680,14 +1675,7 @@ final class IngestTests: XCTestCase {
         let count = try await backend.rereadPending()
         XCTAssertEqual(count, 2)
         let items = try await backend.openPendingItems()
-        XCTAssertEqual(items.count, 1, "聊天消息不再待处理")
-        let item = try XCTUnwrap(items.first)
-        XCTAssertEqual(item.ingestID, "wallet")
-        XCTAssertEqual(item.reason, .missingCardTail)
-        XCTAssertEqual(item.draft?.direction, .outflow)
-        XCTAssertEqual(item.draft?.amount.currencyCandidates, [.jpy])
-        XCTAssertEqual(item.candidateAccountIDs, [card.id])
-        XCTAssertEqual(item.createdAt, now.addingTimeInterval(-3600), "留在列表里原来的位置")
+        XCTAssertTrue(items.isEmpty, "聊天消息不再待处理；钱包通知记到这家银行唯一的卡上（multi-channel-orders R05）")
         let log = try await backend.ingestLog()
         XCTAssertNil(log.first { $0.id == "chat" }?.rawText, "不是动账通知的正文清掉")
         XCTAssertEqual(log.first { $0.id == "chat" }?.classification, .noFinancialContent)
@@ -1695,9 +1683,10 @@ final class IngestTests: XCTestCase {
 
         let again = try await backend.rereadPending()
         XCTAssertEqual(again, 0, "每个版本的读法只重读一次")
-        try await backend.confirmPending(id: item.id, accountID: card.id)
         let rows = try await backend.records(accountID: card.id)
+        XCTAssertEqual(rows.count, 1)
         XCTAssertEqual(rows.first?.record.currency, .jpy)
+        XCTAssertEqual(rows.first?.record.direction, .outflow)
         XCTAssertEqual(rows.first?.record.processedAt, now.addingTimeInterval(-3600), "处理时间还是当初收到的时候")
     }
 }

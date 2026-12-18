@@ -77,7 +77,7 @@ enum SheetReaders {
 
     /// 解压好的 xlsx 里的每个工作表，按工作簿里的顺序。日期格式的数字换成「yyyy-MM-dd HH:mm:ss」（只有日期的是「yyyy-MM-dd」）
     static func xlsx(_ files: [String: Data]) throws -> [ForeignSheet] {
-        let shared = files["xl/sharedStrings.xml"].map(SharedStrings.parse) ?? []
+        let shared = try files["xl/sharedStrings.xml"].map(SharedStrings.parse) ?? []
         let dateStyles = files["xl/styles.xml"].map(DateStyles.parse) ?? [:]
         let paths = sheetPaths(files)
         guard !paths.isEmpty else { throw Failure.empty }
@@ -168,6 +168,12 @@ enum SheetReaders {
 
 // MARK: - xlsx 的几个 XML
 
+/// 几万行的表整张常常只有一行，一次交给 XMLParser 超过约 10 MB 就停（libxml2 的上限，编的 3 万笔钱迹文件 12-18 碰到）。
+/// 分块读没有这个上限
+private func xmlParser(_ data: Data) -> XMLParser {
+    XMLParser(stream: InputStream(data: data))
+}
+
 /// 只取元素的属性
 private enum XMLScan {
     final class Collector: NSObject, XMLParserDelegate {
@@ -181,7 +187,7 @@ private enum XMLScan {
 
     static func attributes(_ data: Data, element: String) -> [[String: String]] {
         let collector = Collector(element: element)
-        let parser = XMLParser(data: data)
+        let parser = xmlParser(data)
         parser.delegate = collector
         parser.parse()
         return collector.found
@@ -224,11 +230,12 @@ private enum SharedStrings {
         }
     }
 
-    static func parse(_ data: Data) -> [String] {
+    /// 读不完的算坏文件：只读到一半，后面的格子会对不上字
+    static func parse(_ data: Data) throws -> [String] {
         let collector = Collector()
-        let parser = XMLParser(data: data)
+        let parser = xmlParser(data)
         parser.delegate = collector
-        parser.parse()
+        guard parser.parse() else { throw SheetReaders.Failure.unreadable }
         return collector.strings
     }
 }
@@ -259,7 +266,7 @@ private enum DateStyles {
 
     static func parse(_ data: Data) -> [Int: Style] {
         let collector = Collector()
-        let parser = XMLParser(data: data)
+        let parser = xmlParser(data)
         parser.delegate = collector
         parser.parse()
         var result: [Int: Style] = [:]
@@ -367,7 +374,7 @@ private enum SheetCells {
 
     static func parse(_ data: Data, shared: [String], dateStyles: [Int: DateStyles.Style]) throws -> [[String]] {
         let collector = Collector(shared: shared, dateStyles: dateStyles)
-        let parser = XMLParser(data: data)
+        let parser = xmlParser(data)
         parser.delegate = collector
         guard parser.parse() else { throw SheetReaders.Failure.unreadable }
         guard let lastRow = collector.cells.map(\.row).max() else { return [] }

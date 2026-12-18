@@ -110,6 +110,28 @@ final class ForeignFileTests: XCTestCase {
         XCTAssertEqual(read[1].rows, [["", "编的"]])
     }
 
+    /// 几万笔的表：整张表、共享文字都只有一行、各超过 10 MB，照样读完（一次交给 XMLParser 会在 10 MB 处停，12-18 编的 3 万笔钱迹文件碰到）
+    func testXLSXLongerThanTenMegabytesOnOneLine() throws {
+        func xml(_ text: String) -> Data { Data(("<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + text).utf8) }
+        let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        let filler = String(repeating: "编的备注", count: 300)
+        let count = 3_500
+        var shared = "<sst xmlns=\"\(main)\">"
+        var body = ""
+        for n in 1...count {
+            shared += "<si><t>\(n)\(filler)</t></si>"
+            body += "<row r=\"\(n)\"><c r=\"A\(n)\" t=\"s\"><v>\(n - 1)</v></c><c r=\"B\(n)\" t=\"inlineStr\"><is><t>\(filler)\(n)</t></is></c></row>"
+        }
+        let files = [
+            "xl/sharedStrings.xml": xml(shared + "</sst>"),
+            "xl/worksheets/sheet1.xml": xml("<worksheet xmlns=\"\(main)\"><sheetData>\(body)</sheetData></worksheet>"),
+        ]
+        XCTAssertTrue(files.values.allSatisfy { $0.count > 10_000_000 })
+        let rows = try XCTUnwrap(SheetReaders.xlsx(files).first).rows
+        XCTAssertEqual(rows.count, count)
+        XCTAssertEqual(rows.last, ["\(count)\(filler)", "\(filler)\(count)"])
+    }
+
     func testXLSReadsFirstSheet() throws {
         let read = try sheets(ForeignFile.content(SheetFixtures.data(SheetFixtures.xls), work: work))
         let grid = try XCTUnwrap(read.first).rows

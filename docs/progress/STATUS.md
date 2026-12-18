@@ -2,6 +2,13 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-18：导入余额、截图摘要、旧账分类拆成三份计划，退回提议中
+
+- 上一条（18daed4）把三件事放在一份计划里，R01–R03 各是一整件事，还按「一条 R 一份实施文档」拆了。这不对：照课程笔记和仓库以前的计划，一件事一份计划，R 是这件事里的小步。改成三份计划，各自重新编号：[导入余额](../plans/import-balance.md) R01–R05、[截图摘要卡片](../plans/screenshot-summary-card.md) R01–R06、[旧账熟店分类](../plans/imported-merchant-category.md) R01–R06。内容照原计划，只重排，没加要求。
+- 按旧编号的「确认 R01–R03」作废，三份都是提议中。删了三份旧实施文档；[原计划](../plans/import-and-screenshot.md)改成指向三份的一页。
+- AGENTS.md 那条改正：一件事一份计划，确认后一份计划一份实施文档。tasks/README、项目画像、INDEX、理解文档、TODO 同步。
+- 只改文档，没跑 `check-local.sh`。下一步：等用户逐份确认。
+
 ## 2026-12-18：确认导入余额和截图摘要计划 R01–R03，拆成三份实施文档
 
 - 用户回复「确认 R01–R03」，[计划](../plans/import-and-screenshot.md)改成已确认。三条各写一份实施文档，放在新文件夹 [plans/tasks/](../plans/tasks/)：[R01 导入就存余额](../plans/tasks/import-and-screenshot-r01.md)、[R03 旧账熟店自动归类](../plans/tasks/import-and-screenshot-r03.md)、[R02 截图摘要卡片](../plans/tasks/import-and-screenshot-r02.md)。R01 和 R03 改的文件不重叠，可以两个对话同时做；R02 等 R03 做完。

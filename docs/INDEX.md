@@ -7,7 +7,7 @@
 | 关键词 | 文档 | 代码 |
 |---|---|---|
 | 现在做到哪、下一步、还没验证什么 | [progress/STATUS.md](progress/STATUS.md) | — |
-| 导入余额自动保存、截图记账摘要卡片和开关、灵动岛默认关闭、导入商户分类 | [待办](progress/TODO.md)、[理解文档](intent/import-and-screenshot.md)、[计划（已确认 R01–R03）](plans/import-and-screenshot.md)、实施文档 [R01](plans/tasks/import-and-screenshot-r01.md)、[R02](plans/tasks/import-and-screenshot-r02.md)、[R03](plans/tasks/import-and-screenshot-r03.md) | — |
+| 导入余额自动保存、截图记账摘要卡片和开关、灵动岛默认关闭、导入商户分类 | [待办](progress/TODO.md)、[理解文档](intent/import-and-screenshot.md)、三份计划（提议中）：[导入余额](plans/import-balance.md)、[截图摘要卡片](plans/screenshot-summary-card.md)、[旧账熟店分类](plans/imported-merchant-category.md) | — |
 | 质量标准：App 承诺的四件事（数据不丢、金额算对、不联网、字不被切掉；Q4 旧手机流畅 12-15 删了），每件怎么查；用户说「检查」时 CI 截首页、统计查字被切掉、标红（推送不触发），哪些文件算界面、对比度白名单 | [quality/standard.md](quality/standard.md)、[探针](evidence/2026-12-13-probe-ui-snapshots.md)、[安全网计划](plans/app-layer-safety-net.md) R10 | `ios-swift/ci/{source-checks,test}.sh`、`.github/workflows/ios-swift-ui-snapshots.yml`、`ios-swift/ci/ui-snapshots*`、`ios-swift/BookkeepingUITests/`、`BKCore/Sources/DemoFixture/` |
 | 本机总检查、改完怎么验证、它不覆盖什么 | [agents/project-profile.md](agents/project-profile.md)「命令」「验证基线」 | `ios-swift/ci/check-local.sh` |
 | 项目画像：是什么、技术栈、目录、命令、文档放哪 | [agents/project-profile.md](agents/project-profile.md) | — |
@@ -24,7 +24,7 @@
 | 在手机上跑 UI 测试、真机测试、真机自动化、手机连没连、在手机上看界面、真机截图、用户叫了才跑：测试版（`com.fy0627.rec.devtest`「Tacito 测试」）、CI 签开发版、Windows 上用 go-ios 装和跑、另加页、结果和截图拷回电脑、跑完卸掉、开发证书留到下次；先测后推（`-Push`、临时分支 `devtest/`）、「[真机测过]」跳过截图检查 | [指南](guides/ios-swift-device-tests.md)、[0031](decisions/0031-ios-swift-device-tests-go-ios.md)、[计划](plans/device-tests.md)、[intent/device-tests.md](intent/device-tests.md)、[探针](evidence/2026-12-15-probe-go-ios-device-tests.md)、[第一次跑通](evidence/2026-12-16-device-tests-first-runs.md) | `ios-swift/ci/device-test.ps1`、`ios-swift/ci/device-test.py`、`ios-swift/ci/device-test-build.sh`、`.github/workflows/ios-swift-device-test.yml`、`ios-swift/BookkeepingUITests/DeviceTests.swift` |
 | 项目规范：产品承诺和不做清单、硬门、打分和敏感性分析、编号前缀、界面状态表、ADR / 探针 / 理解文档模板（理解文档，已答完，写成了计划） | [intent/project-norms.md](intent/project-norms.md) | — |
 | 验证记录（真机检查、截图对比）、探针（拿不准时的小实验）怎么写 | [evidence/](evidence/README.md) | — |
-| 实施文档：计划确认后一条 R 一份，六节（结果、输入、成功标准、约束、输出、停止条件） | [plans/tasks/](plans/tasks/README.md) | — |
+| 实施文档：计划确认后一份计划一份，六节（结果、输入、成功标准、约束、输出、停止条件） | [plans/tasks/](plans/tasks/README.md) | — |
 | 计划（提议中 / 已确认）：首页分开还是合成一页（定了分开，12-15 做完）、App 层的安全网（质量标准和界面检查）、截图记账 App 自己认为主、活期理财的收益、项目规范（承诺、硬门、打分）、CI 的中文摘要、在自己的 iPhone 上跑测试、只支持能装 iOS 27 的 iPhone（性能不专门测）、一笔账从几个渠道进来认成一笔、从别的记账 App 搬过来和导出给钱迹 | [plans/](plans/) | — |
 | 整体结构、分层、构建、App 图标、卡片信息与卡面 | [ios-swift/README.md](../ios-swift/README.md)、[0006](decisions/0006-ios-native-swift.md) | `ios-swift/` |
 | 短信 / 邮件 / App 通知解析、哪些记成交易、Apple 钱包通知 | [自动记账/parsing](features/ios-swift-auto-bookkeeping/parsing.md)、[0008](decisions/0008-ios-swift-shortcuts-app-intent.md) | `Intents/`、`BKBackend/Parsing/`、`BKBackend/Ingest/` |

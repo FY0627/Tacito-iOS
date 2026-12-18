@@ -67,7 +67,7 @@ App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 W
 | 理解文档：动手前先写清想要什么、为什么 | [docs/intent/](../intent/) |
 | 产品和设计规则：承诺和不做清单、怎么比方案、界面编号和状态表 | [docs/product/](../product/) |
 | 计划（提议中 → 已确认 → 已完成） | [docs/plans/](../plans/) |
-| 实施文档：计划确认后一条 R 一份，交给一个对话做完 | [docs/plans/tasks/](../plans/tasks/) |
+| 实施文档：计划确认后一份计划一份，交给一个对话做完 | [docs/plans/tasks/](../plans/tasks/) |
 | 决策（ADR），文件名就是标题 | [docs/decisions/](../decisions/) |
 | 功能说明 | [docs/features/](../features/) |
 | 操作指南（真机验收、安装） | [docs/guides/](../guides/) |

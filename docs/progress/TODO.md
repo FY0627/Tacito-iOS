@@ -2,7 +2,7 @@
 
 ## 2026-12-18　导入旧账和截图记账
 
-以下三项已答完，见[理解文档](../intent/import-and-screenshot.md)和[提议中的计划](../plans/import-and-screenshot.md)。尚未改代码或真机验证。
+以下三项已答完，见[理解文档](../intent/import-and-screenshot.md)和三份提议中的计划：[导入余额](../plans/import-balance.md)、[截图摘要卡片](../plans/screenshot-summary-card.md)、[旧账熟店分类](../plans/imported-merchant-category.md)。尚未改代码或真机验证。
 
 ### 1. 导入余额
 

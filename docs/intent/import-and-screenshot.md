@@ -1,6 +1,6 @@
 # 搬旧账后，余额怎么填、熟店怎么认、第一次消费怎么选分类
 
-状态：**已答完，写成了[计划](../plans/import-and-screenshot.md)**（2026-12-18）。涉及[三项待办](../progress/TODO.md)、[搬旧账 R03、R07](../plans/other-apps-import-export.md)、[ADR 0032](../decisions/0032-ios-swift-other-apps-import-export.md)、[分类学习](../features/ios-swift-auto-bookkeeping/categories.md)、[ADR 0024](../decisions/0024-ios-swift-dynamic-island-category-picker.md) 和[界面编号](../product/screens.md)。
+状态：**已答完，写成了三份计划：[导入余额](../plans/import-balance.md)、[截图摘要卡片](../plans/screenshot-summary-card.md)、[旧账熟店分类](../plans/imported-merchant-category.md)**（2026-12-18）。涉及[三项待办](../progress/TODO.md)、[搬旧账 R03、R07](../plans/other-apps-import-export.md)、[ADR 0032](../decisions/0032-ios-swift-other-apps-import-export.md)、[分类学习](../features/ios-swift-auto-bookkeeping/categories.md)、[ADR 0024](../decisions/0024-ios-swift-dynamic-island-category-picker.md) 和[界面编号](../product/screens.md)。
 
 ## 想要什么
 

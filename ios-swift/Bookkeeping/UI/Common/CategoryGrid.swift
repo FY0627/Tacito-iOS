@@ -681,7 +681,7 @@ final class CategoryArrangement {
 }
 
 /// 拖动能删的分类时屏幕下方出现的删除图标（一个圆形玻璃按钮，里面是垃圾桶，不写字、不描边）：拖到上面变红变大。
-/// 松手后垃圾桶换成这个分类的图标（一样大，还是红底），正上方弹出确认（`CategoryDeleteConfirm`）：
+/// 松手后垃圾桶换成这个分类的图标（回到变大之前那么大，不是红的），正上方弹出确认（`CategoryDeleteConfirm`，下边缘在图标上边缘上面 12 点）：
 /// 确认了才删（记录还记在这个分类上，大类连小类一起删），震一下碎掉的感觉（`ShatterHaptic`）；点别处马上取消（用户 12-18）。
 /// 不用系统菜单：它盖在图标上弹出，点了按钮和菜单收起哪个先到不一定，取消要等一下才知道。
 /// 系统分类和转帐的分类（自动记账要用）不能删，拖它们时不出现。盖在整个分类页上，只有等确认时挡触摸
@@ -697,32 +697,31 @@ struct CategoryDeleteZone: View {
                     .onTapGesture { arrangement.cancelDelete() }
                     .accessibilityHidden(true)
             }
-            VStack {
+            // 确认和图标上下排在一列里：确认的下边缘在图标上边缘上面 12 点，不靠对齐线、不会盖住图标（用户 12-18）
+            VStack(spacing: 12) {
                 Spacer()
                 if let lift = arrangement.lift, lift.deletable, arrangement.settling == nil || arrangement.confirmingDelete {
                     let confirming = arrangement.confirmingDelete
-                    let over = arrangement.overDelete || confirming
+                    // 松手时 `overDelete` 已经放下：等确认时图标回到原来大小，不是红的
+                    let over = arrangement.overDelete
+                    if confirming {
+                        CategoryDeleteConfirm { arrangement.confirmDelete() } cancel: { arrangement.cancelDelete() }
+                            .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
+                    }
                     Image(systemName: confirming ? lift.symbol : "trash")
                         .font(.system(size: 24, weight: .semibold))
                         .contentTransition(.symbolEffect(.replace))
-                        .foregroundStyle(over ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.red))
+                        .foregroundStyle(confirming ? AnyShapeStyle(Color.primary) : (over ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.red)))
                         .frame(width: 64, height: 64)
                         .background(over ? AnyShapeStyle(Color.red) : AnyShapeStyle(Color.clear), in: Circle())
                         .glassEffect(.regular, in: Circle())
                         .scaleEffect(over ? 1.2 : 1)
                         .allowsHitTesting(false)
                         .accessibilityLabel(confirming ? Text(verbatim: lift.name) : Text("删除"))
-                        // 确认放在图标正上方，不盖住图标：底边离放大后的图标上沿 10 点
-                        .overlay(alignment: .top) {
-                            if confirming {
-                                CategoryDeleteConfirm { arrangement.confirmDelete() } cancel: { arrangement.cancelDelete() }
-                                    .alignmentGuide(.top) { $0[.bottom] + 16 }
-                                    .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
-                            }
-                        }
-                        // 能拖进去的范围比图标大一圈
-                        .padding(28)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { arrangement.deleteFrame = $0 }
+                        // 能拖进去的范围比图标大一圈（四边各 28 点）；排版上只在左右和下面留，上面紧挨着确认
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global).insetBy(dx: -28, dy: -28) } action: { arrangement.deleteFrame = $0 }
+                        .padding(.horizontal, 28)
+                        .padding(.bottom, 28)
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }

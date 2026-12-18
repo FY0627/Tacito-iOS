@@ -1,6 +1,6 @@
 # 在选分类的地方直接管理分类
 
-状态：**等确认推荐**（2026-12-18 写；同一天用户答问题 1「测试两种情况，给我推荐方案」，补了「两种情况走一遍」和第四个方案）。涉及：[ADR 0014](../decisions/0014-ios-swift-entry-types-and-categories.md)「分类」、[screens.md](../product/screens.md)、`UI/Common/CategoryGrid.swift`、`UI/Profile/CategoryManagerView.swift`。
+状态：**已认可**（2026-12-18 写；同一天用户答问题 1「测试两种情况，给我推荐方案」，补了「两种情况走一遍」和第四个方案；用户回「可以」认可推荐「加一格 + 整理页」，「我的 › 分类」留着）。计划见 [plans/manage-categories-in-picker.md](../plans/manage-categories-in-picker.md)。涉及：[ADR 0014](../decisions/0014-ios-swift-entry-types-and-categories.md)「分类」、[screens.md](../product/screens.md)、`UI/Common/CategoryGrid.swift`、`UI/Profile/CategoryManagerView.swift`。
 
 ## 想要什么
 

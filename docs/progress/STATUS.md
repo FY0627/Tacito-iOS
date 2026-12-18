@@ -2,6 +2,12 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-18：确认导入余额和截图摘要计划 R01–R03，拆成三份实施文档
+
+- 用户回复「确认 R01–R03」，[计划](../plans/import-and-screenshot.md)改成已确认。三条各写一份实施文档，放在新文件夹 [plans/tasks/](../plans/tasks/)：[R01 导入就存余额](../plans/tasks/import-and-screenshot-r01.md)、[R03 旧账熟店自动归类](../plans/tasks/import-and-screenshot-r03.md)、[R02 截图摘要卡片](../plans/tasks/import-and-screenshot-r02.md)。R01 和 R03 改的文件不重叠，可以两个对话同时做；R02 等 R03 做完。
+- AGENTS.md「文档和进度」加一条：计划确认后一条 R 写一份实施文档（用户 12-18 定）；项目画像「文件放哪」、INDEX 同步。
+- 只改文档，没跑 `check-local.sh`；三条都还没动代码。下一步：开对话照 R01、R03 的实施文档做。
+
 ## 2026-12-18：选分类时管理分类真机都过了
 
 - 用户在手机上测了，真机清单标上：H6（整理页拖到垃圾桶、确认在图标正上方、点别处马上取消）、M1–M4、M6 都过了；M5 分类名很长时会被切掉，用户说保持这样（M5 里去掉了已经没有的「长按菜单」）。[选分类时管理分类](../plans/manage-categories-in-picker.md)这件事做完了。

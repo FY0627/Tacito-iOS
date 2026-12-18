@@ -392,6 +392,29 @@ final class DatabaseTests: XCTestCase {
         }
     }
 
+    func testMessageChoiceMigrationFromVersion17PreservesRecords() throws {
+        let path = tempPath()
+        do {
+            let old = try SQLiteConnection(path: path)
+            for step in Migrations.steps where step.version <= 17 { try old.execute(step.sql) }
+            try old.setUserVersion(17)
+            try old.execute("""
+            INSERT INTO accounts (id, name, bank_name, last4, card_type, currency, palette_id, sort_order, created_at)
+                VALUES ('a', '卡', '银行', '0427', 'debit', 'CNY', 'ocean', 0, 0);
+            INSERT INTO ingests (id, fingerprint, source, processed_at, classification, outcome, parser_version)
+                VALUES ('i', 'f', 'sms', 0, 'transaction', 'recorded', 1);
+            INSERT INTO records (id, account_id, amount_minor, currency, direction, kind, status, processed_at, effective_at, source, ingest_id, part_index, dedupe_key, created_at)
+                VALUES ('pay', 'a', 3800, 'CNY', 'outflow', 'purchase', 'posted', 0, 0, 'sms', 'i', 0, 'k', 0);
+            """)
+        }
+        let db = try Database(path: path)
+        try db.readSync { conn in
+            XCTAssertEqual(conn.userVersion, Migrations.latestVersion)
+            XCTAssertEqual(try conn.scalarInt("SELECT COUNT(*) FROM message_account_choices"), 0)
+            XCTAssertEqual(try conn.scalarInt("SELECT amount_minor FROM records WHERE message_choice_key IS NULL"), 3800)
+        }
+    }
+
     func testFailedTransactionRollsBackCompletely() throws {
         let db = try Database.inMemory()
         struct Boom: Error {}

@@ -465,6 +465,9 @@ public final class LedgerBackend: Sendable {
                 }
                 try CategoryLearner(db: db, calendar: self.calendar).learn(record, categoryID: categoryID, replacing: original.categoryID, at: now)
             }
+            if original.accountID != record.accountID {
+                try MessageChoiceDAO.follow(db, recordID: id, from: original.accountID, to: record.accountID)
+            }
             // 截图记的：改了账户、收支，这种页面记住的跟着改（截图计划 R01）
             if original.accountID != record.accountID || original.direction != record.direction {
                 try IngestEngine(db: db, now: now, calendar: calendar, newID: newID).followScreenChoice(
@@ -1218,6 +1221,8 @@ public final class LedgerBackend: Sendable {
             // 截图：同一种页面记住这次选的账户、收支（截图计划 R01）
             if meta.source == .screenshot {
                 try engine.learnScreenChoice(ingestID: item.ingestID, reason: item.reason, accountID: account.id, direction: draft.direction)
+            } else {
+                try engine.learnMessageAccount(item: item, draft: draft, accountID: account.id, outcome: outcome)
             }
             if item.reason == .ambiguousAmount {
                 // 用户选定了这个金额：同一条通知里的其他候选金额不再需要处理

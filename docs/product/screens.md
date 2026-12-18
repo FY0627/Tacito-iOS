@@ -15,6 +15,8 @@
 | S5 | 导入数据（「我的 › 数据」） | `Profile/DataImportView.swift`、`Profile/OtherAppImportViews.swift` |
 | S6 | 导出数据（「我的 › 数据」） | `Profile/DataExportView.swift` |
 | S7 | 选分类：待分类、记一笔、编辑流水里的分类格子（12-18 加） | `Common/CategoryGrid.swift`、`Common/CategoryPickerActions.swift` |
+| S8 | 待处理里的文字通知 | `Pending/PendingView.swift` |
+| S9 | 编辑流水 | `Common/RecordEditor.swift` |
 
 ## 动作（A）
 
@@ -43,6 +45,8 @@
 | S7-A2 | 点最后一格「添加」加大类或小类，加完选上 | [分类管理计划](../plans/manage-categories-in-picker.md) R01 |
 | S7-A3 | 长按一个分类：直接推进去改名称和图标，不弹菜单；删除在 S7-A4 的整理页里 | R02；用户 12-18 改 |
 | S7-A4 | 点「分类」标题右边的「整理」：推进去「我的 › 分类」那一页，排顺序、挪小类、拖到下面的删除图标上确认了删，返回接着选 | R03；拖的时候弹出页不能被拖下去关掉 |
+| S8-A1 | 给缺账户的文字通知选一张卡或钱包 | [文字通知计划](../plans/message-account-choice.md) R02 |
+| S9-A1 | 修改这笔的账户并保存，已有的账户选择跟着改 | R03 |
 
 ## 流程（L）
 
@@ -58,6 +62,7 @@
 | L6 | 从别家搬过来：新装的 Tacito，拿[样本清单](../guides/other-apps-samples.md)记的那份，从 S3 进 S5 导入 | 笔数、金额合计、每个分类的合计和原文件一样；没导的几笔列出来；再导一次不多；撤销后回到导入前 |
 | L7 | 导出给别家：在 S6 选「钱迹」导出，用钱迹的导入功能导进去；再导回 Tacito | 钱迹里笔数、金额、分类、账户对；导回 Tacito 笔数和金额合计一样 |
 | L8 | 记账时缺分类：在待分类里点一笔，在 S7 某个大类下加一个小类，选上，「确定」 | 不离开待分类，4 下记下来；新分类也出现在「我的 › 分类」、通知和灵动岛里 |
+| L9 | 同种文字通知第一次在 S8 选甲，第二次直接记到甲；在 S9 把这笔改成乙 | 下次没有歧义直接用乙。甲乙都可能时回到 S8，选择前两边余额不变 |
 
 ## 状态表
 

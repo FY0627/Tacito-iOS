@@ -1,6 +1,6 @@
 # 文字通知选一次账户，下次自动匹配
 
-状态：已答完，写成了[计划](../plans/message-account-choice.md)（2026-12-18，提议中）。涉及[账户匹配](../features/ios-swift-auto-bookkeeping/accounts.md)、[识别模板](../features/ios-swift-auto-bookkeeping/templates.md)、[截图记账](../features/ios-swift-auto-bookkeeping/screenshots.md)、[界面和状态](../product/screens.md)。
+状态：已答完，写成了[计划](../plans/message-account-choice.md)（2026-12-18，R01–R04 已完成）。涉及[账户匹配](../features/ios-swift-auto-bookkeeping/accounts.md)、[识别模板](../features/ios-swift-auto-bookkeeping/templates.md)、[截图记账](../features/ios-swift-auto-bookkeeping/screenshots.md)、[界面和状态](../product/screens.md)。
 
 ## 想要什么
 
@@ -58,7 +58,7 @@
 
 ## 界面和状态
 
-沿用「待处理」（S8，提议中）里点选账户（S8-A1）。L9（提议中）验收：F1 同格式第一笔选卡，第二笔直接记入所选账户，金额各自正确。再加同银行另一张同样可能扣款的卡，第三笔回到待处理，选择前两张卡都不扣钱。
+沿用「待处理」（S8）里点选账户（S8-A1）。L9 验收：F1 同格式第一笔选卡，第二笔直接记入所选账户，金额各自正确。再加同银行另一张同样可能扣款的卡，第三笔回到待处理，选择前两张卡都不扣钱。
 
 | 状态 | 什么时候出现 | 用户看到什么 | 怎么验收 |
 |---|---|---|---|
@@ -76,7 +76,7 @@
 
 1. 已确定：能认清的同类通知选一次，有歧义重选。明确卡号、指定账户的模板优先。两张卡都可能、来源不明时不猜。
 2. 查到了：现在手动确认文字通知只管这一笔（F1、F3）。
-3. 要研究：来源有时在标题、有时单独传入。用虚构样本验证两种输入，尤其要覆盖没有可靠来源的短通知、不同银行写法相同、本人尾号变化。验证备份恢复时不串账户。
+3. 查到了：来源有时在标题、有时单独传入。两种输入、没有来源、不同银行同写法、本人尾号变化和恢复备份换账户编号都用虚构样本测过，见计划 R04。
 4. 已确定：用户纠正一次自动匹配后，记住新账户，有歧义时仍要问。
 
 ## 要用户回答的问题

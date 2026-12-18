@@ -1,6 +1,8 @@
 # 文字通知选一次账户，下次自动匹配
 
-状态：**提议中**（2026-12-18）。[理解文档](../intent/message-account-choice.md)问题 1 已答，改流水时记住新账户。用户回复「确认 R01–R04」后再改代码。确认后有实质修改，对应条目退回提议中。
+状态：R01–R04 **已完成**（用户 2026-12-18「确认 R01–R04」，同日实现）。[理解文档](../intent/message-account-choice.md)问题 1 已答，改流水时记住新账户。[真机清单 N1–N3](../guides/ios-swift-device-checklist.md) 待测。
+
+验证：`MessageAccountChoiceTests.swift` 的 12 项和 `DatabaseTests` 的迁移 18 测试通过。覆盖了账户选择、纠错、歧义、同笔合并、等额分开、写入失败回滚和备份恢复。用虚构通知，没重放用户的真实通知。
 
 ## 想要的结果
 

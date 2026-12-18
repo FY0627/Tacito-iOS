@@ -76,7 +76,9 @@ public enum MessageParser {
         // 兴业的 App 通知「您的借记卡*1234*于…支出」：写的是倒数第五到倒数第二位，最后一位不显示，记成「1234*」（`Account.matches(tail:)`）
         Rx(#"(?:借记卡|储蓄卡|信用卡|贷记卡|扣账卡|账户|账号|卡号?)\s*[*xX•](\d{4}[*xX•])(?![\d*xX•])"#),
     ]
-    private static let referencePattern = Rx(#"(?:交易流水号|流水号|交易参考号|参考号|凭证号|交易编号|交易序号|reference(?:\s+no\.?|\s+number)?|\bref(?:\.|\s+no\.?)?|txn id|transaction id)\s*[：:#]?\s*([A-Za-z0-9][A-Za-z0-9\-]{5,31})"#)
+    static let referencePattern = Rx(#"(?:交易流水号|流水号|交易参考号|参考号|凭证号|交易编号|交易号码|交易序号|reference(?:\s+no\.?|\s+number)?|\bref(?:\.|\s+no\.?)?|txn id|transaction id)\s*[：:#]?\s*([A-Za-z0-9][A-Za-z0-9\-]{5,31})"#)
+    /// 转账收款人的识别代号可能写成「+区号-****1234」。末四位不是付款人的卡号。
+    static let recipientID = Rx(#"识别代号[ \t:：]*\+?[\d*xX•][\d*xX•-]{3,}"#)
     private static let longDigits = Rx(#"\d{9,}"#)
     /// 电话号码（「+86-138******00」「+852 3665 3665」）和打码的号码（「138******00」「100*0001」）：里面的数字不是金额
     private static let phoneNumber = Rx(#"(?<![\w+])\+\d{1,4}[\s-]+[\d*xX•][\d*xX•\s-]{4,}[\d*xX•]"#)
@@ -201,6 +203,7 @@ public enum MessageParser {
         func mask(_ r: NSRange) { for i in r.location..<(r.location + r.length) { masked[i] = true } }
 
         // 1. 卡号尾号
+        for match in recipientID.matches(ns) { mask(match.range) }
         for match in maskedPhone.matches(ns) { mask(match.range) }
         var tails: [Mention<String>] = []
         for pattern in tailPatterns {

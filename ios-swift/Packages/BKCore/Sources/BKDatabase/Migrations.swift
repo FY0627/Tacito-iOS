@@ -5,7 +5,7 @@
 /// - 每个迁移在一个事务里执行，失败整体回滚，版本号不变；
 /// - 每次修改表结构都要在 `DatabaseTests` 里补迁移测试。
 public enum Migrations {
-    public static let latestVersion = 17
+    public static let latestVersion = 18
 
     static let steps: [(version: Int, sql: String)] = [
         (1, """
@@ -286,6 +286,14 @@ public enum Migrations {
             updated_at REAL NOT NULL,
             PRIMARY KEY (page_key, field)
         );
+        """),
+        // 只给实际用过这条选择的流水留标识。原文到期清掉后，改账户仍能更新相应选择。
+        (18, """
+        CREATE TABLE message_account_choices (
+            style_key TEXT PRIMARY KEY NOT NULL,
+            account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE
+        );
+        ALTER TABLE records ADD COLUMN message_choice_key TEXT;
         """),
     ]
 

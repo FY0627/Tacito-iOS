@@ -244,6 +244,22 @@ struct IngestEngine {
                 if let screenKind, exchangeRoute == nil, case .pending = outcome {
                     outcome = try rememberedChoice(outcome, draft: draft, kind: screenKind, route: route, meta: meta, accounts: accounts)
                 }
+                if !templateHit, screenshot == nil, event.issue == nil,
+                   case let .pending(reason, candidates, _) = outcome, Self.accountReasons.contains(reason),
+                   let key = MessageAccountChoice.key(text: parsed.cleanedText, sender: request.sender, source: request.source, draft: draft) {
+                    draft.messageChoiceKey = key
+                    // 重读旧待处理只保留摘要，不用新学的选择批量入账。
+                    if fingerprint != nil, let id = try MessageChoiceDAO.account(db, key: key),
+                       let account = accounts.first(where: { $0.id == id }),
+                       MessageAccountChoice.usable(account, draft: draft, bound: request.boundAccountID,
+                                                   candidates: candidates, named: named, accounts: accounts) {
+                        outcome = try commit(draft, meta: meta, boundAccountID: nil, accounts: accounts,
+                                             forcedAccount: account, duplicateCheck: true)
+                        if case let .recorded(id) = outcome {
+                            try MessageChoiceDAO.link(db, recordID: id, key: key)
+                        }
+                    }
+                }
                 switch outcome {
                 case let .recorded(recordID):
                     recorded += 1
@@ -360,7 +376,8 @@ struct IngestEngine {
     /// 排除明显不是尾号的位置：更长数字的一部分、日期（2026年、16/03/2026）、金额（CNY1234、1234元、1234.00）、
     /// 引号里的转账对象（`转出至"100*0001"` 不是自己的卡）。
     static func knownTail(in text: String, accounts: [Account]) -> String? {
-        let text = MessageParser.quoted.replace(MessageParser.maskedPhone.replace(text, with: " "), with: " ")
+        let withoutRecipient = MessageParser.recipientID.replace(text, with: " ")
+        let text = MessageParser.quoted.replace(MessageParser.maskedPhone.replace(withoutRecipient, with: " "), with: " ")
         let tails = Set(accounts.filter { !$0.archived && $0.isCard }.map(\.last4)).filter { $0.count == 4 && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }
         var found = tails.filter { tail in
             text.range(of: "(?<![0-9/.:$¥€£A-WYZa-wyz-])\(tail)(?![0-9年月日元圆号]|[.,][0-9])", options: .regularExpression) != nil
@@ -406,7 +423,7 @@ struct IngestEngine {
     /// 通知里的号码常被打码（`100-200XXX-300`）：两边的 X、*、• 都当作任意一位数字。
     /// 只有一张卡对得上时返回它的尾号。
     static func identifierTail(in text: String, accounts: [Account]) -> String? {
-        let tokens = numberTokens(in: text)
+        let tokens = numberTokens(in: MessageParser.recipientID.replace(text, with: " "))
         guard !tokens.isEmpty else { return nil }
         let matched = accounts.filter { account in
             guard !account.archived, account.isCard else { return false }

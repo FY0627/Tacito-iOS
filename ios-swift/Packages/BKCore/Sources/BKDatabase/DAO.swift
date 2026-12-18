@@ -1359,6 +1359,31 @@ public enum CategoryDAO {
 }
 
 /// 学到的分类：同一个商户选过哪些分类。`merchant` 是「类型|归一化的商户」（见 `CategoryLearner`）。
+/// 文字通知只记写法的摘要和账户。改流水时只更新这笔实际用过、且仍指向原账户的选择。
+public enum MessageChoiceDAO {
+    public static func account(_ db: SQLiteConnection, key: String) throws -> String? {
+        try db.queryOne("SELECT account_id FROM message_account_choices WHERE style_key = ?", [key]) { $0.string(0) }
+    }
+
+    public static func pick(_ db: SQLiteConnection, key: String, accountID: String) throws {
+        try db.run("""
+            INSERT INTO message_account_choices (style_key, account_id) VALUES (?, ?)
+            ON CONFLICT(style_key) DO UPDATE SET account_id = excluded.account_id
+            """, [key, accountID])
+    }
+
+    public static func link(_ db: SQLiteConnection, recordID: String, key: String) throws {
+        try db.run("UPDATE records SET message_choice_key = ? WHERE id = ?", [key, recordID])
+    }
+
+    public static func follow(_ db: SQLiteConnection, recordID: String, from: String, to: String) throws {
+        try db.run("""
+            UPDATE message_account_choices SET account_id = ?
+            WHERE account_id = ? AND style_key = (SELECT message_choice_key FROM records WHERE id = ?)
+            """, [to, from, recordID])
+    }
+}
+
 /// 截图页面记住的选择（截图计划 R01，表 `screen_choices`）
 public enum ScreenChoiceDAO {
     public enum Field: String, Sendable { case account, direction }

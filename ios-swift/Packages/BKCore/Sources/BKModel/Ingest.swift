@@ -283,6 +283,8 @@ public struct EventDraft: Hashable, Sendable, Codable {
     public var holdTime: WallClock?
     /// 原文中这笔交易所在的句子（展示给用户核对，不会上传）
     public var evidenceSnippet: String
+    /// 只有等待用户选账户的文字通知才有。旧的待处理草稿没有这个字段。
+    public var messageChoiceKey: String?
     /// 转账的对方已经知道是谁（微信转账页：不会转给自己，用户 2026-12-17）。nil 时照常问是不是自己的账户；旧草稿读出来是 nil
     public var transferParty: TransferParty?
 

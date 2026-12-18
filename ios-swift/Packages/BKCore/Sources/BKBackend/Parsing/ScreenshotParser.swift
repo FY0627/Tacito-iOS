@@ -185,7 +185,8 @@ enum ScreenshotParser {
     private static let refund = Rx(#"退款"#)
     /// 收款页底部「联系顾客 | 退款 | 帮助中心」里单独的「退款」是按钮，不是这笔退了款
     private static let refundButton = Rx(#"(?:^|\s|[|｜丨])退款(?=$|\s|[|｜丨])"#)
-    private static let savedToWallet = Rx(#"已存入|存入零钱|存入余额"#)
+    /// 收到的钱存进了钱包：「已存入零钱」，聊天里点开顾客转来的钱是「资金将存入经营账户」（用户 12-18）
+    private static let savedToWallet = Rx(#"[已将]存入|存入(?:零钱|余额|经营账户)"#)
     /// 商家转进零钱、余额（「商家转账-来自示例商城」：平台提现、返现）：是收入，不是转入（用户 12-17）
     private static let merchantPayout = Rx(#"商家转账"#)
     /// 微信收款商业版：顾客付给自己店铺的钱，存进经营账户，是收入

@@ -1120,8 +1120,12 @@ final class ScreenshotTests: XCTestCase {
 
     /// 三条（收款截图、提现截图、卡上那笔）按每一种先后顺序交进去，结果都一样：
     /// 收款是微信这边的收入，不和卡上同样多的入账合成一笔；提现和卡上那笔配成转帐；这个月收入只算收款那一笔
-    func checkBusinessReceiptThenWithdrawal(bankSide: @escaping (LedgerBackend) async throws -> Void,file: StaticString = #filePath, line: UInt = #line) async throws {
-        let receipt: (LedgerBackend) async throws -> Void = { _ = try await $0.ingestScreenshot(text: self.wechatBusinessCodeReceipt, capturedAt: self.at(13, 1)) }
+    func checkBusinessReceiptThenWithdrawal(
+        receipt receiptPage: String? = nil, cardSources: Int = 1, bankSide: @escaping (LedgerBackend) async throws -> Void,
+        file: StaticString = #filePath, line: UInt = #line
+    ) async throws {
+        let page = receiptPage ?? wechatBusinessCodeReceipt
+        let receipt: (LedgerBackend) async throws -> Void = { _ = try await $0.ingestScreenshot(text: page, capturedAt: self.at(13, 1)) }
         let withdrawal: (LedgerBackend) async throws -> Void = { _ = try await $0.ingestScreenshot(text: self.wechatBusinessWithdrawalRightAfter, capturedAt: self.at(13, 2)) }
         let inputs = [("收款", receipt), ("提现", withdrawal), ("卡上", bankSide)]
         for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
@@ -1138,6 +1142,10 @@ final class ScreenshotTests: XCTestCase {
             let cardRows = try await backend.records(accountID: card.id).map(\.record)
             XCTAssertEqual(wechatRows.count, 2, "\(label)：微信这边收款、提现各一笔", file: file, line: line)
             XCTAssertEqual(cardRows.count, 1, "\(label)：卡上一笔", file: file, line: line)
+            if let cardRow = cardRows.first {
+                let sources = try await backend.recordDetail(id: cardRow.id).evidence.count
+                XCTAssertEqual(sources, cardSources, "\(label)：卡上那几条都合在卡上这一笔", file: file, line: line)
+            }
             let income = wechatRows.first { $0.direction == .inflow }
             XCTAssertEqual(income?.kind, .income, "\(label)：收款还是微信的收入，没被合到卡上", file: file, line: line)
             XCTAssertEqual(income?.amountMinor, 650_00, file: file, line: line)
@@ -1165,6 +1173,59 @@ final class ScreenshotTests: XCTestCase {
         try await checkBusinessReceiptThenWithdrawal { backend in
             _ = try await backend.ingestScreenshot(text: self.ccbWithdrawalArrivalPage, capturedAt: self.at(13, 3))
         }
+    }
+
+    /// 聊天里点开顾客转来的钱（照真机 12-18 的版式，数字是编的）：写的是「资金将存入经营账户」，不是「已存入」
+    let wechatBusinessTransferReceipt = """
+    13:01
+    你已收款，资金将存入经营账户
+    ¥650.00
+    经营账户余额
+    转账时间  2026年10月24日 13:00:12
+    收款时间  2026年10月24日 13:00:30
+    经营账户收款统计
+    该顾客消费次数  累计金额
+    2次（新顾客）  ¥120.00
+    账单详情
+    """
+
+    /// 建设银行 App 的推送：只写了收入，没写财付通、提现
+    func ccbArrivalPush(_ backend: LedgerBackend) async throws {
+        _ = try await backend.ingest(IngestRequest(
+            text: "动账提醒\n您尾号0005的储蓄账户10月24日13时01分收入人民币650.00元。点击查看>>", source: .auto, receivedAt: at(13, 1, 30)
+        ))
+    }
+
+    /// 用户 12-18 报的：卡上的入账通知被合进了这页记的微信收入（还改到了卡上），提现就配不上了
+    func testWillBeSavedToBusinessAccountStatesTheWallet() async throws {
+        let reading = ScreenshotParser.parse(wechatBusinessTransferReceipt, referenceDate: now, calendar: calendar)
+        XCTAssertTrue(reading.methodStated, "「资金将存入经营账户」写明了钱进了哪里")
+        XCTAssertEqual(reading.methodName, "经营账户")
+        XCTAssertEqual(reading.message.events.first?.draft.kind, .income)
+        try await checkBusinessReceiptThenWithdrawal(receipt: wechatBusinessTransferReceipt, bankSide: ccbArrivalPush)
+    }
+
+    /// 建设银行的动账详情有的写「您尾号为0005储蓄账户」，中间没有「的」（用户 12-18）：还是自己的卡，不当成微信的页面
+    func testBankPageWithoutDeStillNamesTheOwnCard() async throws {
+        let page = ccbWithdrawalArrivalPage
+            .replacingOccurrences(of: "您尾号为0005的储蓄账户", with: "您尾号为0005储蓄账户")
+            .replacingOccurrences(of: "账户查询  明细查询  零钱理财  更多\n", with: "")
+        let draft = try XCTUnwrap(ScreenshotParser.parse(page, referenceDate: now, calendar: calendar).message.events.first?.draft)
+        XCTAssertEqual(draft.cardTail, "0005")
+        XCTAssertNil(draft.walletHint, "「财付通」是交易对象，不是微信的页面")
+        XCTAssertEqual(draft.kind, .transferIn, "财付通提现到卡是转入")
+        // 照用户那天的顺序和样子：收款截图、提现截图、卡上的推送，再截一张卡上的动账详情
+        try await checkBusinessReceiptThenWithdrawal(receipt: wechatBusinessTransferReceipt, cardSources: 2) { backend in
+            try await self.ccbArrivalPush(backend)
+            _ = try await backend.ingestScreenshot(text: page, capturedAt: self.at(13, 3))
+        }
+    }
+
+    /// 收到钱的截图没写钱进了哪里，也只会是钱包里的钱：不和卡上同样多的入账合成一笔（付款、退款才可能是卡上那笔）
+    func testReceivedMoneyScreenshotNeverMergesWithACardInflow() async throws {
+        let unstated = wechatBusinessTransferReceipt.replacingOccurrences(of: "你已收款，资金将存入经营账户", with: "你已收款")
+        XCTAssertFalse(ScreenshotParser.parse(unstated, referenceDate: now, calendar: calendar).methodStated)
+        try await checkBusinessReceiptThenWithdrawal(receipt: unstated, bankSide: ccbArrivalPush)
     }
 
     func testPlainTransferPageGoesToWechat() async throws {

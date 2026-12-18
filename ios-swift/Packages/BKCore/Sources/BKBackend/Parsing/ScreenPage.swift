@@ -121,8 +121,8 @@ enum BankPage {
     /// 表里全部标签的写法（认「同一种页面」用，`ScreenKind`）
     static var labelNames: [String] { names.values.flatMap { $0 } }
 
-    /// 「您尾号为1234的储蓄账户」「尾号1234的信用卡」
-    private static let ownTailPhrase = Rx(#"尾号(?:为|是)?\s*(\d{4})\s*的\s*\p{Han}{0,4}?(?:账户|卡)"#)
+    /// 「您尾号为1234的储蓄账户」「尾号1234的信用卡」；建设银行有的不写「的」：「您尾号为1234储蓄账户」（用户 12-18）
+    private static let ownTailPhrase = Rx(#"尾号(?:为|是)?\s*(\d{4})\s*的?\s*\p{Han}{0,4}?(?:账户|卡)"#)
     /// 像卡号、账号的一串：至少 8 位，中间可以有 * 遮住的，最后 4 位是数字（「5212 **** **** 1234」「887*****5678」）
     private static let cardNumber = Rx(#"\d[\d*＊•xX]{3,}\d{4}(?!\d)"#)
     private static let bracketTail = Rx(#"[(（](\d{4})[)）]"#)

@@ -1234,7 +1234,7 @@ struct IngestEngine {
     }
 
     /// 截图和银行通知（或者同一笔的另一张截图）是不是同一笔：金额、币种、方向、状态一样，时间对得上，在同一个账户；
-    /// 或者一边是没写用什么付的截图（记到了猜的钱包），另一边是卡。只有一笔对得上才算；几笔都像时照常处理。
+    /// 或者一边是没写用什么付的截图（记到了猜的钱包），另一边是卡，只算付款、退款：收到钱的截图钱只在钱包里。只有一笔对得上才算；几笔都像时照常处理。
     /// 手动记的不在这里合并，照常问是不是同一笔
     func screenshotTwin(of record: LedgerRecord, accounts: [Account], assumedAccount: Bool) throws -> LedgerRecord? {
         let window: TimeInterval = 10 * 60
@@ -1247,6 +1247,10 @@ struct IngestEngine {
         func kindOf(_ id: String) -> CardType? { accounts.first { $0.id == id }?.cardType }
         let matches = try candidates.filter { other in
             if other.accountID != record.accountID {
+                // 收到钱的截图（收款、转账收款、红包、商家转账）没写钱进了哪里，钱也只会在钱包里，不是卡上同样多的那笔入账；
+                // 付款、退款才可能是用卡付的、退回卡上的（用户 12-18：经营账户收款被合进了卡上提现到账的通知）
+                let shot = record.source == .screenshot ? record : other
+                guard shot.direction == .outflow || shot.kind == .refund || shot.kind == .reversal else { return false }
                 if record.source == .screenshot {
                     guard assumedAccount, kindOf(record.accountID) == .wallet, kindOf(other.accountID)?.isCard == true else { return false }
                 } else {

@@ -1080,6 +1080,93 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(kind("示例便利店\n+12.00\n当前状态  已全额退款\n退款时间  2026年10月24日 15:00:00\n退款方式  退回零钱"), .refund)
     }
 
+    // MARK: 经营码收一笔、马上把同样多的钱提现到卡（用户 12-18 问：微信的收入和卡上的入账会不会被合成一笔）
+
+    /// 经营码收款的明细（照真机的版式：标题「经营收款-来自…」、收款方式「经营码收款」），收款时间和下面的提现只差一分钟
+    let wechatBusinessCodeReceipt = """
+    13:01
+    <  全部收款明细
+    经营收款-来自示例顾客
+    +650.00
+    收款店铺  示例小店
+    收款方式  经营码收款
+    当前状态  已存入经营账户
+    收款时间  2026年10月24日 13:00:12
+    收款单号  1000000000202610240000000008
+    联系顾客  退款  帮助中心
+    """
+
+    /// 收款一分钟后提现同样多的钱到建设银行(0005)
+    var wechatBusinessWithdrawalRightAfter: String {
+        wechatBusinessWithdrawal.replacingOccurrences(of: "13:00:02", with: "13:01:02").replacingOccurrences(of: "13:00:04", with: "13:01:04")
+    }
+
+    /// 卡上那笔：建设银行 App 的动账详情（版式照真实的，数字是编的）
+    let ccbWithdrawalArrivalPage = """
+    13:03
+    详情
+    收入
+    ¥+650.00
+    您尾号为0005的储蓄账户最新交易提醒：
+    交易币种：  人民币
+    交易时间：  2026/10/24 13:01:20
+    交易类型：  收入
+    交易金额：  650.00
+    交易对象：  财付通支付科技有限公司
+    交易摘要：  财付通提现
+    可用余额：  1650.00
+    账户查询  明细查询  零钱理财  更多
+    """
+
+    /// 三条（收款截图、提现截图、卡上那笔）按每一种先后顺序交进去，结果都一样：
+    /// 收款是微信这边的收入，不和卡上同样多的入账合成一笔；提现和卡上那笔配成转帐；这个月收入只算收款那一笔
+    func checkBusinessReceiptThenWithdrawal(bankSide: @escaping (LedgerBackend) async throws -> Void,file: StaticString = #filePath, line: UInt = #line) async throws {
+        let receipt: (LedgerBackend) async throws -> Void = { _ = try await $0.ingestScreenshot(text: self.wechatBusinessCodeReceipt, capturedAt: self.at(13, 1)) }
+        let withdrawal: (LedgerBackend) async throws -> Void = { _ = try await $0.ingestScreenshot(text: self.wechatBusinessWithdrawalRightAfter, capturedAt: self.at(13, 2)) }
+        let inputs = [("收款", receipt), ("提现", withdrawal), ("卡上", bankSide)]
+        for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+            let label = order.map { inputs[$0].0 }.joined(separator: "→")
+            let backend = try makeBackend()
+            let wechat = try await addWechat(backend)
+            try await addAlipay(backend)
+            let card = try await addCard(backend, last4: "0005", bank: "ccb", bankName: "建设银行")
+            for index in order { try await inputs[index].1(backend) }
+
+            let pending = try await backend.openPendingItems()
+            XCTAssertEqual(pending.count, 0, "\(label)：不进待处理", file: file, line: line)
+            let wechatRows = try await backend.records(accountID: wechat.id).map(\.record)
+            let cardRows = try await backend.records(accountID: card.id).map(\.record)
+            XCTAssertEqual(wechatRows.count, 2, "\(label)：微信这边收款、提现各一笔", file: file, line: line)
+            XCTAssertEqual(cardRows.count, 1, "\(label)：卡上一笔", file: file, line: line)
+            let income = wechatRows.first { $0.direction == .inflow }
+            XCTAssertEqual(income?.kind, .income, "\(label)：收款还是微信的收入，没被合到卡上", file: file, line: line)
+            XCTAssertEqual(income?.amountMinor, 650_00, file: file, line: line)
+            XCTAssertNil(income?.transferGroupID, "\(label)：收款不算转帐", file: file, line: line)
+            let out = wechatRows.first { $0.direction == .outflow }
+            XCTAssertEqual(out?.kind, .transferOut, "\(label)：提现是转出", file: file, line: line)
+            XCTAssertNotNil(out?.transferGroupID, "\(label)：提现配上了卡上那笔", file: file, line: line)
+            XCTAssertEqual(cardRows.first?.transferGroupID, out?.transferGroupID, "\(label)：卡上那笔和提现是一组转帐", file: file, line: line)
+            let stats = try await backend.monthStats(year: 2026, month: 10)
+            let cny = try XCTUnwrap(stats.currencies.first, file: file, line: line)
+            XCTAssertEqual(cny.incomeMinor, 650_00, "\(label)：收入只算收款那一笔", file: file, line: line)
+            XCTAssertEqual(cny.expenseMinor, 0, "\(label)：提现不算支出", file: file, line: line)
+        }
+    }
+
+    func testBusinessCodeReceiptAndSameAmountWithdrawalStayApartWithBankSms() async throws {
+        try await checkBusinessReceiptThenWithdrawal { backend in
+            _ = try await backend.ingest(IngestRequest(
+                text: "您尾号0005的储蓄卡10月24日13时01分财付通提现收入人民币650.00元,活期余额1650.00元。[建设银行]", source: .auto, receivedAt: self.at(13, 1, 30)
+            ))
+        }
+    }
+
+    func testBusinessCodeReceiptAndSameAmountWithdrawalStayApartWithBankPage() async throws {
+        try await checkBusinessReceiptThenWithdrawal { backend in
+            _ = try await backend.ingestScreenshot(text: self.ccbWithdrawalArrivalPage, capturedAt: self.at(13, 3))
+        }
+    }
+
     func testPlainTransferPageGoesToWechat() async throws {
         let backend = try makeBackend()
         let wechat = try await addWechat(backend)

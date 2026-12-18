@@ -3,14 +3,15 @@ import BKModel
 import BKBackend
 
 /// 「我的 › 分类」：支出、收入、转帐三组。分类全由自己定：增加、删除、改名、换图标、排序，小类可以挪到别的大类下面。
-/// 删除时原来的记录回到待分类，记录不删。转帐和系统分类（手续费、扣息）自动记账要用，只能改名、换图标。
+/// 删除时原来的记录还记在这个分类上，分类只标成删除（ADR 0014 修订）。转帐和系统分类（手续费、扣息）自动记账要用，只能改名、换图标。
+/// 选分类时点「整理」推进来的也是这一页（`CategoryPickerActions`），在弹出页里拖的时候不让弹出页被拖下去关掉。
 ///
 /// 分类排成和记账页一样的格子（同一个 `CategoryGrid`）：点一下打开分类（只改名称和图标），有小类的先展开；
 /// 大类和小类两行最后一格是「添加」；长按拖动排顺序，小类拖到别的大类上就挪进去；拖到屏幕下方的删除图标上松手就删掉，不弹菜单。
 /// 都存进账本，记账页、通知、灵动岛跟着变
 struct CategoryManagerView: View {
     @Environment(LedgerStore.self) private var store
-    @State private var type: CategoryType = .expense
+    @State private var type: CategoryType
     @State private var adding: AddTarget?
     @State private var opened: String?
     @State private var arrangement = CategoryArrangement()
@@ -19,6 +20,11 @@ struct CategoryManagerView: View {
     struct AddTarget: Identifiable {
         let parentID: String?
         var id: String { parentID ?? "" }
+    }
+
+    /// `type`：先看哪一组（选分类时点「整理」进来的，是这一笔的收入或支出）
+    init(type: CategoryType = .expense) {
+        _type = State(initialValue: type)
     }
 
     var body: some View {
@@ -39,6 +45,8 @@ struct CategoryManagerView: View {
         .navigationTitle("分类")
         // 拖动时列表不滚，浮起来的图标盖在整个列表上
         .scrollDisabled(arrangement.active)
+        // 从记账的弹出页推进来时：拖着往下走不能把弹出页拖下去关掉（在「我的」里不是弹出页，不起作用）
+        .interactiveDismissDisabled(arrangement.active)
         // 删除图标和浮起来的图标都盖在整个列表上
         .overlay {
             ZStack {
@@ -85,8 +93,9 @@ private struct CategoryForm: View {
     }
 }
 
-/// 一个分类：只改名称和图标（小类在分类页上排，删除是在分类页上拖到删除图标上）
-private struct CategoryDetailView: View {
+/// 一个分类：只改名称和图标（小类在分类页上排，删除是在分类页上拖到删除图标上，或者选分类时长按）。
+/// 选分类时长按「改名称和图标」推进来的也是这一页
+struct CategoryDetailView: View {
     let categoryID: String
 
     @Environment(LedgerStore.self) private var store
@@ -138,6 +147,8 @@ private struct CategoryDetailView: View {
 struct NewCategorySheet: View {
     let type: CategoryType
     let parentID: String?
+    /// 加好了：选分类时拿来直接选上
+    var added: ((LedgerCategory) -> Void)? = nil
 
     @Environment(LedgerStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -167,7 +178,8 @@ struct NewCategorySheet: View {
 
     private func save() async {
         do {
-            try await store.addCategory(CategoryDraft(type: type, parentID: parentID, name: name, symbol: symbol))
+            let category = try await store.addCategory(CategoryDraft(type: type, parentID: parentID, name: name, symbol: symbol))
+            added?(category)
             dismiss()
         } catch {
             errorText = error.localizedDescription

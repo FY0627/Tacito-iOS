@@ -21,6 +21,8 @@ struct RecordEditor: View {
     @State private var amountText: String
     @State private var currency: CurrencyCode?
     @State private var categoryID: String?
+    /// 选分类时就地加、改、删、整理分类
+    @State private var categoryActions = CategoryPickerActions()
     @State private var accountID: String
     @State private var counterparty: String
     @State private var time: Date
@@ -218,8 +220,10 @@ struct RecordEditor: View {
                     }
                 }
                 if type != .transfer {
-                    Section("分类") {
-                        CategoryGrid(type: CategoryType(type), selected: categoryID) { categoryID = $0 }
+                    Section {
+                        CategoryGrid(type: CategoryType(type), selected: categoryID, actions: categoryActions) { categoryID = $0 }
+                    } header: {
+                        CategoryPickerHeader(type: CategoryType(type), actions: categoryActions)
                     }
                 }
                 Section("备注") {
@@ -233,6 +237,7 @@ struct RecordEditor: View {
                 }
             }
             .inputProblemAlert($problem)
+            .categoryPickerActions(categoryActions, type: CategoryType(type), selected: $categoryID)
             .navigationTitle("编辑流水")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

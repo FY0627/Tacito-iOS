@@ -4723,6 +4723,28 @@
         }
       }
     },
+    "删除这个分类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Category"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除这个分类"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刪除這個分類"
+          }
+        }
+      }
+    },
     "删除这个模板" : {
       "localizations" : {
         "en" : {
@@ -12045,6 +12067,28 @@
         }
       }
     },
+    "改名称和图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Name & Icon"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改名称和图标"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改名稱和圖示"
+          }
+        }
+      }
+    },
     "效果演示" : {
       "localizations" : {
         "en" : {
@@ -12129,6 +12173,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "整筆訂單"
+          }
+        }
+      }
+    },
+    "整理" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organize"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "整理"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "整理"
           }
         }
       }

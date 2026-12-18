@@ -18,6 +18,8 @@ struct AddRecordView: View {
     @State private var amountText = ""
     @State private var currency: CurrencyCode? = ExchangeRateStore.primaryCurrency
     @State private var categoryID: String?
+    /// 选分类时就地加、改、删、整理分类
+    @State private var categoryActions = CategoryPickerActions()
     @State private var note = ""
     @State private var accountID: String?
     @State private var toAccountID: String?
@@ -145,8 +147,10 @@ struct AddRecordView: View {
                     }
                 }
                 if type != .transfer {
-                    Section("分类") {
-                        CategoryGrid(type: CategoryType(type), selected: categoryID) { categoryID = $0 }
+                    Section {
+                        CategoryGrid(type: CategoryType(type), selected: categoryID, actions: categoryActions) { categoryID = $0 }
+                    } header: {
+                        CategoryPickerHeader(type: CategoryType(type), actions: categoryActions)
                     }
                 }
                 Section("备注") {
@@ -161,6 +165,7 @@ struct AddRecordView: View {
                 }
             }
             .inputProblemAlert($problem)
+            .categoryPickerActions(categoryActions, type: CategoryType(type), selected: $categoryID)
             .navigationTitle("记一笔")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

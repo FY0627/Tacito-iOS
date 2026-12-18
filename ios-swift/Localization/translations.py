@@ -996,3 +996,31 @@ t("日志读取失败", "日誌讀取失敗", "Couldn’t Read Log")
 t("日志暂时无法读取", "日誌暫時無法讀取", "Log Temporarily Unavailable")
 t("日志导出失败", "日誌匯出失敗", "Couldn’t Export Log")
 t("不记（朝朝宝转入转出，或点过「不记」的写法）", "略過（朝朝寶轉入轉出，或已選擇略過的格式）", "Skipped (cash management transfer or ignored template)")
+
+# MARK: 搬旧账（导入别家的文件、导出给钱迹）：原来只写进了 Localizable.xcstrings，补到这里（12-18），重新生成时不丢
+
+t("Tacito 给钱迹 %@.csv", "Tacito 給錢跡 %@.csv", "Tacito for Qianji %@.csv")
+t("Tacito 里可能记过", "Tacito 裡可能記過", "May already be in Tacito")
+t("不能导入", "不能匯入", "Can’t Import")
+t("余额变更", "餘額變更", "Balance Adjustment")
+t("导入 %lld 笔，共 %lld 笔", "匯入 %lld 筆，共 %lld 筆", "Import %lld of %lld")
+t("导入了 %lld 笔", "匯入了 %lld 筆", P("Imported %lld transaction", "Imported %lld transactions"))
+t("导入过的流水", "匯入過的明細", "Already Imported")
+t("开始用 Tacito 以后", "開始用 Tacito 以後", "Since You Started Tacito")
+t("整理账户", "整理帳戶", "Review Accounts")
+t("新的分类", "新的分類", "New Categories")
+t("新的流水", "新的明細", "New Transactions")
+t("日期", "日期", "Dates")
+t("没导出的转账", "沒匯出的轉帳", "Transfers Not Exported")
+t("没有能导入的流水", "沒有能匯入的明細", "No transactions to import")
+t("现在的余额", "現在的餘額", "Current Balance")
+t("给哪个 App", "給哪個 App", "Export For")
+t("认不出这个文件", "認不出這個檔案", "This file isn’t recognized")
+t("转账", "轉帳", "Transfer")
+t("这个文件太大了", "這個檔案太大了", "This file is too large")
+
+# MARK: 选分类时管理分类（计划 manage-categories-in-picker）
+
+t("整理", "整理", "Organize")
+t("改名称和图标", "更改名稱和圖示", "Edit Name & Icon")
+t("删除这个分类", "刪除這個分類", "Delete Category")

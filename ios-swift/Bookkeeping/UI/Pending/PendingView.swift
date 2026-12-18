@@ -383,6 +383,8 @@ struct CategorizeForm: View {
     @Environment(\.dismiss) private var dismiss
     @State private var note = ""
     @State private var categoryID: String?
+    /// 选分类时就地加、改、删、整理分类
+    @State private var categoryActions = CategoryPickerActions()
     @State private var busy = false
     @State private var errorText: String?
 
@@ -423,14 +425,17 @@ struct CategorizeForm: View {
                     SuggestedCategories(categories: suggested, selected: categoryID) { categoryID = $0 }
                 }
             }
-            Section("分类") {
-                CategoryGrid(type: CategoryType(row.entryType), selected: categoryID, expandsSelected: true) { categoryID = $0 }
+            Section {
+                CategoryGrid(type: CategoryType(row.entryType), selected: categoryID, expandsSelected: true, actions: categoryActions) { categoryID = $0 }
+            } header: {
+                CategoryPickerHeader(type: CategoryType(row.entryType), actions: categoryActions)
             }
             if let errorText {
                 Section { Text(errorText).foregroundStyle(.red) }
             }
         }
         .disabled(busy)
+        .categoryPickerActions(categoryActions, type: CategoryType(row.entryType), selected: $categoryID)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -4,6 +4,7 @@ import BKModel
 
 /// 选分类：大类排成格子，点一下就选上；有小类的大类名称旁有个小箭头，点它也先选上大类，同时在下面展开小类
 /// （第一格是「不细分」，就记在大类上）。待分类、编辑流水、手动记一笔共用。
+/// 给了 `actions` 时就地管理分类（用户 12-18）：两行最后一格「添加」，能放小类的大类没有小类也能展开；长按一个分类改名称和图标、删除。
 ///
 /// 放在列表的一个分组里：大类格子是一行，展开的小类是下一行（中间是列表的分隔线）。
 /// 展开时是分组的框往下变大、多出一行，大类那一行不变，图标不会重新排一遍。
@@ -22,6 +23,8 @@ struct CategoryGrid: View {
     var arrangement: CategoryArrangement?
     /// 「我的 › 分类」：格子最后的「添加」，参数是要加到哪个大类下面（nil 是加大类）；nil 时没有这一格
     var add: ((String?) -> Void)?
+    /// 选分类时就地管理分类（`CategoryPickerActions`）：「添加」和长按菜单；nil 时只能选
+    var actions: CategoryPickerActions?
     /// 选分类时是选上；「我的 › 分类」里是打开这个分类
     let pick: (String) -> Void
 
@@ -58,19 +61,20 @@ struct CategoryGrid: View {
         let selectedTop = tree.topLevel(selected)?.id
         let tops = nodes.map(\.id)
         let holders = Set(nodes.filter { !$0.category.locked }.map(\.id))
-        let addsTop = add != nil && type != .transfer
+        let adds = adder
+        let addsTop = adds != nil && type != .transfer
         let topCount = tops.count + (addsTop ? 1 : 0)
         let topLevel = Level(parentID: nil, ids: tops, tops: tops, holders: holders, cellCount: topCount, topCount: topCount)
         // 「我的 › 分类」：能放小类的大类没有小类也能展开，展开那一行有「添加」
         let topCells = nodes.map {
             Cell(
                 id: $0.id, name: $0.category.localizedName, symbol: $0.category.symbol,
-                hasChildren: !$0.children.isEmpty || (add != nil && holders.contains($0.id))
+                hasChildren: !$0.children.isEmpty || (adds != nil && holders.contains($0.id))
             )
         }
-        grid(topCells, adding: addsTop ? { add?(nil) } : nil) { cell in
+        grid(topCells, adding: addsTop ? { adds?(nil) } : nil) { cell in
             if arrangement == nil {
-                button(cell, isSelected: selectedTop == cell.id) { tap(cell, selectedTop: selectedTop) }
+                button(cell, isSelected: selectedTop == cell.id, manages: true) { tap(cell, selectedTop: selectedTop) }
             } else {
                 arrangedCell(cell, level: topLevel, isSelected: expanded == cell.id) { openOrExpand(cell) }
             }
@@ -98,7 +102,7 @@ struct CategoryGrid: View {
         }
         if let node = nodes.first(where: { $0.id == expanded }) {
             let children = arranged(node.children, key: node.id).filter { $0.id != arrangement?.leaving }
-            let addsChild = add != nil && holders.contains(node.id)
+            let addsChild = adds != nil && holders.contains(node.id)
             let childLevel = Level(
                 parentID: node.id, ids: children.map(\.id), tops: tops, holders: holders,
                 cellCount: children.count + 1 + (addsChild ? 1 : 0), topCount: topCount
@@ -107,9 +111,10 @@ struct CategoryGrid: View {
                 Text(L("\(node.category.localizedName)的小类")).font(.footnote).foregroundStyle(.secondary)
                 let first = Cell(id: node.id, name: arrangement == nil ? L("不细分") : node.category.localizedName, symbol: node.category.symbol)
                 let cells = [first] + children.map { Cell(id: $0.id, name: $0.localizedName, symbol: $0.symbol) }
-                grid(cells, adding: addsChild ? { add?(node.id) } : nil) { cell in
+                grid(cells, adding: addsChild ? { adds?(node.id) } : nil) { cell in
                     if arrangement == nil {
-                        button(cell, isSelected: selected == cell.id) {
+                        // 「不细分」就是大类自己，长按菜单在上面那一格
+                        button(cell, isSelected: selected == cell.id, manages: cell.id != node.id) {
                             withAnimation(.snappy(duration: 0.25)) { pick(cell.id) }
                         }
                     } else if cell.id == node.id {
@@ -164,14 +169,50 @@ struct CategoryGrid: View {
         }
     }
 
-    private func button(_ cell: Cell, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    /// 「添加」那一格点了做什么：「我的 › 分类」给的 `add`，或者选分类时交给 `actions` 弹出添加页
+    private var adder: ((String?) -> Void)? {
+        if let add { return add }
+        guard arrangement == nil, let actions else { return nil }
+        return { actions.adding = CategoryManagerView.AddTarget(parentID: $0) }
+    }
+
+    /// 选分类的一格：点一下选上；`manages` 且给了 `actions` 时长按弹出菜单
+    @ViewBuilder
+    private func button(_ cell: Cell, isSelected: Bool, manages: Bool, action: @escaping () -> Void) -> some View {
+        let face = Button(action: action) {
             CategoryCell(name: cell.name, symbol: cell.symbol, isSelected: isSelected, hasChildren: cell.hasChildren, expanded: expanded == cell.id)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(cell.name)
         .accessibilityHint(Text(cell.hasChildren ? "展开小类" : ""))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        if manages, let actions {
+            face.contextMenu { menu(cell.id, actions: actions) }
+        } else {
+            face
+        }
+    }
+
+    /// 选分类时长按一个分类：改名称和图标；不是系统分类的还能删，确认一行「删除后不能恢复」（跟删流水一样）。
+    /// 删掉时原来的流水还记在它上面（`deleteCategory`），大类连它的小类一起删
+    @ViewBuilder
+    private func menu(_ id: String, actions: CategoryPickerActions) -> some View {
+        Button("改名称和图标", systemImage: "pencil") { actions.editing = id }
+        if store.categoryTree.category(id)?.locked == false {
+            Menu("删除", systemImage: "trash") {
+                Section("删除后不能恢复") {
+                    Button("删除这个分类", systemImage: "trash", role: .destructive) {
+                        Task {
+                            do {
+                                try await store.deleteCategory(id: id, moveRecordsTo: nil)
+                            } catch {
+                                actions.failure = error.localizedDescription
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // MARK: 「我的 › 分类」长按拖动

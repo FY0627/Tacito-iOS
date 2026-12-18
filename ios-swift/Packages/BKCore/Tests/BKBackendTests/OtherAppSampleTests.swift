@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import BKBackend
+import BKModel
 
 /// 用户从别家 App 导出的真样本（计划 R02、R04、R05 的验收）。样本只在本机：工作区根目录的 `import-samples/<App 名>/`，
 /// 哪个仓库都不进；`check-local.sh` 看到有就挂进来，设 `OTHER_APP_SAMPLES_DIR`。没有就跳过。
@@ -78,6 +79,32 @@ final class OtherAppSampleTests: XCTestCase {
                 got[account.name] = (balances[account.id]?.items.first?.ledgerDerivedMinor ?? 0) + (opening[account.name] ?? 0)
             }
             XCTAssertEqual(got, ["现金": 47_750, "测试储蓄卡": 484_331, "支付宝": 96_400, "微信": 69_600, "测试信用卡": 3_990, "未选账户": 6_666])
+        }
+    }
+
+    /// 真机 K4：空账本加一个微信账户，手动记一笔，再选钱迹的样本。文件里金额、方向一样，前后 24 小时以内的那笔标「可能记过」、不勾，
+    /// 不管它比手动这笔早还是晚
+    func testQianjiSampleFlagsWhatWasRecordedByHand() async throws {
+        let calendar = ParserSampleTests.calendar
+        func at(_ day: Int, _ hour: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))! }
+        let cases: [(type: EntryType, amount: Int64, time: Date, flagged: String)] = [
+            (.income, 888_888, at(17, 9), "工资"),
+            (.income, 888_888, at(17, 22), "工资"),
+            (.expense, 4_00, at(18, 10), "交通"),
+        ]
+        for url in try files("钱迹") where url.pathExtension == "xlsx" {
+            for c in cases {
+                let now = at(18, 12)
+                let backend = try LedgerBackend.inMemory(calendar: calendar, clock: { now })
+                let wechat = try await backend.addAccount(.pocket(name: "微信", type: .wallet, currency: .cny, paletteID: "ocean"))
+                try await backend.addRecord(ManualEntry(type: c.type, accountID: wechat.id, amountMinor: c.amount, currency: .cny, time: c.time))
+                guard case .otherApp(let preview) = try await backend.inspectImport(try Data(contentsOf: url), currency: .cny) else {
+                    return XCTFail("没认出 \(url.lastPathComponent)")
+                }
+                let flagged = preview.later.filter { $0.possibleDuplicate != nil }.map(\.entry.group)
+                XCTAssertEqual(flagged, [c.flagged], "\(c.type) \(c.amount) \(c.time)")
+                XCTAssertEqual(preview.summary.imported + preview.later.count, 13, "\(c.time)")
+            }
         }
     }
 

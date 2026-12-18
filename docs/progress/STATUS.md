@@ -2,6 +2,12 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-18：搬旧账真机 K1–K7，K4 补漏
+
+- 用户在手机上走了 K1–K7：K1、K2、K3、K5、K6、K7 过了（K6 在钱迹里用模板导入我们导出的 CSV，笔数、金额、分类、账户对，中文不乱码，UTF-8 带 BOM 就行，不用改 GBK）。真机清单标上了。
+- K4 没过：空账本加一个微信账户、手动记一笔，再导钱迹的 xlsx，没有标「可能记过」的。原因：手动那笔的时间比文件里那笔晚，文件里的就早于「开始用 Tacito」，直接导了，不比对，会记重。本次提交改 `OtherAppLater`：早于开始 24 小时以内、Tacito 里金额和方向一样的也列进「开始用 Tacito 以后」那一页，默认不勾；对不上的照常导。新加 `OtherAppLaterTests.testFlagsEntriesJustBeforeTheStart`，和拿钱迹样本照用户做法跑的 `OtherAppSampleTests.testQianjiSampleFlagsWhatWasRecordedByHand`（改前记得晚的两种情况没标出来，改后都标了）。`check-local.sh` 过了（BKBackendTests 569 个，跳过 1 个）。计划 R10、ADR 0032 补了一句。
+- 没验证：App 编译（只改了 BKCore，推上去 CI 才跑）；K4 要用户在手机上再测一次。R10 那个问题（手动取消勾、Tacito 里又没有像它的，下次再导又勾上）用户还没回。下一步：用户重测 K4。
+
 ## 2026-12-18：搬旧账 R09 文档，R01–R10 做完
 
 - 本次提交做了 R09：新加 [ADR 0032](../decisions/0032-ios-swift-other-apps-import-export.md)（这次和撤回的 0029 哪里不一样：只读记账 App 导出的表格和数据库，不读 PDF、不认字、不对账；解压用自己写的，不加依赖；.db 只读）；[screens.md](../product/screens.md) 编进 S5 导入数据、S6 导出数据和它们的动作、流程 L6、L7；[真机清单](../guides/ios-swift-device-checklist.md)加 K1–K7；[样本清单](../guides/other-apps-samples.md)写上做了哪两家；计划改成已完成，理解文档、INDEX 跟着改。只改了文档，没跑 `check-local.sh`。

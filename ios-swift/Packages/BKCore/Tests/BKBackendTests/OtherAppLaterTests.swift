@@ -90,6 +90,23 @@ final class OtherAppLaterTests: XCTestCase {
         XCTAssertEqual(found.later.filter(\.checkedByDefault).compactMap(\.entry.originalID).sorted(), ["amount", "direction", "imported", "late"])
     }
 
+    /// 真机 K4：手动记的第一笔比别家记的时间晚一点。开始以前 24 小时以内、Tacito 里可能记过的也列出来、不勾；别的照常导
+    func testFlagsEntriesJustBeforeTheStart() async throws {
+        let backend = try makeBackend()
+        try await startUsing(backend, at: start, 50_00)
+        let ledger = ForeignLedger(app: .qianji, entries: [
+            entry("dup", at: start.addingTimeInterval(-3600), 50_00),
+            entry("other", at: start.addingTimeInterval(-3600), 60_00),
+            entry("edge", at: start.addingTimeInterval(-day), 50_00),
+            entry("far", at: start.addingTimeInterval(-day - 1), 50_00),
+        ])
+        let found = try await preview(backend, ledger)
+        XCTAssertEqual(found.later.compactMap(\.entry.originalID), ["dup", "edge"])
+        XCTAssertEqual(found.later.first?.possibleDuplicate?.time, start)
+        XCTAssertFalse(found.later.contains(where: \.checkedByDefault))
+        XCTAssertEqual(found.summary.imported, 2, "对不上的、早过 24 小时的照常导")
+    }
+
     func testTransfersMatchTransfers() async throws {
         let backend = try makeBackend()
         let cash = try await startUsing(backend, at: start, 1)

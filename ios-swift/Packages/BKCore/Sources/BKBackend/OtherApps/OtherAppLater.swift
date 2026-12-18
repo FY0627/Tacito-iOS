@@ -38,16 +38,18 @@ public struct PossibleDuplicate: Hashable, Sendable {
 }
 
 /// 「开始用 Tacito」= Tacito 里最早一笔来源不是「导入」的流水的时间。文件里早于它的照常导；
-/// 晚于（含）它、还没导过的列出来，Tacito 里可能记过的默认不勾。没勾的不记编号，再导还会列出来
+/// 晚于（含）它、还没导过的列出来，Tacito 里可能记过的默认不勾。早于它 24 小时以内、Tacito 里可能记过的也列出来、不勾
+/// （手动记的第一笔常比别家记的时间晚一点，真机 K4）。没勾的不记编号，再导还会列出来
 enum OtherAppLater {
     /// 前后多久以内算「可能记过」
     static let window: TimeInterval = 24 * 3600
 
     static func find(_ db: SQLiteConnection, ledger: ForeignLedger, currency: CurrencyCode) throws -> (startedAt: Date?, later: [LaterEntry]) {
         guard let start = try RecordDAO.earliestNotImported(db) else { return (nil, []) }
+        let earliest = start.addingTimeInterval(-window)
         var later: [LaterEntry] = []
         var byFingerprint: [String: Int] = [:]
-        for (index, entry) in ledger.entries.enumerated() where entry.time >= start && importable(entry) {
+        for (index, entry) in ledger.entries.enumerated() where entry.time >= earliest && importable(entry) {
             if let id = entry.originalID {
                 let fingerprint = OtherAppImport.fingerprint(app: ledger.app, originalID: id)
                 if let first = byFingerprint[fingerprint] {
@@ -78,7 +80,8 @@ enum OtherAppLater {
                 )
             }
         }
-        return (start, later)
+        // 开始以前的那几笔只留 Tacito 里可能记过的，别的（连同同一编号又出现的）照常导
+        return (start, later.filter { $0.entry.time >= start || $0.possibleDuplicate != nil })
     }
 
     /// 导得进去的（金额大于 0，转账两边是两个账户）；导不进去的照常交给导入列出来

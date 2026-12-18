@@ -116,24 +116,36 @@ final class LedgerTypeTests: XCTestCase {
         XCTAssertEqual(cny.expenseCategories.first { $0.categoryID == clothes.id }?.amountMinor, 59_00)
     }
 
-    /// 首页每天的支出：按天分，减去退款，不算收入和转帐，没有支出的天不在结果里
-    func testDailyExpensesGroupByDay() async throws {
+    /// 首页每天的结余：按天分，收入减支出（支出减去退款），不算转帐；只有转帐的天不在结果里，收支相抵的天是 0（用户 12-18）
+    func testDailyBalancesGroupByDay() async throws {
         let backend = try makeBackend()
         let cash = try await backend.addAccount(.pocket(name: "现金", type: .cash, currency: .cny, paletteID: "ocean"))
         let wallet = try await backend.addAccount(.pocket(name: "零钱", type: .wallet, currency: .cny, paletteID: "ocean"))
-        let earlier = now.addingTimeInterval(-2 * 86_400)
+        let calendar = ParserSampleTests.calendar
+        let today = calendar.startOfDay(for: now)
+        func day(_ offset: Int) -> Date { now.addingTimeInterval(Double(offset) * 86_400) }
+        // 今天：支出 30 + 24、退款 4、收入 10 → 结余 -40
         try await backend.addRecord(ManualEntry(type: .expense, accountID: cash.id, amountMinor: 30_00, currency: .cny, time: now))
         try await backend.addRecord(ManualEntry(type: .expense, accountID: cash.id, amountMinor: 24_00, currency: .cny, time: now))
         try await backend.addRecord(ManualEntry(type: .expense, accountID: cash.id, amountMinor: 4_00, currency: .cny, isRefund: true, time: now))
-        try await backend.addRecord(ManualEntry(type: .income, accountID: cash.id, amountMinor: 500_00, currency: .cny, time: earlier))
-        try await backend.addRecord(ManualEntry(type: .transfer, accountID: cash.id, toAccountID: wallet.id, amountMinor: 80_00, currency: .cny, time: earlier))
+        try await backend.addRecord(ManualEntry(type: .income, accountID: wallet.id, amountMinor: 10_00, currency: .cny, time: now))
+        // 前天：收入 500，还转帐 80 → 结余 500
+        try await backend.addRecord(ManualEntry(type: .income, accountID: cash.id, amountMinor: 500_00, currency: .cny, time: day(-2)))
+        try await backend.addRecord(ManualEntry(type: .transfer, accountID: cash.id, toAccountID: wallet.id, amountMinor: 80_00, currency: .cny, time: day(-2)))
+        // 三天前：只有转帐 → 不写
+        try await backend.addRecord(ManualEntry(type: .transfer, accountID: wallet.id, toAccountID: cash.id, amountMinor: 20_00, currency: .cny, time: day(-3)))
+        // 四天前：收入 15、支出 15 → 0
+        try await backend.addRecord(ManualEntry(type: .income, accountID: cash.id, amountMinor: 15_00, currency: .cny, time: day(-4)))
+        try await backend.addRecord(ManualEntry(type: .expense, accountID: cash.id, amountMinor: 15_00, currency: .cny, time: day(-4)))
 
-        let calendar = ParserSampleTests.calendar
-        let today = calendar.startOfDay(for: now)
-        let days = try await backend.dailyExpenses(
+        let days = try await backend.dailyBalances(
             from: today.addingTimeInterval(-7 * 86_400), to: today.addingTimeInterval(86_400), convertTo: .cny
         )
-        XCTAssertEqual(days, [today: 50_00], "收入、转帐不算，退款减掉；那天只有收入和转帐的不写")
+        XCTAssertEqual(days, [
+            today: -40_00,
+            calendar.startOfDay(for: day(-2)): 500_00,
+            calendar.startOfDay(for: day(-4)): 0,
+        ], "收入减支出、退款减掉、转帐不算；只有转帐的那天不写，收支相抵的那天写 0")
     }
 
     /// 自己记的退款（或者通知没写商户、找不到唯一原交易的）可以手动关联到原交易，两边都能发起，也能取消

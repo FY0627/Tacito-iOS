@@ -38,8 +38,8 @@ struct ClassicHomeView: View {
     /// 点开的那一笔：弹出流水详情（待分类的是选分类）
     @State private var opened: RecordRow?
     @State private var swipe = RecordSwipeState()
-    /// 每天的支出（换算成主要币种），写在每天的分组标题右边；搜索结果不写（那是当天全部的，不是搜到的）
-    @State private var dayExpenses: [Date: Int64] = [:]
+    /// 每天的结余（换算成主要币种），写在每天的分组标题右边；搜索结果不写（那是当天全部的，不是搜到的）
+    @State private var dayBalances: [Date: Int64] = [:]
     @AppStorage(ExchangeRateStore.primaryKey) private var primaryCurrency = CurrencyCode.cny.rawValue
 
     /// 搜索框左边的「全部 / 支出 / 收入 / 转帐」
@@ -80,8 +80,8 @@ struct ClassicHomeView: View {
         var hasMore: Bool
     }
 
-    /// 每天的支出按这些重新算：翻到了更早的一天、数据变了、换了主要币种
-    struct DayExpensesKey: Equatable {
+    /// 每天的结余按这些重新算：翻到了更早的一天、数据变了、换了主要币种
+    struct DayBalancesKey: Equatable {
         var oldestDay: Date?
         var revision: Int
         var currency: String
@@ -154,13 +154,13 @@ struct ClassicHomeView: View {
             .task(id: SearchKey(text: trimmedQuery, scope: scope, revision: store.revision)) {
                 await search(SearchKey(text: trimmedQuery, scope: scope, revision: store.revision))
             }
-            .task(id: dayExpensesKey) {
-                guard let oldest = dayExpensesKey.oldestDay,
+            .task(id: dayBalancesKey) {
+                guard let oldest = dayBalancesKey.oldestDay,
                       let end = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date())) else {
-                    dayExpenses = [:]
+                    dayBalances = [:]
                     return
                 }
-                dayExpenses = await store.dailyExpenses(from: oldest, to: max(end, oldest))
+                dayBalances = await store.dailyBalances(from: oldest, to: max(end, oldest))
             }
         }
     }
@@ -204,21 +204,22 @@ struct ClassicHomeView: View {
         .recordSwipe(row, state: $swipe)
     }
 
-    /// 每天的分组标题：左边日期，右边当天支出（换算成主要币种，和本月支出一样算；当天没有支出不写）
+    /// 每天的分组标题：左边日期，右边当天结余（换算成主要币种，和卡片的结余一样算；颜色和日期一样是分组标题的灰色；
+    /// 当天只有转帐、没有收支的不写）。用户 12-18 从「支出」换成「结余」
     private func dayHeader(_ group: RecordDay) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(group.title)
             Spacer(minLength: 8)
-            if let expense = dayExpenses[group.day] {
-                Text(L("支出 \(Fmt.money(expense, CurrencyCode(primaryCurrency)))"))
+            if let balance = dayBalances[group.day] {
+                Text(L("结余 \(Fmt.money(balance, CurrencyCode(primaryCurrency)))"))
                     .monospacedDigit()
                     .lineLimit(1)
             }
         }
     }
 
-    private var dayExpensesKey: DayExpensesKey {
-        DayExpensesKey(
+    private var dayBalancesKey: DayBalancesKey {
+        DayBalancesKey(
             oldestDay: store.homeRows.last.map { Calendar.current.startOfDay(for: $0.record.effectiveAt) },
             revision: store.revision, currency: primaryCurrency
         )

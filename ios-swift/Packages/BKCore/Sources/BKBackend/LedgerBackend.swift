@@ -1468,17 +1468,18 @@ public final class LedgerBackend: Sendable {
         }
     }
 
-    /// 首页每天的分组标题旁写的当天支出：和本月合计一样换算成 `primary`、减去退款、不算转帐
-    /// （`StatsCalculator.converted`），按交易时间所在的那天分（含 `from`，不含 `to`）。没有支出的天不在结果里
-    public func dailyExpenses(from: Date, to: Date, convertTo primary: CurrencyCode) async throws -> [Date: Int64] {
+    /// 首页每天的分组标题旁写的当天结余（收入减支出，用户 12-18 从支出换成结余）：和首页卡片的结余一样换算成 `primary`、
+    /// 支出减去退款、不算转帐（`StatsCalculator.converted`），按交易时间所在的那天分（含 `from`，不含 `to`）。
+    /// 只有转帐、没有收支的天不在结果里；收支正好相抵的天是 0
+    public func dailyBalances(from: Date, to: Date, convertTo primary: CurrencyCode) async throws -> [Date: Int64] {
         let calendar = calendar
         return try await database.read { db in
             let charges = ChargeCalculator(db: db, calendar: calendar)
             let days = Dictionary(grouping: try RecordDAO.inRange(db, from: from, to: to)) { calendar.startOfDay(for: $0.effectiveAt) }
             var result: [Date: Int64] = [:]
             for (day, records) in days {
-                let expense = try StatsCalculator.converted(records, to: primary, charges: charges).expenseMinor
-                if expense != 0 { result[day] = expense }
+                let totals = try StatsCalculator.converted(records, to: primary, charges: charges)
+                if totals.expenseMinor != 0 || totals.incomeMinor != 0 { result[day] = totals.balanceMinor }
             }
             return result
         }

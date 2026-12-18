@@ -117,7 +117,7 @@ docker run --rm -v "<仓库>/ios-swift/Packages/BKCore:/pkg:ro" bk-swift bash -l
 
 - 首页一笔钱只占一行：转帐两边合成「招行 → 工行」，同一条通知拆出的手续费写在那一笔下面，合成的一单只占一行；失败、冻结只在卡片详情里。
   标题按「备注 → 交易对方 → 分类名」，图标是分类图标（`UI/Common/{RecordRowView,RecordDisplay}.swift`）。
-  首页按收到那天分组，每天的标题右边写当天支出（换算成主要币种，和本月支出一样算：减退款、不算转帐，`LedgerBackend.dailyExpenses`；搜索结果不写），每一笔只写时间（`Fmt.recordClock`）；通知写的交易日期不是那天时才写上日期。完整时间在流水详情里。
+  首页按收到那天分组，每天的标题右边写当天结余（收入减支出，换算成主要币种，和卡片的结余一样算：减退款、不算转帐；只有转帐的那天不写，`LedgerBackend.dailyBalances`；搜索结果不写；2026-12-18 以前写的是支出），每一笔只写时间（`Fmt.recordClock`）；通知写的交易日期不是那天时才写上日期。完整时间在流水详情里。
 - 分类在「我的 › 分类」里自己管（`UI/Profile/CategoryManagerView.swift`），选分类的格子在 `UI/Common/CategoryGrid.swift`；
   分类页用同一个格子（`CategoryGrid` 的 `arrangement`），两行最后一格是「添加」；长按拖动排顺序、把小类拖到别的大类上，存进账本（`reorderCategories`、`moveCategory`）；不弹菜单：拖起能删的分类时屏幕下方出现一个删除图标（`CategoryDeleteZone`，一个圆形玻璃按钮里是垃圾桶，不描边），拖到上面变红，松手就删，删掉时震一下碎掉的感觉（`ShatterHaptic`，Core Haptics）。不用系统的 `contextMenu`：放在列表里时它把整行格子一起浮起来、一起拖走。
   删除不动原来的流水：分类只标成删除（`hidden` 列），流水列表、统计照样显示它，选分类、建议、自动归类、灵动岛和通知上不再出现。误删了再加一个名字、图标都一样的（同一种类型、同一个大类下面）就找回原来那个接着用，原来的流水又归到它下面（删掉的小类不跟着回来，要一个一个加回来）。分类不能隐藏（迁移 13 把以前隐藏的都显示出来）；点开分类只改名称和图标

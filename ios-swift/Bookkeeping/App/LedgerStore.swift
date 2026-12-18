@@ -848,9 +848,9 @@ final class LedgerStore {
         try? await backend?.accountCategoryStats(accountID: accountID, currency: currency, from: from, to: to)
     }
 
-    /// 首页每天的支出，换算成主要币种（`LedgerBackend.dailyExpenses`）
-    func dailyExpenses(from: Date, to: Date) async -> [Date: Int64] {
-        (try? await backend?.dailyExpenses(from: from, to: to, convertTo: ExchangeRateStore.primaryCurrency)) ?? [:]
+    /// 首页每天的结余，换算成主要币种（`LedgerBackend.dailyBalances`）
+    func dailyBalances(from: Date, to: Date) async -> [Date: Int64] {
+        (try? await backend?.dailyBalances(from: from, to: to, convertTo: ExchangeRateStore.primaryCurrency)) ?? [:]
     }
 
     /// 账户没有这个币种时，按它的主币种大概扣（入）多少（手动记一笔时提示）

@@ -206,14 +206,31 @@ struct ClassicHomeView: View {
 
     /// 每天的分组标题：左边日期，右边当天结余（换算成主要币种，和卡片的结余一样算；颜色和日期一样是分组标题的灰色；
     /// 当天只有转帐、没有收支的不写）。用户 12-18 从「支出」换成「结余」
+    /// 大号字、金额长，一行放不下时金额不截断，日期换短的写法（`Fmt.dayVariants`）；最短的还放不下，才截日期，不换行
+    @ViewBuilder
     private func dayHeader(_ group: RecordDay) -> some View {
+        if let balance = dayBalances[group.day] {
+            let amount = L("结余 \(Fmt.money(balance, CurrencyCode(primaryCurrency)))")
+            // 从长到短挑第一种放得下的；都放不下时 ViewThatFits 用最后一种（最短的），日期被截
+            ViewThatFits(in: .horizontal) {
+                ForEach(Fmt.dayVariants(group.day), id: \.self) { date in
+                    dayHeaderRow(date, amount)
+                }
+            }
+        } else {
+            dayHeaderRow(group.title, nil)
+        }
+    }
+
+    private func dayHeaderRow(_ date: String, _ amount: String?) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(group.title)
+            Text(date).lineLimit(1)
             Spacer(minLength: 8)
-            if let balance = dayBalances[group.day] {
-                Text(L("结余 \(Fmt.money(balance, CurrencyCode(primaryCurrency)))"))
+            if let amount {
+                Text(amount)
                     .monospacedDigit()
                     .lineLimit(1)
+                    .fixedSize()
             }
         }
     }

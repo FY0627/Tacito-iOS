@@ -8,6 +8,7 @@
   C1 字或按钮出屏幕；C2 两段字叠在一起；C3TAP 点「记一笔」打不开（按钮被盖住）；C4b 金额被省略号截断；
   C5 深色下对比度不够，又不在 ui-snapshots-contrast-allowed.txt 里；SETUP 里切深浅色以外的问题。
 只数、不标红：C4c 别的省略号（长商户名、流水下面那行小字，设计上允许）；
+  C4BAR 认出来像截断的金额、但碰到了标签栏（列表滚到玻璃标签栏后面，认字把半截的字认错，12-18 误报过）；
   C5BAR 深色下对比度不够、但碰到了标签栏的字（列表滚到玻璃标签栏后面，本来就看不清）。
 这几样查法怎么来的、哪些查不出来，见 docs/evidence/2026-12-13-probe-ui-snapshots.md
 用法：python3 ios-swift/ci/ui-snapshots-summary.py <输出目录>"""
@@ -31,12 +32,13 @@ CHECKS = {
     "C5": ("深色下字太淡、看不清（不在白名单里的）", "深色 12 张"),
     "SETUP": ("准备没做好：App 没打开、找不到按钮、切不了深浅色", "—"),
     "C4c": ("别的省略号：长商户名、流水下面那行小字（设计上允许）", "浅色 12 张"),
+    "C4BAR": ("标签栏后面认出来像截断的金额（被玻璃标签栏挡住半截，认字认错，上滑就看得到）", "浅色 12 张"),
     "C5BAR": ("深色下标签栏后面的字看不清（列表滚到玻璃标签栏底下，上滑就看得到）", "深色 12 张"),
 }
-COUNT_ONLY = ["C4c", "C5BAR"]
+COUNT_ONLY = ["C4c", "C4BAR", "C5BAR"]
 SHORT = {
     "EXPECT": "截得不对", "C1": "出屏幕", "C2": "字叠在一起", "C3TAP": "点不开", "C4b": "金额被截断",
-    "C5": "深色看不清", "SETUP": "准备没做好", "C4c": "别的省略号", "C5BAR": "标签栏后面看不清",
+    "C5": "深色看不清", "SETUP": "准备没做好", "C4c": "别的省略号", "C4BAR": "标签栏后面的金额", "C5BAR": "标签栏后面看不清",
 }
 # 测试（SnapshotTests.swift）写的英文说明 → 中文。判标红用的还是英文原文
 EXPLAIN = [
@@ -123,6 +125,8 @@ def load_allowed():
 
 findings = load("findings.json")
 ocr = load("ocr.json")
+# 每张浅色图上标签栏的顶边（点），截图测试写的；旧的测试没写就是空的，C4b 照旧全算
+tab_bar_tops = load("tabbar.json") or {}
 timings = load("timings.json") or []
 pngs = sorted(glob.glob(os.path.join(snap, "*.png")))
 allowed = load_allowed()
@@ -138,12 +142,20 @@ if ocr is None:
     unfinished.append("没有 ocr.json：认字没跑，金额被截断（C4b）没查")
     ocr = []
 
-# 文字识别找到的省略号：金额被截断算 C4b，其他算 C4c
+def behind_tab_bar(hit):
+    """认字框的底边过了标签栏的顶边：这行被玻璃标签栏挡住了一部分"""
+    top = tab_bar_tops.get(hit["file"])
+    m = re.match(r"[-0-9.]+,([-0-9.]+) [0-9.]+x([0-9.]+)", hit["box"])
+    return top is not None and m is not None and float(m[1]) + float(m[2]) > top
+
+
+# 文字识别找到的省略号：金额被截断算 C4b（碰到标签栏的算 C4BAR），其他算 C4c
 for hit in ocr:
     page, _, combo = hit["file"].partition("_")
+    kind = "C4BAR" if hit["kind"] == "C4b" and behind_tab_bar(hit) else hit["kind"]
     findings.append({
-        "combo": combo, "page": page, "check": hit["kind"], "label": hit["text"], "frame": hit["box"],
-        "detail": CHECKS[hit["kind"]][0],
+        "combo": combo, "page": page, "check": kind, "label": hit["text"], "frame": hit["box"],
+        "detail": CHECKS[kind][0],
     })
 
 
@@ -231,7 +243,7 @@ counted = "、".join(f"{c} {sum(1 for f in findings if f['check'] == c)} 处" fo
 md()
 md("### 检查一览")
 md()
-md(f"会标红的 {len(blocking_rows)} 项，通过 {passed} 项；只数、不标红的 2 项：{counted}。")
+md(f"会标红的 {len(blocking_rows)} 项，通过 {passed} 项；只数、不标红的 {len(COUNT_ONLY)} 项：{counted}。")
 md()
 md("| 代号 | 查什么 | 查哪几张 | 会不会标红 | 这次 |")
 md("|---|---|---|---|---|")

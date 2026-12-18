@@ -53,6 +53,8 @@ final class SnapshotTests: XCTestCase {
 
     private var findings: [Finding] = []
     private var timings: [Timing] = []
+    /// 每张浅色图上标签栏的顶边（点），键是「页面_组合」，跟截图文件名一样。摘要用它把标签栏后面认出来的截断金额记成 C4BAR
+    private var tabBarTops: [String: Double] = [:]
     private var outputDirectory: URL?
     private var treeSeconds = 0.0
     private var hittableSeconds = 0.0
@@ -74,10 +76,12 @@ final class SnapshotTests: XCTestCase {
                 // 每种组合跑完就写一次：超时被停掉也留得下前面的结果
                 writeFile(findings, to: "findings.json")
                 writeFile(timings, to: "timings.json")
+                writeFile(tabBarTops, to: "tabbar.json")
             }
         }
         write(findings, to: "findings.json")
         write(timings, to: "timings.json")
+        write(tabBarTops, to: "tabbar.json")
         for finding in findings {
             print("FINDING\t\(finding.check)\t\(finding.combo)\t\(finding.page)\t\(finding.label)\t\(finding.frame)\t\(finding.detail)")
         }
@@ -265,6 +269,10 @@ final class SnapshotTests: XCTestCase {
             audit(app, combo, page, [.contrast])
             return luminance
         }
+
+        // 认字（ocr-ellipsis.swift）不知道标签栏在哪：记下来，摘要里把被它挡住的那行另算
+        let tabBar = app.tabBars.firstMatch
+        if tabBar.exists { tabBarTops["\(page)_\(combo.name)"] = Double(tabBar.frame.minY) }
 
         // C1、C2：一次取元素树，判法在 LayoutChecks（真机测试 DeviceTests 也用）
         let checkStart = Date()

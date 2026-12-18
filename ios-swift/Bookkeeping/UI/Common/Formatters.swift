@@ -26,6 +26,15 @@ enum Fmt {
         return format(date, isThisYear(date, now: now) ? "MMMdEEE" : "yMMMd")
     }
 
+    /// 同一天从长到短的几种写法，一行放不下时换短的：「11月8日 周六」→「11月8日」→「11/8」；
+    /// 英文「Sat, Nov 8」→「Nov 8」→「11/8」。「今天」「昨天」本来就短，只有一种
+    static func dayVariants(_ date: Date, now: Date = Date()) -> [String] {
+        if let relative = relativeDay(date, now: now) { return [relative] }
+        let thisYear = isThisYear(date, now: now)
+        let variants = [day(date, now: now), shortDate(date, now: now), format(date, thisYear ? "Md" : "yMd")]
+        return variants.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
     /// 「今天 14:30」「11月8日 14:30」「2025年12月31日 14:30」；英文「Today at 2:30 PM」「Nov 8, 2:30 PM」
     static func dateTime(_ date: Date, now: Date = Date()) -> String {
         if relativeDay(date, now: now) != nil { return relativeFormatter().string(from: date) }

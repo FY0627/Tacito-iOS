@@ -4,7 +4,7 @@ import BKModel
 
 /// 选分类：大类排成格子，点一下就选上；有小类的大类名称旁有个小箭头，点它也先选上大类，同时在下面展开小类
 /// （第一格是「不细分」，就记在大类上）。待分类、编辑流水、手动记一笔共用。
-/// 给了 `actions` 时就地管理分类（用户 12-18）：两行最后一格「添加」，能放小类的大类没有小类也能展开；长按一个分类改名称和图标、删除。
+/// 给了 `actions` 时就地管理分类（用户 12-18）：两行最后一格「添加」，能放小类的大类没有小类也能展开；长按一个分类直接改名称和图标（删除在「整理」里）。
 ///
 /// 放在列表的一个分组里：大类格子是一行，展开的小类是下一行（中间是列表的分隔线）。
 /// 展开时是分组的框往下变大、多出一行，大类那一行不变，图标不会重新排一遍。
@@ -13,7 +13,8 @@ import BKModel
 ///
 /// 「我的 › 分类」也用它（`arrangement` 不为 nil）：点一下打开这个分类，有小类的先展开，
 /// 展开那一行第一格是大类自己。两行最后一格是「添加」（`add`）。长按拖动排顺序，其他图标让位；小类拖到上面的大类上，放下就挪进那个大类。
-/// 能删的分类浮起来时屏幕下方出现一个删除图标（`CategoryDeleteZone`），拖到上面松手就删掉；不弹菜单。
+/// 能删的分类浮起来时屏幕下方出现一个删除图标（`CategoryDeleteZone`），拖到上面松手，图标缩进去、删除图标变成待删除的样子，
+/// 上面弹出确认（一行「删除后不能恢复」加红色「删除这个分类」）；确认了才删，点别处取消，图标回到原来的格子（用户 12-18）。
 struct CategoryGrid: View {
     let type: CategoryType
     var selected: String?
@@ -23,7 +24,7 @@ struct CategoryGrid: View {
     var arrangement: CategoryArrangement?
     /// 「我的 › 分类」：格子最后的「添加」，参数是要加到哪个大类下面（nil 是加大类）；nil 时没有这一格
     var add: ((String?) -> Void)?
-    /// 选分类时就地管理分类（`CategoryPickerActions`）：「添加」和长按菜单；nil 时只能选
+    /// 选分类时就地管理分类（`CategoryPickerActions`）：「添加」和长按改名称和图标；nil 时只能选
     var actions: CategoryPickerActions?
     /// 选分类时是选上；「我的 › 分类」里是打开这个分类
     let pick: (String) -> Void
@@ -113,7 +114,7 @@ struct CategoryGrid: View {
                 let cells = [first] + children.map { Cell(id: $0.id, name: $0.localizedName, symbol: $0.symbol) }
                 grid(cells, adding: addsChild ? { adds?(node.id) } : nil) { cell in
                     if arrangement == nil {
-                        // 「不细分」就是大类自己，长按菜单在上面那一格
+                        // 「不细分」就是大类自己，长按改它在上面那一格
                         button(cell, isSelected: selected == cell.id, manages: cell.id != node.id) {
                             withAnimation(.snappy(duration: 0.25)) { pick(cell.id) }
                         }
@@ -176,42 +177,31 @@ struct CategoryGrid: View {
         return { actions.adding = CategoryManagerView.AddTarget(parentID: $0) }
     }
 
-    /// 选分类的一格：点一下选上；`manages` 且给了 `actions` 时长按弹出菜单
+    /// 选分类的一格：点一下选上。`manages` 且给了 `actions` 时，长按直接推进去改名称和图标，不弹菜单；
+    /// 删除在「整理」里（用户 12-18）。点一下和长按互斥，跟「我的 › 分类」的格子一样用两个手势
     @ViewBuilder
     private func button(_ cell: Cell, isSelected: Bool, manages: Bool, action: @escaping () -> Void) -> some View {
-        let face = Button(action: action) {
-            CategoryCell(name: cell.name, symbol: cell.symbol, isSelected: isSelected, hasChildren: cell.hasChildren, expanded: expanded == cell.id)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(cell.name)
-        .accessibilityHint(Text(cell.hasChildren ? "展开小类" : ""))
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        let face = CategoryCell(name: cell.name, symbol: cell.symbol, isSelected: isSelected, hasChildren: cell.hasChildren, expanded: expanded == cell.id)
         if manages, let actions {
-            face.contextMenu { menu(cell.id, actions: actions) }
-        } else {
             face
-        }
-    }
-
-    /// 选分类时长按一个分类：改名称和图标；不是系统分类的还能删，确认一行「删除后不能恢复」（跟删流水一样）。
-    /// 删掉时原来的流水还记在它上面（`deleteCategory`），大类连它的小类一起删
-    @ViewBuilder
-    private func menu(_ id: String, actions: CategoryPickerActions) -> some View {
-        Button("改名称和图标", systemImage: "pencil") { actions.editing = id }
-        if store.categoryTree.category(id)?.locked == false {
-            Menu("删除", systemImage: "trash") {
-                Section("删除后不能恢复") {
-                    Button("删除这个分类", systemImage: "trash", role: .destructive) {
-                        Task {
-                            do {
-                                try await store.deleteCategory(id: id, moveRecordsTo: nil)
-                            } catch {
-                                actions.failure = error.localizedDescription
-                            }
-                        }
-                    }
+                .contentShape(Rectangle())
+                .onTapGesture(perform: action)
+                .onLongPressGesture(minimumDuration: 0.5) {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    actions.editing = cell.id
                 }
-            }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(cell.name)
+                .accessibilityHint(Text(cell.hasChildren ? "展开小类" : ""))
+                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+                .accessibilityAction { action() }
+                .accessibilityAction(named: Text("改名称和图标")) { actions.editing = cell.id }
+        } else {
+            Button(action: action) { face }
+                .buttonStyle(.plain)
+                .accessibilityLabel(cell.name)
+                .accessibilityHint(Text(cell.hasChildren ? "展开小类" : ""))
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         }
     }
 
@@ -328,21 +318,38 @@ struct CategoryGrid: View {
     private func drop() {
         guard let arrangement, let lift = arrangement.lift, arrangement.settling == nil else { return }
         if arrangement.overDelete {
+            // 缩进删除图标，删除图标变成待删除的样子，上面弹出确认（`CategoryDeleteZone`）
+            arrangement.feedback(.drop)
             arrangement.prepareShatter()
             withAnimation(.snappy(duration: 0.2)) {
                 arrangement.overDelete = false
                 arrangement.settle(at: CGPoint(x: arrangement.deleteFrame.midX, y: arrangement.deleteFrame.midY), into: true)
             }
-            Task {
-                try? await Task.sleep(for: .milliseconds(200))
-                // 缩进删除图标、消失的那一下：碎掉的震动
+            let store = store
+            arrangement.askDelete {
+                // 确认了：碎掉的震动，删
                 arrangement.feedback(.shatter)
                 withAnimation(.snappy(duration: 0.3)) {
                     arrangement.leaving = lift.id
                     arrangement.finish()
                 }
-                await arrangement.run { try await store.deleteCategory(id: lift.id, moveRecordsTo: nil) }
-                arrangement.leaving = nil
+                Task {
+                    await arrangement.run { try await store.deleteCategory(id: lift.id, moveRecordsTo: nil) }
+                    arrangement.leaving = nil
+                }
+            } cancel: {
+                // 点了别处：图标从删除图标里出来，回到原来的格子；拖的时候让过位的也回去
+                let offset = lift.parentID == nil ? 0 : 1
+                let frame = lift.parentID == nil ? arrangement.topFrame : arrangement.childFrame
+                let index = (lift.original.firstIndex(of: lift.id) ?? 0) + offset
+                withAnimation(.snappy(duration: 0.25)) {
+                    arrangement.lift?.order = lift.original
+                    arrangement.settle(at: CategoryGridLayout.center(of: index, count: lift.cellCount, in: frame), into: false)
+                }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(250))
+                    arrangement.finish()
+                }
             }
             return
         }
@@ -394,7 +401,7 @@ struct CategoryGrid: View {
         }
     }
 
-    /// 记录不删，回到待分类；大类连小类一起删
+    /// 读屏的「删除」：记录还记在这个分类上，大类连小类一起删
     private func delete(_ id: String) {
         guard let arrangement else { return }
         Task {
@@ -548,8 +555,12 @@ final class CategoryArrangement {
     /// 挪去别的大类的小类：存好之前不在原来那一行
     var leaving: String?
     var failure: String?
-    /// 手指在下方的删除图标上：图标变红，松手就删
+    /// 手指在下方的删除图标上：图标变红，松手问要不要删
     var overDelete = false
+    /// 松手在删除图标上、正等确认：删除图标是待删除的样子，上面弹出确认
+    private(set) var confirmingDelete = false
+    /// 确认了做什么、点别处取消了做什么（`askDelete`）
+    @ObservationIgnored private var pendingDelete: (confirm: () -> Void, cancel: () -> Void)?
     /// 删除图标那一块在屏幕上的位置（比图标大一圈，好拖进去）
     @ObservationIgnored var deleteFrame: CGRect = .zero
 
@@ -627,6 +638,31 @@ final class CategoryArrangement {
         grab = .zero
     }
 
+    /// 松手在删除图标上：弹出确认，等用户点
+    func askDelete(confirm: @escaping () -> Void, cancel: @escaping () -> Void) {
+        pendingDelete = (confirm, cancel)
+        confirmingDelete = true
+    }
+
+    /// 确认菜单里点了「删除这个分类」
+    func confirmDelete() {
+        guard let pending = pendingDelete else { return }
+        pendingDelete = nil
+        confirmingDelete = false
+        pending.confirm()
+    }
+
+    /// 确认菜单收起了（确认、点别处都会调）。点了「删除这个分类」和菜单收起哪个先到不一定：等一下，还没确认才算取消
+    func deleteMenuEnded() {
+        Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard let pending = pendingDelete else { return }
+            pendingDelete = nil
+            confirmingDelete = false
+            pending.cancel()
+        }
+    }
+
     func finish() {
         lift = nil
         overDelete = false
@@ -647,8 +683,9 @@ final class CategoryArrangement {
     }
 }
 
-/// 拖动能删的分类时屏幕下方出现的删除图标（一个圆形玻璃按钮，里面是垃圾桶，不写字、不描边）：拖到上面变红变大，松手就删（记录回到待分类，大类连小类一起删）。
-/// 删掉时震一下碎掉的感觉（`ShatterHaptic`）。
+/// 拖动能删的分类时屏幕下方出现的删除图标（一个圆形玻璃按钮，里面是垃圾桶，不写字、不描边）：拖到上面变红变大；
+/// 松手后变成待删除的样子（红底、装着东西的垃圾桶），上面弹出系统的确认菜单「删除后不能恢复 / 删除这个分类」，
+/// 跟删流水一样（`DeleteMenuAnchor`）。确认了才删（记录还记在这个分类上，大类连小类一起删），震一下碎掉的感觉（`ShatterHaptic`）。
 /// 系统分类和转帐的分类（自动记账要用）不能删，拖它们时不出现。盖在整个分类页上，不挡触摸
 struct CategoryDeleteZone: View {
     let arrangement: CategoryArrangement
@@ -656,15 +693,26 @@ struct CategoryDeleteZone: View {
     var body: some View {
         VStack {
             Spacer()
-            if arrangement.lift?.deletable == true, arrangement.settling == nil {
-                let over = arrangement.overDelete
-                Image(systemName: "trash")
+            if arrangement.lift?.deletable == true, arrangement.settling == nil || arrangement.confirmingDelete {
+                let confirming = arrangement.confirmingDelete
+                let over = arrangement.overDelete || confirming
+                Image(systemName: confirming ? "trash.fill" : "trash")
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(over ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.red))
                     .frame(width: 64, height: 64)
                     .background(over ? AnyShapeStyle(Color.red) : AnyShapeStyle(Color.clear), in: Circle())
                     .glassEffect(.regular, in: Circle())
                     .scaleEffect(over ? 1.2 : 1)
+                    // 确认菜单从删除图标上面弹出（图标在屏幕下方，菜单往上开）
+                    .background {
+                        if confirming {
+                            DeleteMenuAnchor(warning: L("删除后不能恢复"), action: L("删除这个分类")) {
+                                arrangement.confirmDelete()
+                            } onEnd: {
+                                arrangement.deleteMenuEnded()
+                            }
+                        }
+                    }
                     // 能拖进去的范围比图标大一圈
                     .padding(28)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { arrangement.deleteFrame = $0 }

@@ -164,6 +164,9 @@ struct AddRecordView: View {
                     DatePicker("时间", selection: $time)
                 }
             }
+            // 「从相册选截图」离上面的标题只留一小段，和流水详情、添加账户一样（用户 12-18：原来空得太多）
+            .contentMargins(.top, 6, for: .scrollContent)
+            .environment(\.defaultMinListHeaderHeight, 14)
             .inputProblemAlert($problem)
             .categoryPickerActions(categoryActions, type: CategoryType(type), selected: $categoryID)
             .navigationTitle("记一笔")

@@ -29,19 +29,24 @@ struct CategoryManagerView: View {
 
     var body: some View {
         List {
+            // 支出、收入、转帐单独一组、不带框：跟下面格子那一框之间是两组之间的间距，
+            // 跟记一笔里币种和账户之间一样（用户 12-18）；这一行只有分段控件那么高
             Section {
-                CategoryGrid(type: type, arrangement: arrangement, add: { adding = AddTarget(parentID: $0) }) { opened = $0 }
-            } header: {
-                // 放在分组标题的位置：上下只留一点空隙（单独占一个分组时上下各空一大段）
                 Picker("类型", selection: $type) {
                     ForEach(CategoryType.allCases, id: \.self) { Text($0.displayName.loc).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .textCase(nil)
                 .listRowInsets(EdgeInsets())
-                .padding(.bottom, 8)
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                CategoryGrid(type: type, arrangement: arrangement, add: { adding = AddTarget(parentID: $0) }) { opened = $0 }
             }
         }
+        // 上面和记一笔一样只留一小段（默认空着的分组标题有三十多点高），分组之间的间距也和记一笔一样
+        .contentMargins(.top, 6, for: .scrollContent)
+        .environment(\.defaultMinListHeaderHeight, 14)
+        .environment(\.defaultMinListRowHeight, 0)
         .navigationTitle("分类")
         // 拖动时列表不滚，浮起来的图标盖在整个列表上
         .scrollDisabled(arrangement.active)

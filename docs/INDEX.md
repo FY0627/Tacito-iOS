@@ -7,7 +7,7 @@
 | 关键词 | 文档 | 代码 |
 |---|---|---|
 | 现在做到哪、下一步、还没验证什么 | [progress/STATUS.md](progress/STATUS.md) | — |
-| 质量标准：App 承诺的四件事（数据不丢、金额算对、不联网、字不被切掉；Q4 旧手机流畅 12-15 删了），每件怎么查；改了界面时 CI 截首页、统计查字被切掉、标红，哪些文件算界面、对比度白名单 | [quality/standard.md](quality/standard.md)、[探针](evidence/2026-12-13-probe-ui-snapshots.md)、[安全网计划](plans/app-layer-safety-net.md) R10 | `ios-swift/ci/{source-checks,test}.sh`、`.github/workflows/ios-swift-ui-snapshots.yml`、`ios-swift/ci/ui-snapshots*`、`ios-swift/BookkeepingUITests/`、`BKCore/Sources/DemoFixture/` |
+| 质量标准：App 承诺的四件事（数据不丢、金额算对、不联网、字不被切掉；Q4 旧手机流畅 12-15 删了），每件怎么查；用户说「检查」时 CI 截首页、统计查字被切掉、标红（推送不触发），哪些文件算界面、对比度白名单 | [quality/standard.md](quality/standard.md)、[探针](evidence/2026-12-13-probe-ui-snapshots.md)、[安全网计划](plans/app-layer-safety-net.md) R10 | `ios-swift/ci/{source-checks,test}.sh`、`.github/workflows/ios-swift-ui-snapshots.yml`、`ios-swift/ci/ui-snapshots*`、`ios-swift/BookkeepingUITests/`、`BKCore/Sources/DemoFixture/` |
 | 本机总检查、改完怎么验证、它不覆盖什么 | [agents/project-profile.md](agents/project-profile.md)「命令」「验证基线」 | `ios-swift/ci/check-local.sh` |
 | 项目画像：是什么、技术栈、目录、命令、文档放哪 | [agents/project-profile.md](agents/project-profile.md) | — |
 | 产品承诺「少记账，多省心」、不做清单（N1–N7） | [product/promise.md](product/promise.md) | — |

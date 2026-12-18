@@ -7,7 +7,7 @@
                                                （大约 3 分钟）；否则让 CI 编（一共大约 10 分钟）。再下载、装到手机上跑
   .\ios-swift\ci\device-test.ps1 -Push         测这个文件夹现在的提交（还没推到 ios-swift 的）：推到临时分支 devtest/<提交号>，
                                                让 CI 编它、在手机上测，跑完删掉这个分支（用户 12-16 同意自动删）。推这种分支
-                                               不触发打包和截图检查，测试版不用排在它们后面。过了再给提交说明加「[真机测过]」推到 ios-swift
+                                               不触发打包，测试版不用排在它后面。过了再给提交说明加「[真机测过]」推到 ios-swift
   .\ios-swift\ci\device-test.ps1 -Rebuild      不管编没编过，都让 CI 重编
   .\ios-swift\ci\device-test.ps1 -SkipBuild    不编，用最近一次编好的，不管是哪个提交（CI 只留 3 天）
   .\ios-swift\ci\device-test.ps1 -Pages '我的>分类','首页>记一笔'

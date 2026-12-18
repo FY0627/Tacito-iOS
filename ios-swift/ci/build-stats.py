@@ -142,7 +142,7 @@ elif env("STATS_LOOKUP_UI") == "1":
                     run_number=int(number),
                     commit=head,
                     run=url,
-                    note="这条工作流不截图：这是这个提交以前最近一次截图检查，只改界面时才跑；标红几处、只数几处看那次的数字表",
+                    note="这条工作流不截图：这是这个提交以前最近一次截图检查，只在用户说「检查」时手动跑；标红几处、只数几处看那次的数字表",
                 )
                 break
     except Exception as error:  # noqa: BLE001 —— 查不到不算这次失败
@@ -151,7 +151,7 @@ elif env("STATS_LOOKUP_UI") == "1":
 elif kind == "ui-snapshots":
     stats["ui_snapshots"] = "没量：ui-snapshots-summary.py 没写出 ui-snapshots-counts.json"
 else:
-    stats["ui_snapshots"] = "没跑（这条工作流不截图）：截图检查是另一条工作流（iOS Swift UI Snapshots），只在改了界面时跑，结果看它那次的数字表"
+    stats["ui_snapshots"] = "没跑（这条工作流不截图）：截图检查是另一条工作流（iOS Swift UI Snapshots），只手动跑，结果看它那次的数字表"
 
 os.makedirs(out, exist_ok=True)
 with open(path("build-stats.json"), "w", encoding="utf-8") as f:

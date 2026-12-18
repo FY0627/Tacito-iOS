@@ -1,6 +1,6 @@
 # 项目画像
 
-核对日期：2026-12-16。每条后面括号里是出处。跟代码对不上时以代码为准，顺手改这里，并更新核对日期。
+核对日期：2026-12-18。每条后面括号里是出处。跟代码对不上时以代码为准，顺手改这里，并更新核对日期。
 
 规矩写在 [AGENTS.md](../../AGENTS.md)，这里只记项目是什么样的。
 
@@ -56,7 +56,7 @@ App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 W
 - BKCore 有 461 个测试：`BKDatabaseTests` 20 个、`BKBackendTests` 441 个（2026-12-14 CI 打包第 246 次的 `swift-test.xml`）。在 Docker（Linux）里全部通过，`check-local.sh` 整个跑完约 41 秒（2026-12-03 跑了一次）。
 - 推到 `ios-swift` 或 `review/**`、而且改了 `ios-swift/**` 或工作流文件时，CI 依次跑：看改了什么 → 依赖方向和「不联网」检查 → macOS 上的 `swift test`（只改了界面时跳过）→ 编译 Release → 打包并校验 IPA → 检查 App 图标、出预览图。（`ios-swift-build.yml`、`ci/test.sh`、`ci/changes.sh`）
 - 模拟器测试默认不跑，只在手动运行工作流时勾选才跑。（`ci/test.sh`）
-- 改了界面相关的文件（清单见[安全网计划](../plans/app-layer-safety-net.md) R10）时，另一个工作流同时在模拟器上截首页、统计 24 张图，查出屏幕、叠字、金额被截断等，有问题就标红；也能在 Actions 页面手动跑。整个 job 15–21 分钟。（`ios-swift-ui-snapshots.yml`、`ci/ui-snapshots.sh`、`ci/ui-snapshots-summary.py`）
+- 用户说「检查」时（一般一天开发完），对话手动跑另一个工作流，在模拟器上截首页、统计 24 张图，查出屏幕、叠字、金额被截断等，有问题就标红；推送不触发（用户 12-18 定）。整个 job 15–21 分钟。（`ios-swift-ui-snapshots.yml`、`ci/ui-snapshots.sh`、`ci/ui-snapshots-summary.py`）
 - 两个工作流跑完，Actions 页面上有中文摘要（`ci/build-summary.py`、`ci/ui-snapshots-summary.py`）。每一步、每个检查代号写给人看的说明在 [quality/ci.md](../quality/ci.md)。（2026-12-15）
 - 界面靠真机看，方法见[真机验收清单](../guides/ios-swift-device-checklist.md)，查完没有留记录；性能不专门测（ADR 0030）；首页、统计的字有上面的截图检查。（[质量标准](../quality/standard.md) Q5、[ADR 0030](../decisions/0030-ios-swift-supported-iphones.md)）
 

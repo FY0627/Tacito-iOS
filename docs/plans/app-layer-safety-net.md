@@ -148,6 +148,8 @@
 
 12-16 用户又加了一条（「这个 CI 触发的改动我同意」）：推送的最后一个提交说明带「[真机测过]」就跳过截图检查，这次改动已经在用户的 iPhone 上测过（[ADR 0031](../decisions/0031-ios-swift-device-tests-go-ios.md)）。手机没连、没带标记的照旧跑。
 
+12-18 用户改成只手动跑（「以后这种 CI 检查每天的开发结束之后，我说检查再检查，不要每次有 UI 改动都跑一次检查，太浪费时间了」）：工作流去掉推送触发，只留手动；上面「界面相关」的文件清单不再用来触发，「[真机测过]」也不再跳过什么。用户说「检查」时对话跑一次（AGENTS.md「验证」）。
+
 - 做法：把探针分支上的东西搬进 `ios-swift`，加一个工作流 `ios-swift-ui-snapshots.yml`，跟现在的构建同时跑，各占一台机器。
   - 搬进来的：UI 测试 target `BookkeepingUITests`、BKCore 里生成演示账本的 `DemoFixture`（不进 App），`ios-swift/ci/` 下的截图（`ui-snapshots.sh`）、文字识别（`ocr-ellipsis.swift`）、拼图（`contact-sheet.swift`）、判标红（`ui-snapshots-summary.py`）。
   - 出 24 张图和两张拼图，放进运行的诊断产物，留 14 天。

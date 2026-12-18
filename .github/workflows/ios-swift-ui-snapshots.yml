@@ -1,49 +1,25 @@
 name: iOS Swift UI Snapshots
 
 # 模拟器上截首页、统计（简体、繁体、英文 × 正常和大号字 × 浅色和深色，24 张），程序查明显的问题，
-# 有问题就标红（判法见 ios-swift/ci/ui-snapshots-summary.py）。跟 ios-swift-build.yml 同时跑，各占一台机器。
-# 只在改了界面相关的文件时跑，其他改动只走 ios-swift-build.yml，不开模拟器；也能在 Actions 页面手动跑。
-# 「界面相关」的清单和为什么见 docs/plans/app-layer-safety-net.md R10，改下面 paths 要同步改计划。
-# 推送的最后一个提交说明里有「[真机测过]」就跳过（用户 12-16 定）：已经在用户的 iPhone 上测过
-# （ios-swift/ci/device-test.ps1 -Push），不再占苹果电脑挡着测试版编。手机没连、没测的推送照旧跑。
+# 有问题就标红（判法见 ios-swift/ci/ui-snapshots-summary.py），单独占一台苹果电脑。
+# 只手动跑（用户 2026-12-18 定）：推送不触发。每天开发完，用户说「检查」，对话再用
+# gh workflow run ios-swift-ui-snapshots.yml --ref ios-swift 跑一次，看结果（见 AGENTS.md「验证」）。
+# 原来改了界面相关的文件就跟打包同时跑，一次 15–24 分钟，用户嫌太费时间。也能在 Actions 页面点「Run workflow」。
+# 原来那份「界面相关」的文件清单和为什么，见 docs/plans/app-layer-safety-net.md R10。
 on:
   workflow_dispatch:
-  push:
-    branches: [ios-swift, "review/**"]
-    paths:
-      # 界面代码；根视图、深浅色、主题色和换语言
-      - "ios-swift/Bookkeeping/UI/**"
-      - "ios-swift/Bookkeeping/App/BookkeepingApp.swift"
-      - "ios-swift/Bookkeeping/App/AppLanguage.swift"
-      # 翻译
-      - "ios-swift/Bookkeeping/Localizable.xcstrings"
-      - "ios-swift/Localization/**"
-      # 颜色和图片
-      - "ios-swift/Bookkeeping/Assets.xcassets/**"
-      # 工程设置、App 支持哪些语言
-      - "ios-swift/Bookkeeping.xcodeproj/**"
-      - "ios-swift/Config/Info.plist"
-      # 截图和检查本身
-      - "ios-swift/BookkeepingUITests/**"
-      - "ios-swift/Packages/BKCore/Sources/DemoFixture/**"
-      - "ios-swift/ci/ui-snapshots*"
-      - "ios-swift/ci/ocr-ellipsis.swift"
-      - "ios-swift/ci/contact-sheet.swift"
-      - "ios-swift/ci/pick-simulator.sh"
-      - ".github/workflows/ios-swift-ui-snapshots.yml"
 
 permissions:
   contents: read
 
-# 跳过的那次单独一组：不取消前面别的推送正在跑的截图检查
+# 同一个分支连点两次，只跑后一次
 concurrency:
-  group: ios-swift-ui-snapshots-${{ github.ref }}${{ contains(github.event.head_commit.message, '[真机测过]') && '-phone' || '' }}
+  group: ios-swift-ui-snapshots-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   snapshots:
     name: Screenshots (home, stats) and checks
-    if: ${{ !contains(github.event.head_commit.message, '[真机测过]') }}
     runs-on: xcode-27
     # 探针里 10 次跑了 11–23 分钟（同一套设置，机器快慢差很多）
     timeout-minutes: 50

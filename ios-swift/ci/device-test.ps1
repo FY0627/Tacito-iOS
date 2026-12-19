@@ -20,7 +20,7 @@
 → 卸掉可能留着的测试版、装新的和 runner、删掉安装包 → 放演示账本 → 跑 DeviceTests（手机锁着就等解锁）→ 拷回截图和结果
 → 测试版和 runner 都卸掉 → 写中文报告。
 结果在 C:\Users\<你>\TacitoDeviceTests\<日期-时间>\：report.md、screenshots\（没过的那次另留 logs\ 等）。跑完打开这个文件夹。
-退出码：都过了是 0，没过或者没跑成是 1。两个对话同时跑时，后来的等前面的用完手机。
+退出码：都过了是 0，没过或者没跑成是 1。两个对话同时跑时，后来的不跑、不等，打出「另一个对话在用手机…这次没跑」退出（码 1）。
 
 守则：go-ios 只对测试版和它的 runner 跑命令；不用 `ios kill`（它按可执行文件名杀进程，测试版和 TestFlight 版同名，探针里误杀过）；
 装之前查 Bundle ID；手机的 UDID 不打印、不写进日志；截图是真机截的，只留在这台电脑上，不进仓库。
@@ -407,34 +407,40 @@ function Close-Tunnel {
     }
 }
 
-# 两个对话同时跑会互相卸掉对方装的测试版：用手机之前占一个锁文件，前面有人在用就等它用完
+# 谁占着手机：锁文件里的进程还在、而且还是 PowerShell（进程号可能被别的程序重用）才算有人在用，返回那个进程；
+# 没人用返回 $null，进程已经没了的旧锁顺手删掉
+function Get-PhoneOwner {
+    if (-not (Test-Path $LockFile)) { return $null }
+    $owner = (Get-Content $LockFile -TotalCount 1 -ErrorAction SilentlyContinue)
+    if ($owner -match '^\d+$') {
+        $proc = Get-Process -Id ([int]$owner) -ErrorAction SilentlyContinue
+        if ($proc -and ($proc.ProcessName -match '^(powershell|pwsh)$')) { return $proc }
+    }
+    Remove-Item $LockFile -Force -ErrorAction SilentlyContinue
+    return $null
+}
+
+function Format-PhoneOwner($proc) {
+    $since = ''
+    try { $since = '，{0:HH:mm} 开始跑的' -f $proc.StartTime } catch { }
+    return ('另一个对话在用手机（PowerShell 进程 {0}{1}）' -f $proc.Id, $since)
+}
+
+# 两个对话同时跑会互相卸掉对方装的测试版：用手机之前占一个锁文件。
+# 前面有人在用就不跑、不排队，停下来让对话告诉用户（用户 12-20 定，工作区 W8 R04；原来是等它用完，最多 60 分钟）
 function Lock-Phone {
     New-Item -ItemType Directory -Force $Base | Out-Null
-    $deadline = (Get-Date).AddMinutes(60)
-    $said = $false
-    while ($true) {
-        if (Test-Path $LockFile) {
-            $owner = (Get-Content $LockFile -TotalCount 1 -ErrorAction SilentlyContinue)
-            # 进程还在、而且还是 PowerShell（进程号可能被别的程序重用）才算有人在用
-            $alive = $false
-            if ($owner -match '^\d+$') {
-                $proc = Get-Process -Id ([int]$owner) -ErrorAction SilentlyContinue
-                $alive = $proc -and ($proc.ProcessName -match '^(powershell|pwsh)$')
-            }
-            if (-not $alive) { Remove-Item $LockFile -Force -ErrorAction SilentlyContinue }
-        }
-        try {
-            $stream = [IO.File]::Open($LockFile, 'CreateNew', 'Write')
-            $bytes = [Text.Encoding]::ASCII.GetBytes("$PID")
-            $stream.Write($bytes, 0, $bytes.Length)
-            $stream.Close()
-            $script:HoldsLock = $true
-            return
-        } catch [IO.IOException] {
-            if (-not $said) { Say '    另一个对话在用手机，等它跑完'; $said = $true }
-            if ((Get-Date) -gt $deadline) { throw '等了 60 分钟，另一个对话还在用手机。' }
-            Start-Sleep -Seconds 10
-        }
+    $proc = Get-PhoneOwner
+    if ($proc) { throw ('{0}，这次没跑。等它跑完再跑。' -f (Format-PhoneOwner $proc)) }
+    try {
+        $stream = [IO.File]::Open($LockFile, 'CreateNew', 'Write')
+        $bytes = [Text.Encoding]::ASCII.GetBytes("$PID")
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Close()
+        $script:HoldsLock = $true
+    } catch [IO.IOException] {
+        # 刚好被别人抢先占了
+        throw '另一个对话刚开始用手机，这次没跑。等它跑完再跑。'
     }
 }
 
@@ -546,6 +552,8 @@ try {
         try { $d = $info.Out | ConvertFrom-Json; $model = '：{0} · iOS {1}' -f $d.ProductType, $d.ProductVersion } catch { }
         $state = $(if (Test-Locked) { '，锁着（跑 UI 测试要先解锁，脚本会等）' } else { '，没锁' })
         Say "手机连着$model$state"
+        $busy = Get-PhoneOwner
+        if ($busy) { Say ('{0}，现在跑会直接停下' -f (Format-PhoneOwner $busy)) }
         exit 0
     }
 

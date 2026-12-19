@@ -72,11 +72,16 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 - **「[真机测过]」**：用户叫你在手机上测、这次的改动用 `device-test.ps1 -Push` 跑过、过了，才在最后一个提交的说明末尾加「[真机测过]」（见「验证」），记下这个提交在手机上测过。用户没叫、手机没连、没过，都不加；没测过的提交说明里别处也别写它。
 - **只 add 自己改的文件**：提交前看一眼 `git status`，用 `git add <文件>` 一个一个加上这次自己改的文件，不用 `git add -A`、`git add .`、`git commit -a`。主文件夹里常有别的对话还没提交的改动，不是自己改的不加、不还原（2026-12-15 出过一次：别的对话的提交把这边还没提交的文档一起带走了）。
 - **`ios-swift` 只放检查过的东西**（课程第七课；用户 12-19 定，工作区 W8）。只改了文档（`.md`、`docs/` 下的文件）的，直接提交到 `ios-swift`、推上去，不问。改了代码、测试、CI、工程文件的，在自己的分支上做：
-  - **分支**：确认过的计划用 `plan/<计划文件名去掉 .md>`（比如 `plan/2026-12-20-import-balance`），一份计划的几条 R 在同一条分支上按顺序做，做完一条检查一条、提交一次。不用写计划的小改动（改文字、修一个 bug、调一个界面细节）用 `fix/YYYY-MM-DD-<英文短名>`。都从 `origin/ios-swift` 拉。
+  - **分支**：确认过的计划用 `plan/<计划文件名去掉 .md>`（比如新计划 `2026-12-20-daily-reminder.md` 用 `plan/2026-12-20-daily-reminder`，12-19 以前的旧计划 `import-balance.md` 用 `plan/import-balance`），一份计划的几条 R 在同一条分支上按顺序做，做完一条检查一条、提交一次。不用写计划的小改动（改文字、修一个 bug、调一个界面细节）用 `fix/YYYY-MM-DD-<英文短名>`。都从 `origin/ios-swift` 拉。
   - **在 worktree 里做**：Claude App 在 `app/` 里开对话、选 worktree，再把它的分支改成上面的名字（`git branch -m`）；在主文件夹里开的对话，用 `git worktree add .claude/worktrees/<短名> -b <分支> origin/ios-swift` 建一个，在里面做。主文件夹留在 `ios-swift` 上，只看资料、改文档。
   - **只做这一件**：只动这件事要改的文件；顺手发现的问题记进 [docs/progress/TODO.md](docs/progress/TODO.md)，另开一件，不在这条分支上改。这条分支上的 STATUS、文档改动也提交在这条分支上。
   - **推**：`git push -u origin <分支>`，不问。第一次推上去就开 PR：`gh pr create --base ios-swift`，标题带「计划名 R0x」（fix 写做了什么），正文写做了哪几条、检查了什么、没验证什么，后面推的跟着更新正文。开 PR 会触发「iOS Swift Build」打包。
-  - **合并**：几条 R 都做完、`check-local.sh` 过了以后，问用户「合并 PR #xx（计划名）进 ios-swift、合完删掉这条分支吗？」，用户说了再 `gh pr merge <号> --merge --delete-branch`（保留每次提交，STATUS 里记的提交号还能找到）。`origin/ios-swift` 在这期间往前走了，就把它 merge 进分支，有冲突解决，重跑检查；推上去的分支不 rebase，免得要强推。
+  - **检查都过了才合**（用户 12-20 定；那天 PR #3 合并时打包还没跑完，没等）：几条 R 都做完、`check-local.sh` 过了，再跑一次 `gh pr checks <号>`（只看一次，不轮询）。
+    - 全是 pass：问用户合不合（见下一条）。
+    - 还有 pending：跟用户说「PR #xx 的打包还在跑（大约 6 分钟），跑完才能合」，然后停。用户之后说合并，先再看一次。
+    - 有 fail：不问合并，去看失败的日志，在这条分支上修好、推上去，等新的检查。
+    - 用户说「合并」时，动手前也再跑一次 `gh pr checks <号>`。这时不是全 pass 就不合，跟用户说是哪一项、什么状态。
+  - **合并**：问用户「合并 PR #xx（计划名）进 ios-swift、合完删掉这条分支吗？」，用户说了再 `gh pr merge <号> --merge --delete-branch`（保留每次提交，STATUS 里记的提交号还能找到）。`origin/ios-swift` 在这期间往前走了，就把它 merge 进分支，有冲突解决，重跑检查；推上去的分支不 rebase，免得要强推。
   - **收尾**：合并以后回到主文件夹 `git pull --ff-only`，删掉这条分支的 worktree 和本地分支（见「worktree 用完怎么删」）。
 - **几个对话同时往 `ios-swift` 推文档**：以 GitHub 上的 `ios-swift` 为准。
   - 推之前先 `git fetch origin`，把自己的提交 rebase 到 `origin/ios-swift` 上。有冲突就解决：`STATUS.md` 两边的条目都留下，新的在上。推不上去，就再 fetch、rebase 一次，不要强推。
@@ -84,7 +89,7 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
   - 在主文件夹里（当前分支是 `ios-swift`）：动手前先 `git pull --ff-only`，拿到别的对话推上去的提交。
   - 只改文档、却开在 worktree 里的（当前分支不是 `ios-swift`）：用 `git push origin HEAD:ios-swift` 推。被权限拦下就停，告诉用户提交在哪个分支，请用户说一声「推」再推，不要换别的办法绕过去。
 - **worktree 用完怎么删**：用 git 删，不在文件管理器里删。`git worktree remove <路径>`，再 `git branch -d <分支>`。报「Filename too long」或删不掉：`.build` 里有 Docker 留下的链接、路径又太长（12-20 查过）。先 `cmd /c rmdir` 删掉 `ios-swift\Packages\BKCore\.build` 里的 `debug`、`release` 两个链接（只删链接，不删它指的目录），再用 PowerShell `Remove-Item -LiteralPath '\\?\<完整路径>' -Recurse -Force`，最后 `git worktree prune`。这个仓库已设 `core.longpaths=true`（12-20）。放了一周以上的分支，删之前先查有没有 `origin/ios-swift` 里没有的提交，有就报给用户，用户定。
-- **推完就停**：不盯 CI，不轮询、不汇报 CI 进度，有问题用户会说。改了界面也一样，截图检查推送不跑，等用户说「检查」（见「验证」）；只有用户叫你在手机上测的，推之前先在手机上测过（见「验证」），推完照样停。
+- **推完就停**：不盯 CI，不轮询、不汇报 CI 进度，有问题用户会说。只有合并 PR 之前要看一次检查结果（见上面「检查都过了才合」）。改了界面也一样，截图检查推送不跑，等用户说「检查」（见「验证」）；只有用户叫你在手机上测的，推之前先在手机上测过（见「验证」），推完照样停。
 - **`review/` 分支不再用**：改代码的分支都要用户同意才合进 `ios-swift`，不另开 `review/`（12-19 起）。
 - 模拟器测试不用开，macOS 上的 `swift test` 就够了。
 
@@ -110,5 +115,5 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 ## 维护
 
 - 同一类问题出了第二次，就在这里加一条最小的规则；如果碰到质量标准里的承诺，就给那一条补上检查。
-- 改了这份文件，只跑 app 的试题 T1–T4、T7–T10、T12–T22；只改了一条规则，就只跑考这条规则的题。题目和及格标准在工作区根目录的 `docs/evidence/agents-trial-questions.md`（不在这个仓库里）。
+- 改了这份文件，只跑 app 的试题 T1–T4、T7–T10、T12–T23；只改了一条规则，就只跑考这条规则的题。题目和及格标准在工作区根目录的 `docs/evidence/agents-trial-questions.md`（不在这个仓库里）。
 - 项目画像跟代码对不上时，改画像，并更新它的核对日期。

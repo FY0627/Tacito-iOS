@@ -7,6 +7,7 @@ import BKDatabase
 ///
 /// 按时段分开记（`MealSlot`）：每次选择同时记在「这个商户」和「这个商户在这个时段」下面。
 /// 自动归类先看这个时段连续选的，再看不分时段连续选的，所以不是饭点时选了一次别的，饭点照样自动归类。
+/// 都不够时，这家店别的饭点学会了一餐，这个饭点就是这个饭点的那一餐。
 /// 学到的是早餐、午餐、晚餐之一时，换到别的饭点就是那一餐，不是饭点不自动归。
 /// 没学过的商户，小词库（`CategoryLexicon`）猜的分类排在推荐第一个，只排序不自动归。
 /// 所有函数都在 `Database.read/write` 的闭包里执行。
@@ -81,18 +82,29 @@ struct CategoryLearner {
     }
 
     /// 连续选够次数时可以自动归的分类。`streak` 只有体检时改，看换个次数会怎样。
-    /// 先看这个时段连续选的；再看不分时段连续选的，学到的是三餐之一时换成这个时段的那一餐，不是饭点不自动归
+    /// 先看这个时段连续选的；再看不分时段连续选的，学到的是三餐之一时换成这个时段的那一餐，不是饭点不自动归；
+    /// 都不够时看这家店别的饭点（`otherMealTimeCategory`）
     func autoCategory(for record: LedgerRecord, tree: CategoryTree, streak: Int = Self.autoStreak) throws -> LedgerCategory? {
         try autoDecision(for: record, tree: tree, streak: streak).0
     }
 
     func autoDecision(for record: LedgerRecord, tree: CategoryTree, streak: Int = Self.autoStreak) throws -> (LedgerCategory?, DiagnosticReason) {
         guard let merchant = merchant(of: record) else { return (nil, .noMerchant) }
+        let slot = try slot(of: record, tree: tree)
+        let learned = try learnedDecision(merchant: merchant, slot: slot, type: CategoryType(record.entryType), tree: tree, streak: streak)
+        if learned.0 == nil, let meal = try otherMealTimeCategory(merchant: merchant, slot: slot, type: CategoryType(record.entryType), tree: tree, streak: streak) {
+            return (meal, .learnedCategory)
+        }
+        return learned
+    }
+
+    /// 这个时段连续选的，再看不分时段连续选的
+    private func learnedDecision(
+        merchant: String, slot: MealSlot, type: CategoryType, tree: CategoryTree, streak: Int
+    ) throws -> (LedgerCategory?, DiagnosticReason) {
         func decision(_ category: LedgerCategory?) -> (LedgerCategory?, DiagnosticReason) {
             (category, category == nil ? .noUsableCategory : .learnedCategory)
         }
-        let type = CategoryType(record.entryType)
-        let slot = try slot(of: record, tree: tree)
         if let latest = try MerchantCategoryDAO.picks(db, merchant: Self.slotKey(merchant, slot)).first, latest.streak >= streak {
             return decision(usable(latest.categoryID, type: type, tree: tree))
         }
@@ -100,6 +112,21 @@ struct CategoryLearner {
         guard let category = usable(latest.categoryID, type: type, tree: tree) else { return (nil, .noUsableCategory) }
         guard MealSlot.meal(of: category) != nil else { return decision(category) }
         return decision(mealCategory(for: slot, type: type, tree: tree))
+    }
+
+    /// 上面两样都不归、这一笔在饭点时（ADR 0026 修订 2026-12-19）：这家店别的饭点连续选够了三餐之一，就是这个饭点的那一餐。
+    /// 中午 3 次午餐、下午买过一次日用品（不分时段的断了），晚上照样归晚餐。
+    /// 这家店这个饭点最近选的不是三餐（比如晚上买过日用品）时不归
+    private func otherMealTimeCategory(merchant: String, slot: MealSlot, type: CategoryType, tree: CategoryTree, streak: Int) throws -> LedgerCategory? {
+        guard slot != .other else { return nil }
+        if let own = try MerchantCategoryDAO.picks(db, merchant: Self.slotKey(merchant, slot)).first,
+           let ownCategory = tree.category(own.categoryID), MealSlot.meal(of: ownCategory) == nil { return nil }
+        for other in [MealSlot.breakfast, .lunch, .dinner] where other != slot {
+            guard let latest = try MerchantCategoryDAO.picks(db, merchant: Self.slotKey(merchant, other)).first, latest.streak >= streak,
+                  let learned = tree.category(latest.categoryID), MealSlot.meal(of: learned) != nil else { continue }
+            return mealCategory(for: slot, type: type, tree: tree)
+        }
+        return nil
     }
 
     /// 这个时段的那一餐（默认分类里的早餐、午餐、晚餐）；不是饭点、或者那一餐的分类不能用时是 nil

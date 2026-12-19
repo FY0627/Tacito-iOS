@@ -102,6 +102,32 @@ final class MealTimeLearningTests: XCTestCase {
         XCTAssertTrue(record.categoryAuto)
     }
 
+    /// 真机清单 D4（2026-12-19 修订，探针 evidence/2026-12-19-probe-meal-other-slot.md）：下午选了一次日用品，
+    /// 不分时段的连续次数断了，中午学会的一餐照样带到晚上
+    func testMealLearnedAtAnotherMealTimeSurvivesAnOffHourPick() async throws {
+        let backend = try await makeBackend()
+        _ = try await learnLunch(backend)
+        let afternoon = try await pay(backend, "美团", day: 5, 15, 0, yuan: 59)
+        try await backend.setCategory(recordID: afternoon, categoryID: try await category(backend, "日用品").id)
+        let evening = try await pay(backend, "美团", day: 6, 19, 0, yuan: 41)
+        let record = try await row(backend, evening)
+        let dinner = try await category(backend, "晚餐")
+        XCTAssertEqual(record.categoryID, dinner.id, "中午学会了一餐，晚上归晚餐")
+        XCTAssertTrue(record.categoryAuto)
+    }
+
+    /// 这家店晚上最近选的不是吃饭（买过日用品）：中午学会的一餐不带到晚上
+    func testOtherMealTimeDoesNotFileWhenThisMealTimeLastPickedSomethingElse() async throws {
+        let backend = try await makeBackend()
+        _ = try await learnLunch(backend)
+        let daily = try await category(backend, "日用品")
+        let firstEvening = try await pay(backend, "美团", day: 5, 19, 0, yuan: 52)
+        try await backend.setCategory(recordID: firstEvening, categoryID: daily.id)
+        let evening = try await pay(backend, "美团", day: 6, 19, 30, yuan: 47)
+        let record = try await row(backend, evening)
+        XCTAssertNil(record.categoryID, "晚上上次买的是日用品：不自动归")
+    }
+
     func testOffHourMealIsOnlySuggested() async throws {
         let backend = try await makeBackend()
         let lunch = try await learnLunch(backend)

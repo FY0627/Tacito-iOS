@@ -15,7 +15,7 @@ App 和算法都不为剧本做任何适配，要的是真实用户的使用状�
 
 **一个开关，一份单独的账本。** 「我的 › 开发与调试」（连点 7 次版本号才出现）里的「演示数据」开关（`ProfileView`、`LedgerStore.setDemo`、`App/DemoMode.swift`）：
 
-- 打开：账本换成 `Application Support/Demo/ledger.sqlite`，卡面图片、导入前的副本都跟着它放在 `Demo/` 下（`AppServices.databaseURL`）。
+- 打开：账本换成 `Application Support/Demo/ledger.sqlite`，卡面图片、导入前的副本、没认出留着的截图（2026-12-19 起，ADR 0028 修订）都跟着它放在 `Demo/` 下（`AppServices.databaseURL`）。
   真实账本 `Application Support/Ledger/` 演示期间不读、不写、不覆盖。
 - `AppServices` 缓存的账本带着文件路径，开关一换，下次取的时候就换成另一个；界面、App Intent、通知按钮、灵动岛用的都是它，
   所以自动记账、截图记账、灵动岛选分类在演示期间都记到演示账本里。

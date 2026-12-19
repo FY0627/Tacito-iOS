@@ -562,11 +562,12 @@ final class LedgerStore {
         guard let backend else { return ScreenshotBatch(summary: L("账本还没打开"), leftover: L("账本还没打开")) }
         var recorded = 0, merged = 0, pending = 0, skipped = 0, failed = 0
         var recordIDs: [String] = []
-        let log = AppDiagnostics.log(for: AppServices.databaseURL)
+        let ledger = AppServices.databaseURL
+        let log = AppDiagnostics.log(for: ledger)
         for data in images {
             do {
                 let input = log.begin(.screenshot, version: BuildInfo.version)
-                let result = try await AppDiagnostics.ingestImage(data, backend: backend, input: input)
+                let result = try await AppDiagnostics.ingestImage(data, backend: backend, ledger: ledger, input: input)
                 await input.finish(Array(repeating: [.noNotification], count: max(1, result.items.count)))
                 recorded += result.recordedCount
                 merged += result.mergedCount

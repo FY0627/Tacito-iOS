@@ -27,10 +27,18 @@ enum ScreenshotInbox {
     /// 读写文件放在自己的串行队列上，不占主线程
     private static let queue = DispatchQueue(label: "rec.screenshot-inbox", qos: .utility)
 
-    private static var directory: URL {
+    /// 跟着账本放（真机清单 F4、F5，12-19 修）：演示账本的在 `Application Support/Demo/ScreenshotInbox/`，关掉演示数据时跟账本一起删；
+    /// 真实账本的还在原来的 `Application Support/ScreenshotInbox/`。以前不分账本，演示时没认出的截图会跑到真实账本的待处理里
+    static func directory(for ledger: URL) -> URL {
+        if ledger == DemoMode.directory.appendingPathComponent("ledger.sqlite") {
+            return DemoMode.directory.appendingPathComponent("ScreenshotInbox", isDirectory: true)
+        }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("ScreenshotInbox", isDirectory: true)
     }
+
+    /// 现在打开的账本的
+    private static var directory: URL { directory(for: AppServices.databaseURL) }
 
     static func imageURL(_ id: String) -> URL { directory.appendingPathComponent("\(id).img") }
     private static func infoURL(_ id: String) -> URL { directory.appendingPathComponent("\(id).json") }
@@ -46,16 +54,18 @@ enum ScreenshotInbox {
         item.source == .screenshot && item.reason == .unrecognized && entries.contains { $0.ingestID == item.ingestID }
     }
 
+    /// 存到 `ledger` 那个账本的文件夹：入口选中哪个账本就存哪，中途切了演示数据也不跑到另一个账本
     @discardableResult
-    static func save(image: Data, reading: ScreenshotReader.Reading, ingestID: String?) async -> Entry? {
+    static func save(image: Data, reading: ScreenshotReader.Reading, ingestID: String?, ledger: URL) async -> Entry? {
         let entry = Entry(
             id: UUID().uuidString, savedAt: Date(), capturedAt: reading.capturedAt, iconApp: reading.iconApp, lines: reading.lines, ingestID: ingestID
         )
+        let folder = directory(for: ledger)
         return await run {
             let manager = FileManager.default
-            try manager.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-            try image.write(to: imageURL(entry.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            try JSONEncoder().encode(entry).write(to: infoURL(entry.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try manager.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+            try image.write(to: folder.appendingPathComponent("\(entry.id).img"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try JSONEncoder().encode(entry).write(to: folder.appendingPathComponent("\(entry.id).json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             return entry
         }
     }

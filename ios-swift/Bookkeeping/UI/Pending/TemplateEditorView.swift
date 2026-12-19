@@ -340,7 +340,7 @@ struct TemplateEditorView: View {
         do {
             guard let data = try await item.loadTransferable(type: Data.self) else { throw ScreenshotReader.ReadError.unreadable }
             let reading = try await ScreenshotReader.read(data)
-            guard let entry = await ScreenshotInbox.save(image: data, reading: reading, ingestID: nil) else { throw ScreenshotReader.ReadError.unreadable }
+            guard let entry = await ScreenshotInbox.save(image: data, reading: reading, ingestID: nil, ledger: AppServices.databaseURL) else { throw ScreenshotReader.ReadError.unreadable }
             errorText = nil
             pickScreenshot?(entry)
         } catch {

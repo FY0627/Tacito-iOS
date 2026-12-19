@@ -58,7 +58,7 @@ struct RecordPaymentScreenshotIntent: LiveActivityIntent {
         }
         let result: IngestResult
         if let image {
-            result = try await AppDiagnostics.ingestImage(image.data, backend: backend, input: input)
+            result = try await AppDiagnostics.ingestImage(image.data, backend: backend, ledger: url, input: input)
         } else {
             let content = text ?? ""
             result = try await input.record { try await backend.ingestScreenshot(text: content, capturedAt: Date()) }

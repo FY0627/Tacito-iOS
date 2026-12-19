@@ -8,7 +8,7 @@ GitHub Actions 在苹果电脑上跑两条检查（叫「工作流」）：一�
 
 | | 打包（iOS Swift Build） | 截图检查（iOS Swift UI Snapshots） |
 |---|---|---|
-| 什么时候跑 | 推到 `ios-swift` 或 `review/…` 分支、改了 `ios-swift/` 下面的文件；开 PR；在 Actions 页面手动跑 | 只手动跑（用户 12-18 定）：推送不触发。每天开发完用户说「检查」，对话用 `gh workflow run` 跑 `ios-swift` 一次（AGENTS.md「验证」）；也能在 Actions 页面点 Run workflow。原来是改了界面相关的文件就跑，清单见[安全网计划](../plans/app-layer-safety-net.md) R10 |
+| 什么时候跑 | 推到 `ios-swift`（或旧的 `review/…`）、改了 `ios-swift/` 下面的文件；开 PR、往 PR 的分支推（`plan/`、`fix/` 分支靠这个打包）；在 Actions 页面手动跑 | 只手动跑（用户 12-18 定）：推送不触发。每天开发完用户说「检查」，对话用 `gh workflow run` 跑 `ios-swift` 一次（AGENTS.md「验证」）；也能在 Actions 页面点 Run workflow。原来是改了界面相关的文件就跑，清单见[安全网计划](../plans/app-layer-safety-net.md) R10 |
 | 只改文档 | 不跑 | 推送都不跑 |
 | 在哪跑 | GitHub 的苹果电脑（macOS 27、Xcode 27，Apple 芯片，3 核） | 同一种，另一台 |
 | 一般多久 | 3–7 分钟 | 15–21 分钟 |

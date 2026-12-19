@@ -42,6 +42,21 @@
 
 ADR 0032 加一段修订（只改这一部分）、同步[分类学习](../features/ios-swift-auto-bookkeeping/categories.md)、screens.md 加 L10、真机清单、STATUS、INDEX。跑 `bash ios-swift/ci/check-local.sh`。
 
+## 每一步的七问
+
+12-20 照 [plans/README.md](README.md) 补的（工作区 W8 R02），只是把上面几条换成七问，没加要求。共 6 条，超过 5 条：最后一条只是文档收尾，前 5 条是同一件事的连续几步，不拆成两份。文件路径省掉了 `ios-swift/Packages/BKCore/Sources/`、`ios-swift/Packages/BKCore/Tests/`，开工前对着代码再核一遍。
+
+| R | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能不能同时做 |
+|---|---|---|---|---|---|---|---|
+| R01 | 未开始 | 无 | `BKBackendTests/CategoryLearningTests.swift`（新加复现用例，用 `OtherAppFixtures.swift` 编的两家文件） | 复现 F4、F5 | 改代码前新用例是红的：导入同一家店三笔同类以后截图，还是待分类 | 新用例在 `check-local.sh` 里失败（预期） | 第一步 |
+| R02 | 未开始 | R01 | `BKBackend/CategoryLearner.swift`（不再一律排除 `source == .imported`） | 旧账能当依据，只看还在账本里的 | 已导入和新导入的旧账都参与；撤销导入后那批不再参与 | CategoryLearningTests 新用例 | R03、R04 都改这个文件，按顺序做 |
+| R03 | 未开始 | R02 | `CategoryLearner.swift`（只读 `MerchantCategoryDAO`，不往里写旧账） | Tacito 选过就只看 Tacito | 用户在 Tacito 选过一次的店，旧账怎么样都不影响；没选过才看旧账 | 测试：选过一次 + 旧账三笔别的分类，归到用户选的 | 同上 |
+| R04 | 未开始 | R02 | `CategoryLearner.swift`（用现成的 `BKBackend/MerchantName.swift` 的 `key`，不改它） | 怎么认同一家店、取最近 3 笔 | 验收的「直接归类」和「留待选」各条，每条一个用例都对 | CategoryLearningTests | 同上 |
+| R05 | 未开始 | R04 | `CategoryLearner.swift` 或 `BKBackend/Ingest/IngestEngine.swift`（标自动归类） | 归类以后标记，不合并不配对 | 自动归的流水标「自动归类」、能在流水里改；没有多出合并、配转账、配退款 | 测试；验收「不误合并、不重复记账」 | 排在 R04 后 |
+| R06 | 未开始 | R01–R05 | ADR 0032 修订、`docs/features/ios-swift-auto-bookkeeping/categories.md`、screens.md（L10）、真机清单、STATUS、INDEX | 文档跟代码对上 | 文档写的跟代码做的一样 | `bash ios-swift/ci/check-local.sh`；PR 上的打包过了 | 最后做 |
+
+整份计划跟[导入余额](import-balance.md)不碰同一个文件，可以同时做；[截图摘要卡片](screenshot-summary-card.md)要等它做完。
+
 ## 验收
 
 升级前已导入、这次新导入的各跑一遍：

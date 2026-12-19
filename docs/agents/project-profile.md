@@ -1,6 +1,6 @@
 # 项目画像
 
-核对日期：2026-12-18。每条后面括号里是出处。跟代码对不上时以代码为准，顺手改这里，并更新核对日期。
+核对日期：2026-12-20。每条后面括号里是出处。跟代码对不上时以代码为准，顺手改这里，并更新核对日期。
 
 规矩写在 [AGENTS.md](../../AGENTS.md)，这里只记项目是什么样的。
 
@@ -9,7 +9,8 @@
 - 本地优先的记账 App，叫 Tacito（2026-11-19 改名，图标是卷饼）。iOS 原生 Swift，默认分支 `ios-swift`，公开仓库。（工作区根目录的 AGENTS.md、`git remote`）
 - **没有服务器**：数据存在手机本地的 SQLite 里。现在没有多设备同步，换手机靠导出、导入。「扫码配对 + 局域网直传」是 Flutter 旧版的设计。（[ADR 0019](../decisions/0019-ios-swift-export-and-import.md)、[ADR 0004](../decisions/0004-sync-qr-lan.md)）
 - **机型**：只支持能装 iOS 27 的 iPhone（iPhone 11、SE 第二代起，跟 iOS 26 一样），部署目标 iOS 26.0。开发只有一台 iPhone 16 Pro，性能不专门测。（[ADR 0030](../decisions/0030-ios-swift-supported-iphones.md)、`project.pbxproj`）
-- 这个仓库只有 `ios-swift` 一个分支（审核时临时开的 `review/<名字>` 除外）。早期的 Flutter 骨架和前端原型留在私有的旧仓库。（[ADR 0015](../decisions/0015-ios-swift-default-branch.md)）
+- 主线是 `ios-swift`，只放检查过的东西：改代码的在 `plan/<计划文件名>`、`fix/<日期>-<短名>` 分支上做，开 PR，用户同意再合（2026-12-19 起，工作区 W8；以前的 `review/` 不再用）。只改文档的直接提交到 `ios-swift`。早期的 Flutter 骨架和前端原型留在私有的旧仓库。（[ADR 0015](../decisions/0015-ios-swift-default-branch.md)、AGENTS.md「提交和推送」）
+- worktree 放在 `.claude/worktrees/`；`.build` 里有 Docker 留下的链接、路径太长，删 worktree 要照 AGENTS.md「worktree 用完怎么删」。仓库设了 `core.longpaths=true`（2026-12-20）。
 
 ## 技术栈
 
@@ -54,7 +55,7 @@ App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 W
 ## 验证基线
 
 - BKCore 有 461 个测试：`BKDatabaseTests` 20 个、`BKBackendTests` 441 个（2026-12-14 CI 打包第 246 次的 `swift-test.xml`）。在 Docker（Linux）里全部通过，`check-local.sh` 整个跑完约 41 秒（2026-12-03 跑了一次）。
-- 推到 `ios-swift` 或 `review/**`、而且改了 `ios-swift/**` 或工作流文件时，CI 依次跑：看改了什么 → 依赖方向和「不联网」检查 → macOS 上的 `swift test`（只改了界面时跳过）→ 编译 Release → 打包并校验 IPA → 检查 App 图标、出预览图。（`ios-swift-build.yml`、`ci/test.sh`、`ci/changes.sh`）
+- 推到 `ios-swift`（或旧的 `review/**`）、开 PR 或往 PR 的分支推，而且改了 `ios-swift/**` 或工作流文件时，CI 依次跑：看改了什么 → 依赖方向和「不联网」检查 → macOS 上的 `swift test`（只改了界面时跳过）→ 编译 Release → 打包并校验 IPA → 检查 App 图标、出预览图。（`ios-swift-build.yml`、`ci/test.sh`、`ci/changes.sh`）
 - 模拟器测试默认不跑，只在手动运行工作流时勾选才跑。（`ci/test.sh`）
 - 用户说「检查」时（一般一天开发完），对话手动跑另一个工作流，在模拟器上截首页、统计 24 张图，查出屏幕、叠字、金额被截断等，有问题就标红；推送不触发（用户 12-18 定）。整个 job 15–21 分钟。（`ios-swift-ui-snapshots.yml`、`ci/ui-snapshots.sh`、`ci/ui-snapshots-summary.py`）
 - 两个工作流跑完，Actions 页面上有中文摘要（`ci/build-summary.py`、`ci/ui-snapshots-summary.py`）。每一步、每个检查代号写给人看的说明在 [quality/ci.md](../quality/ci.md)。（2026-12-15）
@@ -66,7 +67,7 @@ App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 W
 |---|---|
 | 理解文档：动手前先写清想要什么、为什么 | [docs/intent/](../intent/) |
 | 产品和设计规则：承诺和不做清单、怎么比方案、界面编号和状态表 | [docs/product/](../product/) |
-| 计划（提议中 → 已确认 → 已完成） | [docs/plans/](../plans/) |
+| 计划（提议中 → 已确认 → 已完成）；写法、文件名、编号、七问见 README | [docs/plans/](../plans/README.md) |
 | 实施文档：计划确认后一份计划一份，交给一个对话做完 | [docs/plans/tasks/](../plans/tasks/) |
 | 决策（ADR），文件名就是标题 | [docs/decisions/](../decisions/) |
 | 功能说明 | [docs/features/](../features/) |
@@ -83,7 +84,7 @@ App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 W
 
 ## 交付
 
-- 推到 `ios-swift` 后 CI 打出未签名的 IPA，用 iLoader 装到手机上。（[安装指南](../guides/ios-swift-windows-iloader.md)、[ADR 0016](../decisions/0016-ios-swift-iloader.md)）
+- 推到 `ios-swift`、开 PR 后 CI 打出未签名的 IPA，用 iLoader 装到手机上。（[安装指南](../guides/ios-swift-windows-iloader.md)、[ADR 0016](../decisions/0016-ios-swift-iloader.md)）
 - TestFlight 有单独的工作流，只能手动运行。先跑逻辑测试，没过就不传；上传成功后写一张数字表（附件 `build-stats`），再自动在那个提交上打 tag `testflight/<构建号>`，11–351 已经补上。版本号一直是 0.1.0。（`.github/workflows/ios-swift-testflight.yml`、[ADR 0023](../decisions/0023-ios-swift-testflight.md)、[CHANGELOG](../../CHANGELOG.md)）
 - 这台电脑装了 `gh`，已登录。连 GitHub 常断，推不上去就再推一次。（2026-12-14 `gh auth status`）
 

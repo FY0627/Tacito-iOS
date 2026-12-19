@@ -15,13 +15,13 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 
 不用问，直接做：
 
-- 做完一件事，提交并推到 `ios-swift`（见「提交和推送」）；
-- 用户说先别进主分支时，推到 `review/<名字>` 分支。
+- 只改了文档：提交并推到 `ios-swift`（见「提交和推送」）；
+- 改了代码、测试、CI 或工程文件：提交并推到自己的 `plan/` 或 `fix/` 分支，开 PR。
 
 先问用户，用户同意了再做：
 
 - 运行 TestFlight 工作流，或者在 App Store Connect 里改东西（发完以后要做的事见「文档和进度」）；
-- 把 `review/` 分支合并进 `ios-swift`；
+- 把 PR（`plan/`、`fix/` 分支）合并进 `ios-swift`；
 - 强制推送、删远端分支、改写已经推上去的历史（真机测试脚本删它自己推的 `devtest/` 临时分支不用问，用户 12-16 同意）；
 - 改 CI 工作流什么时候触发；
 - 改卡包的开合转场，或者分类详情（大类 → 小类）的流程；
@@ -58,8 +58,9 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 
   CHANGELOG 和 STATUS 放在同一个提交里推。
 - **新增、移动或删除模块 / 文档 / 决策后**，同步更新 [docs/INDEX.md](docs/INDEX.md)。
-- **每次推到 `ios-swift` 或 `review/` 分支**，都在 [docs/progress/STATUS.md](docs/progress/STATUS.md) 顶上加一条，跟改动放在同一个提交里：做了什么、哪几个提交、没验证什么、下一步。改文字、修一个小 bug 这类小改动，写一行做了什么就够。
-- **[docs/plans/](docs/plans/) 里的计划**顶上写状态：提议中 → 已确认 → 已完成。
+- **每次推到 `ios-swift`、`plan/` 或 `fix/` 分支**，都在 [docs/progress/STATUS.md](docs/progress/STATUS.md) 顶上加一条，跟改动放在同一个提交里：做了什么、哪几个提交、没验证什么、下一步。改文字、修一个小 bug 这类小改动，写一行做了什么就够。分支上的条目跟着 PR 一起合进去，合并时两边的条目都留，新的在上。
+- **撞上旧决定先停**：要做的跟已确认的计划、ADR、[home-and-wallet.md](docs/product/home-and-wallet.md) 的 P 规则、质量标准冲突时，不自己挑一个，停下来把两条摊开问用户。用户改了主意，新文档写明推翻了哪一条、为什么，旧的标「被 xx 取代」，旧计划已做完的「已完成」不改（用户 12-19 定，工作区 W8）。
+- **[docs/plans/](docs/plans/) 里的计划**：写之前先读 [docs/plans/README.md](docs/plans/README.md)（新计划文件名带日期、编号不改不重用、对外写「计划名 R0x」、每一步答七问）。顶上写状态：提议中 → 已确认 → 已完成。
   - 用户明确说「确认」并带上编号（比如「确认 R01–R03」）才算已确认；确认之前不改代码，确认后又有实质修改就退回提议中。
   - 用户直接叫你做计划里还没确认的事（比如「直接照推荐改」，或者直接叫你做其中一条），先指出是哪份计划的哪几条，问一句「这算确认 R0x 吗？」，用户回复「确认」以后再动手。
   - 一件事一份计划，R 编号是这件事里的小步；几件互不相干的事不合进一份计划，各写一份。确认以后、动手之前，一份计划写一份实施文档，放在 [docs/plans/tasks/](docs/plans/tasks/)，照那里 README 的六节写。（用户 12-18 定）
@@ -70,14 +71,21 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 - **提交都带前缀**：`feat`、`fix`、`docs`、`refactor`、`test`、`ci`、`chore`，照现在的写法，比如 `feat(ios-swift): …`，说明用中文。`fix` 只用在「原来能用，现在坏了」；界面调整、换个做法都用 `feat`。
 - **「[真机测过]」**：用户叫你在手机上测、这次的改动用 `device-test.ps1 -Push` 跑过、过了，才在最后一个提交的说明末尾加「[真机测过]」（见「验证」），记下这个提交在手机上测过。用户没叫、手机没连、没过，都不加；没测过的提交说明里别处也别写它。
 - **只 add 自己改的文件**：提交前看一眼 `git status`，用 `git add <文件>` 一个一个加上这次自己改的文件，不用 `git add -A`、`git add .`、`git commit -a`。主文件夹里常有别的对话还没提交的改动，不是自己改的不加、不还原（2026-12-15 出过一次：别的对话的提交把这边还没提交的文档一起带走了）。
-- **做完直接推**：改完、验证完，提交并推到 `ios-swift`，不用问「要不要推送」。推送会触发「iOS Swift Build」工作流打出 IPA。
-- **几个对话同时改**：以 GitHub 上的 `ios-swift` 为准。
-  - 推之前先 `git fetch origin`，把自己的提交 rebase 到 `origin/ios-swift` 上。有冲突就解决：`STATUS.md` 两边的条目都留下，新的在上；代码有变就重跑 `check-local.sh`。推不上去，就再 fetch、rebase 一次，不要强推。
+- **`ios-swift` 只放检查过的东西**（课程第七课；用户 12-19 定，工作区 W8）。只改了文档（`.md`、`docs/` 下的文件）的，直接提交到 `ios-swift`、推上去，不问。改了代码、测试、CI、工程文件的，在自己的分支上做：
+  - **分支**：确认过的计划用 `plan/<计划文件名去掉 .md>`（比如 `plan/2026-12-20-import-balance`），一份计划的几条 R 在同一条分支上按顺序做，做完一条检查一条、提交一次。不用写计划的小改动（改文字、修一个 bug、调一个界面细节）用 `fix/YYYY-MM-DD-<英文短名>`。都从 `origin/ios-swift` 拉。
+  - **在 worktree 里做**：Claude App 在 `app/` 里开对话、选 worktree，再把它的分支改成上面的名字（`git branch -m`）；在主文件夹里开的对话，用 `git worktree add .claude/worktrees/<短名> -b <分支> origin/ios-swift` 建一个，在里面做。主文件夹留在 `ios-swift` 上，只看资料、改文档。
+  - **只做这一件**：只动这件事要改的文件；顺手发现的问题记进 [docs/progress/TODO.md](docs/progress/TODO.md)，另开一件，不在这条分支上改。这条分支上的 STATUS、文档改动也提交在这条分支上。
+  - **推**：`git push -u origin <分支>`，不问。第一次推上去就开 PR：`gh pr create --base ios-swift`，标题带「计划名 R0x」（fix 写做了什么），正文写做了哪几条、检查了什么、没验证什么，后面推的跟着更新正文。开 PR 会触发「iOS Swift Build」打包。
+  - **合并**：几条 R 都做完、`check-local.sh` 过了以后，问用户「合并 PR #xx（计划名）进 ios-swift、合完删掉这条分支吗？」，用户说了再 `gh pr merge <号> --merge --delete-branch`（保留每次提交，STATUS 里记的提交号还能找到）。`origin/ios-swift` 在这期间往前走了，就把它 merge 进分支，有冲突解决，重跑检查；推上去的分支不 rebase，免得要强推。
+  - **收尾**：合并以后回到主文件夹 `git pull --ff-only`，删掉这条分支的 worktree 和本地分支（见「worktree 用完怎么删」）。
+- **几个对话同时往 `ios-swift` 推文档**：以 GitHub 上的 `ios-swift` 为准。
+  - 推之前先 `git fetch origin`，把自己的提交 rebase 到 `origin/ios-swift` 上。有冲突就解决：`STATUS.md` 两边的条目都留下，新的在上。推不上去，就再 fetch、rebase 一次，不要强推。
   - 别的对话没提交的改动挡住 rebase（`cannot rebase: You have unstaged changes`）时：不 stash（`--autostash` 也不用），不还原，也不改用 merge 绕过去。停下来告诉用户是哪几个文件，自己的提交先留在本地，等那个对话先提交，再 fetch、rebase、推。
-  - 在 worktree 里（当前分支不是 `ios-swift`，比如 `claude/…`）：用 `git push origin HEAD:ios-swift` 推。被权限拦下就停，告诉用户提交在哪个分支，请用户说一声「推」再推，不要换别的办法绕过去。
   - 在主文件夹里（当前分支是 `ios-swift`）：动手前先 `git pull --ff-only`，拿到别的对话推上去的提交。
-- **推完就停**：不盯 CI，不轮询、不汇报 CI 进度，有问题用户会说。改了界面也一样，截图检查推送不跑，等用户说「检查」（见「验证」）；只有用户叫你在手机上测的，推到 `ios-swift` 之前先在手机上测过（见「验证」），推完照样停。
-- **要审核的改动**：用户说「先别进主分支，等我审核」时，从 `ios-swift` 拉一个 `review/<名字>` 分支推上去，工作流也会给它打包。用户同意后再合并进 `ios-swift`。
+  - 只改文档、却开在 worktree 里的（当前分支不是 `ios-swift`）：用 `git push origin HEAD:ios-swift` 推。被权限拦下就停，告诉用户提交在哪个分支，请用户说一声「推」再推，不要换别的办法绕过去。
+- **worktree 用完怎么删**：用 git 删，不在文件管理器里删。`git worktree remove <路径>`，再 `git branch -d <分支>`。报「Filename too long」或删不掉：`.build` 里有 Docker 留下的链接、路径又太长（12-20 查过）。先 `cmd /c rmdir` 删掉 `ios-swift\Packages\BKCore\.build` 里的 `debug`、`release` 两个链接（只删链接，不删它指的目录），再用 PowerShell `Remove-Item -LiteralPath '\\?\<完整路径>' -Recurse -Force`，最后 `git worktree prune`。这个仓库已设 `core.longpaths=true`（12-20）。放了一周以上的分支，删之前先查有没有 `origin/ios-swift` 里没有的提交，有就报给用户，用户定。
+- **推完就停**：不盯 CI，不轮询、不汇报 CI 进度，有问题用户会说。改了界面也一样，截图检查推送不跑，等用户说「检查」（见「验证」）；只有用户叫你在手机上测的，推之前先在手机上测过（见「验证」），推完照样停。
+- **`review/` 分支不再用**：改代码的分支都要用户同意才合进 `ios-swift`，不另开 `review/`（12-19 起）。
 - 模拟器测试不用开，macOS 上的 `swift test` 就够了。
 
 ## 验证
@@ -85,12 +93,13 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 - 说完成之前，在仓库根目录跑 `bash ios-swift/ci/check-local.sh`。它跑依赖方向和「不联网」两项检查（跟 CI 同一段脚本），再在 Docker 里跑 BKCore 测试。只改了 `.md` 文件就不用跑，说完成时说一句没跑。
 - 它不覆盖：App 和扩展的编译、打包（推送后 CI 才跑），界面和性能（要在真机上看）。说完成时，说出这次没查的，包括[质量标准](docs/quality/standard.md)里没查的那几件。
 - **用户叫了才在手机上跑**（真机测试，[指南](docs/guides/ios-swift-device-tests.md)；用户 12-16 晚上定）。平时改了界面也不跑：照常推完就停，不加「[真机测过]」。用户叫你在手机上跑、测、看（比如「在我手机上跑一下 UI 测试」「改完在手机上测一下」），先在仓库根目录用 PowerShell 跑 `.\ios-swift\ci\device-test.ps1 -Check`：
-  - 连着：直接用，不再问用户，也不让用户选（插着的时候用户不用它）。在后台运行，要看哪页就加 `-Pages`，先写标签再写要点的名字（比如 `-Pages '我的>分类'`；左滑、长按出来的写 `'资产>管理账户>左滑:现金>删除'`）。没改东西：`.\ios-swift\ci\device-test.ps1`，测 GitHub 上的 `ios-swift`（`review/` 分支加 `-Ref`），跑完说出报告的结论和截图文件夹。编过约 3 分钟，要编约 10 分钟。
+  - 连着：直接用，不再问用户，也不让用户选（插着的时候用户不用它）。在后台运行，要看哪页就加 `-Pages`，先写标签再写要点的名字（比如 `-Pages '我的>分类'`；左滑、长按出来的写 `'资产>管理账户>左滑:现金>删除'`）。没改东西：`.\ios-swift\ci\device-test.ps1`，测 GitHub 上的 `ios-swift`（`plan/`、`fix/` 分支加 `-Ref <分支>`），跑完说出报告的结论和截图文件夹。编过约 3 分钟，要编约 10 分钟。
+  - 手机只有一台，同一时间只给一个对话用：脚本自己占锁，另一个对话在用时打出「另一个对话在用手机，等它跑完」，最多等 60 分钟。看到这句就告诉用户在等哪个对话，不要停掉别的对话的脚本。
   - 叫你改界面、再在手机上测的，照这五步走：
     1. 提交（说明先不加标记）；
     2. 后台跑 `.\ios-swift\ci\device-test.ps1 -Push -Pages …`：它把这个提交推到临时分支 `devtest/<提交号>` 编、在手机上测，跑完自己删掉这个分支；
     3. 打开 `report.md` 和截图看；没过或者截图不对，改了回到第 1 步；
-    4. 过了：最后一个提交的说明末尾加「[真机测过]」（`git commit --amend`），照常推到 `ios-swift`；
+    4. 过了：最后一个提交的说明末尾加「[真机测过]」（`git commit --amend`，只改还没推上去的提交），照常推到自己的 `plan/` 或 `fix/` 分支；
     5. **跟用户说做完，说出报告的结论（几步过了）和截图文件夹**（脚本最后一行「截图：…」）。手机上没过就不说做完。
   - 手机锁着跑不了测试（`-Check` 会说「锁着」）：脚本打出「请解锁手机」后会等着（后台跑时要留意它的输出），这时提醒用户解锁，解了它自己接着跑。
   - 没连（用户在外面）：告诉用户手机没连。改了的照常推完就停，不加「[真机测过]」。
@@ -101,5 +110,5 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 ## 维护
 
 - 同一类问题出了第二次，就在这里加一条最小的规则；如果碰到质量标准里的承诺，就给那一条补上检查。
-- 改了这份文件，只跑 app 的试题 T1–T4、T7–T10、T12–T20；只改了一条规则，就只跑考这条规则的题。题目和及格标准在工作区根目录的 `docs/evidence/agents-trial-questions.md`（不在这个仓库里）。
+- 改了这份文件，只跑 app 的试题 T1–T4、T7–T10、T12–T22；只改了一条规则，就只跑考这条规则的题。题目和及格标准在工作区根目录的 `docs/evidence/agents-trial-questions.md`（不在这个仓库里）。
 - 项目画像跟代码对不上时，改画像，并更新它的核对日期。

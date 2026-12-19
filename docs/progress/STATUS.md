@@ -43,6 +43,17 @@
 
 - [运行 50327155783](https://github.com/FY0627/Tacito-iOS/actions/runs/50327155783) 绿了：金额截断（C4b）0 处，标签栏后面的（C4BAR）0 处；别的省略号（C4c，长商户名、流水下面那行小字、统计英文大号字的分类名，设计上允许）23 处，只数。下一条的下一步做完了。
 
+## 2026-12-20：照第七课改管法：改代码走 `plan/`、`fix/` 分支和 PR，计划每步答七问（工作区 W8）
+
+- 用户 12-19 回复「确认R01-R05」，五个问题照推荐。照工作区的 [W8 计划](../../../docs/plans/tasks-and-branches.md)（不在这个仓库）改了：
+  - AGENTS.md：只改文档的直接进 `ios-swift`；改代码、测试、CI 的在 `plan/<计划名>` 或 `fix/<日期>-<短名>` 分支上做、在 worktree 里做，推上去就开 PR，用户同意再 `gh pr merge --merge`；`review/` 不再用；撞上旧决定先停下来问；worktree 用完怎么删；手机一次只给一个对话用（脚本本来就有锁，会等）。
+  - 新建 [plans/README.md](../plans/README.md)：新计划文件名带日期、编号不改不重用、对外写「计划名 R0x」、每一步答七问、超过 5 条先查是不是两件事。
+  - 导入余额、截图摘要卡片、旧账熟店分类、活期理财收益四份提议中的计划补了七问表，没改内容，还是提议中。
+  - 项目画像、INDEX、tasks/README、真机测试指南、quality/ci.md 同步。
+- 本机：删了 6 个已经合进 `ios-swift` 的 `claude/…`、`codex/…` 分支和旧仓库遗留的 `claude/scrub-real-user-data`；「待办事项清单」对话归档，它的 worktree 删不掉，查出是 `.build` 里 Docker 的链接加上路径超长（Filename too long），用 `rmdir` 删链接、`\\?\` 长路径删掉了；仓库设了 `core.longpaths=true`。
+- 没改 CI：开 PR 本来就会打包（`pull_request` 触发），计划里说的「推送触发加 `plan/**`」会让 PR 开着时一次推送打两次包，等用户定。
+- 只改文档，没跑 `check-local.sh`。设了 `core.longpaths` 以后 `git worktree remove` 能不能直接删掉，还没试。
+
 ## 2026-12-19：用户说「检查」，手动跑了截图检查
 
 - 照新规则跑了 `ios-swift-ui-snapshots.yml`（[运行 50327155783](https://github.com/FY0627/Tacito-iOS/actions/runs/50327155783)，`ios-swift` 的 `20cf760`），这是改成手动触发后第一次跑。用户说明天自己看结果，没等它跑完。

@@ -24,6 +24,7 @@
 | 在手机上跑 UI 测试、真机测试、真机自动化、手机连没连、在手机上看界面、真机截图、用户叫了才跑：测试版（`com.fy0627.rec.devtest`「Tacito 测试」）、CI 签开发版、Windows 上用 go-ios 装和跑、另加页、结果和截图拷回电脑、跑完卸掉、开发证书留到下次；先测后推（`-Push`、临时分支 `devtest/`）、「[真机测过]」跳过截图检查 | [指南](guides/ios-swift-device-tests.md)、[0031](decisions/0031-ios-swift-device-tests-go-ios.md)、[计划](plans/device-tests.md)、[intent/device-tests.md](intent/device-tests.md)、[探针](evidence/2026-12-15-probe-go-ios-device-tests.md)、[第一次跑通](evidence/2026-12-16-device-tests-first-runs.md) | `ios-swift/ci/device-test.ps1`、`ios-swift/ci/device-test.py`、`ios-swift/ci/device-test-build.sh`、`.github/workflows/ios-swift-device-test.yml`、`ios-swift/BookkeepingUITests/DeviceTests.swift` |
 | 项目规范：产品承诺和不做清单、硬门、打分和敏感性分析、编号前缀、界面状态表、ADR / 探针 / 理解文档模板（理解文档，已答完，写成了计划） | [intent/project-norms.md](intent/project-norms.md) | — |
 | 验证记录（真机检查、截图对比）、探针（拿不准时的小实验）怎么写 | [evidence/](evidence/README.md) | — |
+| 计划怎么写：新计划文件名带日期、编号不改不重用、对外写「计划名 R0x」、每一步答七问（现在到哪、等谁、改哪些文件、改什么、怎样算做完、用什么检查、能否同时做）、撞上旧决定先停；一份计划一条 `plan/` 分支、开 PR（工作区 W8，课程第七课） | [plans/README.md](plans/README.md) | — |
 | 实施文档：计划确认后一份计划一份，六节（结果、输入、成功标准、约束、输出、停止条件） | [plans/tasks/](plans/tasks/README.md) | — |
 | 计划（提议中 / 已确认）：首页分开还是合成一页（定了分开，12-15 做完）、App 层的安全网（质量标准和界面检查）、截图记账 App 自己认为主、活期理财的收益、项目规范（承诺、硬门、打分）、CI 的中文摘要、在自己的 iPhone 上跑测试、只支持能装 iOS 27 的 iPhone（性能不专门测）、一笔账从几个渠道进来认成一笔、从别的记账 App 搬过来和导出给钱迹 | [plans/](plans/) | — |
 | 整体结构、分层、构建、App 图标、卡片信息与卡面 | [ios-swift/README.md](../ios-swift/README.md)、[0006](decisions/0006-ios-native-swift.md) | `ios-swift/` |
@@ -66,7 +67,7 @@
 
 | 前缀 | 是什么 | 范围 | 在哪 |
 |---|---|---|---|
-| R | 计划条目、待定问题 | 每份计划各自从 R01 起 | [plans/](plans/) |
+| R | 计划条目、待定问题 | 每份计划各自从 R01 起，不改不重用，对外写「计划名 R0x」 | [plans/README.md](plans/README.md) |
 | F | 查到的事实 | 每份计划、理解文档各自从 F1 起 | [plans/](plans/)、[intent/](intent/) |
 | Q | 质量承诺 | 全局 | [quality/standard.md](quality/standard.md) |
 | N | 不做什么 | 全局 | [product/promise.md](product/promise.md) |

@@ -50,6 +50,17 @@
 
 - 新加一张表存 R02 的「上次读到的累计收益」，加一次数据库迁移；这张表要进备份和导入（F9）。
 
+## 每一步的七问
+
+12-20 照 [plans/README.md](README.md) 补的（工作区 W8 R02），只是把上面几条换成七问，没加要求。文件路径省掉了 `ios-swift/Packages/BKCore/Sources/`、`ios-swift/Packages/BKCore/Tests/`，开工前对着代码再核一遍。照依赖，做的先后是 R04 → R01 → R02 → R03。
+
+| R | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能不能同时做 |
+|---|---|---|---|---|---|---|---|
+| R01 | 未开始 | Q1（页面上写了哪些字） | `BKBackend/Parsing/ScreenKind.swift`、`ScreenshotParser.swift`、`BKBackend/Ingest/IngestEngine.swift`（`screenshotRoute`）、`BKBackendTests/ScreenshotTests.swift` | 认出累计收益页、读出数、找到账户 | 照 Q1 编的三种页面：都认成收益页，不当付款记；读出的累计收益对；余额宝记到支付宝、零钱通到微信、银行的到那张卡，看不出哪张卡的进待处理 | ScreenshotTests 新用例 | 跟[截图计划](screenshot-recognition.md)改同一批文件，那边有对话在做时排先后 |
+| R02 | 未开始 | R01、R04 | `IngestEngine.swift`、`BKBackend/LedgerBackend.swift` | 两次之差记一笔利息收入 | 第一次截不记账；第二次记一笔，金额是两次之差、分类是利息；同一天截两次不重复记；变少不记、从这次重新算 | 测试：这四种各一条 | 排在 R01、R04 后 |
+| R03 | 未开始 | R02；Q2（放在哪） | `Bookkeeping/UI/Assets/AccountDetailSummary.swift` | 卡片详情显示上次记到哪天 | 截过收益的账户，详情里有一行「收益记到 12月5日」，几个产品写在一起 | 真机看，字不被切掉（用户叫了才在手机上测） | 排在 R02 后 |
+| R04 | 未开始 | 无 | `BKDatabase/Migrations.swift`、`BKDatabase/DAO.swift`、`BKBackend/BackupImport.swift`（`tables`）、`BKBackendTests/BackupImportTests.swift` | 新表存上次读到的累计收益，进备份 | 迁移在旧账本上跑得通；导出再导入，上次读到的累计收益还在 | BackupImportTests、迁移测试 | 先做（R02 要用） |
+
 ## 不做的
 
 - 按七日年化每天估算收益（理解文档「没打算做的」）。

@@ -34,6 +34,19 @@
 
 同步 [ADR 0024](../decisions/0024-ios-swift-dynamic-island-category-picker.md)（灵动岛默认关）、[通知说明](../features/ios-swift-auto-bookkeeping/notifications.md)（顺带改掉灵动岛展开写得太肯定那处）、screens.md 加 S10、S11、L11、真机清单、STATUS、INDEX。跑 `bash ios-swift/ci/check-local.sh`。
 
+## 每一步的七问
+
+12-20 照 [plans/README.md](README.md) 补的（工作区 W8 R02），只是把上面几条换成七问，没加要求。共 6 条，超过 5 条：最后一条只是文档收尾，前 5 条是同一件事的连续几步，不拆成两份。文件路径省掉了 `ios-swift/Packages/BKCore/Sources/`、`ios-swift/`，开工前对着代码再核一遍；卡片的视图放哪个新文件，R01 做完才知道。
+
+| R | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能不能同时做 |
+|---|---|---|---|---|---|---|---|
+| R01 | 未开始 | [旧账熟店分类](imported-merchant-category.md)做完（都碰 `IngestNotifier.swift`，也要先知道自动归完还剩不剩待分类） | `Bookkeeping/Intents/RecordPaymentScreenshotIntent.swift`（试验用的交互式摘要，试完不留就撤掉）、新建一份 `docs/evidence/` 的结论 | 验证系统给不给在付款页直接出能操作的卡片 | evidence 里写清：付款页截图后上半屏出卡片、点分类存上、能收起，原来的文字输出不变；或者写清卡在哪一步。结论写成支持、反对、还不知道、没测之一 | 在手机上看（用户叫了才跑真机测试） | 风险最大，排第一；不过就停，后面几条不做 |
+| R02 | 未开始 | R01 过了 | `Bookkeeping/UI/Profile/NotificationSettingsView.swift`、`Bookkeeping/App/AppSettingsBackup.swift`、`Localization/` 三种语言 | 加开关，卡片、灵动岛默认都关 | 新装时两项都关；开普通通知不连带开灵动岛；升级后用户选过的设置还在 | 默认值和升级的测试（开工前定放哪）；真机清单加一行 | R03 要用这个开关，排在前面 |
+| R03 | 未开始 | R02；[导入余额](import-balance.md) R02（哪种账户显示「—」） | `RecordPaymentScreenshotIntent.swift`、新建卡片视图、`BKBackend/LedgerBackend.swift`（余额、存分类） | 卡片内容和选分类 | 截一张待分类的付款页：卡片从上到下是金额、收支、分类、账户、余额、时间、备注；点分类后原流水有了分类、卡片收起；导入后没存过余额的账户余额行是「—」 | BKBackend 测试（余额取数、「—」的判断）；真机看界面 | 排在 R02 后 |
+| R04 | 未开始 | R03 | `Bookkeeping/App/IngestNotifier.swift`、`Bookkeeping/App/LiveCategoryActivity.swift` | 一笔只提示一次 | 两项都开时一张截图只出卡片，不弹灵动岛和成功通知；卡片关了照用户原来的提示设置 | 验收第 1、2 条；`LiveCategoryPickerTests` 照旧通过 | 跟 R05 不同文件，同一条分支上按顺序做 |
+| R05 | 未开始 | R03 | `LedgerBackend.swift`（按流水编号核对当前状态）、卡片视图 | 旧卡片改不了错账 | 流水已删、已分类、已合并时点旧卡片上的分类，账本不变；保存失败能重试 | BKBackend 测试：三种状态各一条 | 同上 |
+| R06 | 未开始 | R01–R05 | ADR 0024、`docs/features/ios-swift-auto-bookkeeping/notifications.md`、screens.md（S10、S11、L11）、真机清单、STATUS、INDEX | 文档跟代码对上 | 文档写的跟代码做的一样 | `bash ios-swift/ci/check-local.sh`；PR 上的打包过了 | 最后做 |
+
 ## 验收
 
 - 四种开关组合逐一测，另测升级、普通通知关闭、无岛机型、实时活动关闭。

@@ -2,6 +2,13 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-20：PR #4（截图识别 R06）合并
+
+- 用户 12-20 说「没问题就合并，然后删掉这个分支」。合并前 `gh pr checks 4` 全过（打包 7 分 19 秒），`gh pr merge --merge --delete-branch`，合并提交 `db46f79`，远端分支删了。Windows 这边没有这条分支的 worktree 和本地分支；Mac 上的 worktree、本地分支要在 Mac 上删。
+- 补跑了下面那条没跑到的：Windows + Docker 挂上本机真实截图样本（94 笔）跑 `ScreenshotSampleTests`、`ScreenPageTests`，通过，认对名单没退步，报告跟改前逐笔一样（只用通用识别：直接记对 88、要点一下 5、没记上或记错 1），抄进 `screenshot-samples/last-run.txt`。同一天 Docker 跑全量 BKCore 592 项通过、0 失败。
+- 真机清单加 O1、O2（悬浮按钮、帧率），没测：现有真实样本里没有带这两样的截图，只用编的页面测过。
+- 下一步：下次发 TestFlight 后，碰到带悬浮按钮或帧率的截图时看 O1、O2。
+
 ## 2026-12-20：screenshot-recognition R06 过滤贴边的悬浮按钮和帧率
 
 - `98724cc` 补完[截图识别 R06](../plans/screenshot-recognition.md)。`ScreenPage` 按位置和整段文字过滤，帧率数字和单位分成两段时一起去掉。原文和坐标照存，模板和纯文字输入照旧。改前用编的页面复现了把帧率当商户、把帧率数字当金额，改后两项都记对。

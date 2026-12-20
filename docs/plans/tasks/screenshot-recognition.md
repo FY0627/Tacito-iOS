@@ -1,6 +1,6 @@
 # 截图识别实施文档
 
-状态：进行中。用户 2026-12-14 已确认 [screenshot-recognition R01–R07](../screenshot-recognition.md)，本次收尾 R06。
+状态：**已完成**（2026-12-20，提交 `98724cc`，见[本机验证结果](../../progress/STATUS.md)）。用户 2026-12-14 已确认 [screenshot-recognition R01–R07](../screenshot-recognition.md)，本次收尾 R06。
 
 ## 结果
 

@@ -4,7 +4,7 @@ import BKModel
 /// 截图按版面读（截图计划 R03）：排好的行，每行里从左到右的各段。
 ///
 /// 有每段字的位置时（截图入账时存的，`ScreenLines`）：先去掉不属于页面的字（顶上的状态栏和灵动岛上显示的东西、
-/// App 自己在灵动岛上的提醒），再记下每段字的高（字的大小），金额取字最大的那个。
+/// App 自己在灵动岛上的提醒、贴边的悬浮按钮和帧率），再记下每段字的高（字的大小），金额取字最大的那个。
 /// 只有排好的文字时（快捷指令交的字、R03 以前的截图）：按两个空格分回各段（`ScreenLayout.rows` 就是这样连起来的），没有大小
 struct ScreenPage {
     struct Segment: Equatable {
@@ -15,7 +15,7 @@ struct ScreenPage {
 
     /// 每段都整理过（全角转半角、繁转简，`ScreenshotParser.cleaned`），空的段、空的行不要
     var rows: [[Segment]]
-    /// 交给微信、支付宝那套规则的文字：有位置时去掉了状态栏和灵动岛，只有文字时原样
+    /// 交给微信、支付宝那套规则的文字：有位置时去掉了遮在页面上的字，只有文字时原样
     var text: String
     var positioned: Bool
 
@@ -55,7 +55,40 @@ struct ScreenPage {
         if let bottom = island.map({ $0.y + $0.height }).max() {
             kept = kept.filter { $0.midY > bottom }
         }
-        return kept
+        return removingOverlays(from: kept)
+    }
+
+    // 只认整段按钮文字或带单位的帧率。靠边的小字也可能是卡号、金额或商户，不能光凭位置删。
+    private static let floatingButtons: Set<String> = [
+        "客服", "在线客服", "智能客服", "帮助", "反馈", "返回顶部", "回到顶部", "悬浮球", "悬浮窗", "↑",
+        "在線客服", "幫助", "反饋", "返回頂部", "回到頂部", "懸浮球", "懸浮窗",
+    ]
+    private static let frameRate = Rx(#"^(?:(?:fps|[帧幀]率):? ?[0-9]{1,3}(?:\.[0-9]{1,2})?|[0-9]{1,3}(?:\.[0-9]{1,2})? ?fps)$"#)
+
+    private static func removingOverlays(from lines: [ScreenTextLine]) -> [ScreenTextLine] {
+        // 同一侧只看屏宽最外面的 1/4，整块离边不超过 5%。坐标按整张截图归一化。
+        let edge = lines.filter { $0.height <= 0.04 && ($0.x + $0.width <= 0.25 || $0.x >= 0.75) }
+        var removed = Set<ScreenTextLine>()
+        for row in ScreenLayout.grid(edge) {
+            let words = row.map { TextNormalizer.normalizeWidth($0.text).filter { !$0.isWhitespace } }
+            for (i, line) in row.enumerated() {
+                if line.x <= 0.05 || line.x + line.width >= 0.95,
+                   floatingButtons.contains(words[i]) || frameRate.test(words[i]) {
+                    removed.insert(line)
+                    continue
+                }
+                // Vision 有时把「59.94 FPS」拆成相邻两段，不能留下单独的 59.94 参与选金额。
+                guard i > 0 else { continue }
+                let left = row[i - 1]
+                let gap = line.x - (left.x + left.width)
+                guard left.x <= 0.05 || line.x + line.width >= 0.95,
+                      gap >= -0.01, gap <= 0.02,
+                      !removed.contains(left), frameRate.test(words[i - 1] + " " + words[i]) else { continue }
+                removed.insert(left)
+                removed.insert(line)
+            }
+        }
+        return lines.filter { !removed.contains($0) }
     }
 
     /// 单独一段的金额：「¥12.00」「-￥66.00」「¥+1,318.40」「+HKD 88.80」「6.66元」。OCR 常把「¥」认成「Y」；

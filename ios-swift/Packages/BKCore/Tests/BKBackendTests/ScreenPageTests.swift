@@ -36,6 +36,56 @@ final class ScreenPageTests: XCTestCase {
         XCTAssertEqual(reading.message.events.first?.draft.direction, .outflow)
     }
 
+    /// 贴边按钮和商户同一行，帧率在金额上面。两种都可能被当成商户。
+    func testFloatingControlsAndFrameRateAreNotPaymentDetails() throws {
+        let lines = paymentLines + [
+            line("客服", x: 0.89, y: 0.25, w: 0.09),
+            line("59.9 FPS", x: 0.01, y: 0.28, h: 0.014, w: 0.16),
+            line("返回顶部", x: 0.81, y: 0.75, w: 0.17),
+            line("在線客服", x: 0.02, y: 0.80, w: 0.17),
+        ]
+        let text = ScreenLayout.text(lines)
+        let clean = ScreenPage(text: ScreenLayout.text(paymentLines), lines: paymentLines)
+        let page = ScreenPage(text: text, lines: lines)
+        XCTAssertEqual(page.rows, clean.rows)
+        XCTAssertEqual(page.text, clean.text)
+        let reading = ScreenshotParser.parse(text, lines: lines, referenceDate: start, calendar: calendar, sender: "微信支付")
+        let draft = try XCTUnwrap(reading.message.events.first?.draft)
+        XCTAssertEqual(draft.counterparty, "示例面馆")
+        XCTAssertEqual(draft.amount.digits, "23.00")
+        XCTAssertEqual(draft.direction, .outflow)
+        XCTAssertEqual(ScreenPage(text: text, lines: nil).text, text)
+    }
+
+    func testFrameRateDoesNotBecomeTheBiggestAmount() {
+        let payment = [line("¥12.00", x: 0.38, y: 0.30, h: 0.025, w: 0.24)]
+        for display in [
+            [line("FPS 60.00", x: 0.01, y: 0.20, h: 0.03, w: 0.20)],
+            [line("帧率：120", x: 0.82, y: 0.20, w: 0.16)],
+            [line("６０ ｆｐｓ", x: 0.81, y: 0.20, w: 0.17)],
+            [line("59.94", x: 0.79, y: 0.20, h: 0.03, w: 0.11), line("fps", x: 0.91, y: 0.20, h: 0.03, w: 0.08)],
+            [line("FPS:", x: 0.01, y: 0.20, w: 0.08), line("60", x: 0.10, y: 0.20, w: 0.06)],
+        ] {
+            let lines = payment + display
+            let page = ScreenPage(text: ScreenLayout.text(lines), lines: lines)
+            XCTAssertEqual(page.text, "¥12.00")
+            XCTAssertEqual(page.bigAmount()?.digits, "12.00")
+        }
+    }
+
+    func testEdgeAloneDoesNotMakeAnOverlay() {
+        let lines = [
+            line("60.00", x: 0.84, y: 0.20, w: 0.14),
+            line("交易卡号", x: 0.02, y: 0.30, w: 0.16), line("1234", x: 0.88, y: 0.30, w: 0.10),
+            line("客服小店", x: 0.01, y: 0.40, w: 0.17), line("FPS商店", x: 0.82, y: 0.40, w: 0.16),
+            line("客服", x: 0.45, y: 0.50, w: 0.10), line("60 FPS", x: 0.4, y: 0.60, w: 0.20),
+            line("FPS", x: 0.02, y: 0.70, w: 0.08), line("23.00", x: 0.84, y: 0.70, w: 0.14),
+            line("FPS 60", x: 0.78, y: 0.80, w: 0.13), line("1", x: 0.92, y: 0.80, w: 0.05),
+            line("FPS", x: 0.01, y: 0.90, w: 0.07), line("¥23.00", x: 0.09, y: 0.90, w: 0.15),
+        ]
+        XCTAssertEqual(ScreenPage.pageOnly(lines), lines)
+    }
+
     /// 金额取字最大的：上面小字的「优惠 ¥7.30」那段不是这笔的金额
     func testBiggestAmountWins() {
         let lines = [
@@ -61,15 +111,19 @@ final class ScreenPageTests: XCTestCase {
         try await backend.setRawRetentionDays(7)
         var lines = paymentLines
         lines[6].x = 0.351234567
+        lines.append(line("60 FPS", x: 0.01, y: 0.28, w: 0.14))
         let result = try await backend.ingestScreenshot(lines: lines, capturedAt: start, iconApp: "wechatpay")
         XCTAssertEqual(result.recordedCount, 1)
         let recorded = try await backend.records()
         XCTAssertEqual(recorded.first?.record.amountMinor, 2_300)
+        XCTAssertEqual(recorded.first?.record.counterparty, "示例面馆")
 
         let log = try await backend.ingestLog()
         let entry = try XCTUnwrap(log.first)
         let stored = try XCTUnwrap(ScreenLines.decode(entry.rawLayout))
         XCTAssertEqual(stored.count, lines.count, "整张截图的字都存，按版面读时再去掉状态栏")
+        XCTAssertEqual(stored.last?.text, "60 FPS")
+        XCTAssertEqual(entry.rawText, ScreenLayout.text(lines))
         XCTAssertEqual(stored[6].x, 0.3512)
         XCTAssertEqual(stored[6].text, "支付成功")
         XCTAssertEqual(DataExport.ingestRow(entry, date: { _ in "" }).last, entry.rawLayout)

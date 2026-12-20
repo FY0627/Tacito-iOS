@@ -1,5 +1,9 @@
 # 待办事项
 
+## 2026-12-20　iOS 模拟器上的英文短信余额
+
+- [ ] 单独查 `ParserSampleTests.testDebitAndCreditMarksNextToTheAmount`。iPhone 16 Pro 模拟器（iOS 26.5）把 `Bal:NGN` 后的余额算成第二笔交易，第一笔的 `balanceAfter` 为空。改动前的 `7dd18e5` 单跑也复现，macOS 通过。修后两端都应只读出一笔支出，余额留在这笔的 `balanceAfter`。
+
 ## 2026-12-18　导入旧账和截图记账
 
 以下三项已答完，见[理解文档](../intent/import-and-screenshot.md)和三份提议中的计划：[导入余额](../plans/import-balance.md)、[截图摘要卡片](../plans/screenshot-summary-card.md)、[旧账熟店分类](../plans/imported-merchant-category.md)。尚未改代码或真机验证。

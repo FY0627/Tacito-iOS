@@ -100,6 +100,21 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 - **`review/` 分支不再用**：改代码的分支都要用户同意才合进 `ios-swift`，不另开 `review/`（12-19 起）。
 - 模拟器测试不用开，macOS 上的 `swift test` 就够了。
 
+## 两台电脑（用户 12-21 定）
+
+主力是 Windows，另有一台 Mac。在 Mac 上开的对话（系统是 macOS）照这几条做：
+
+- **只做 app**：Mac 上只克隆这个仓库，放在 `~/Developer/Tacito/app`，不克隆工作区仓库。官网、宣传片、工作区根目录的文档只在 Windows 上改，发完 TestFlight 要改的官网更新日志也算。用户在 Mac 上叫你做这些，告诉用户回 Windows 做，不在 Mac 上克隆或新建。
+- **以 GitHub 为准**：另一台电脑上没推的改动，这边看不到。动手前先 `git fetch origin`，在主文件夹里再 `git pull --ff-only`；做完马上推。推不上去就告诉用户，另一台电脑先别动这几个文件。
+- **开工前看有没有人在做**：建 `plan/`、`fix/` 分支之前，先看 `git branch -r` 里有没有同一件事的分支（同一份计划、同一个 bug）。有就停下来问用户，可能是另一台电脑在做。
+- **分工照「先后顺序」**：两台电脑各从 [TODO](docs/progress/TODO.md)「可以同时做」里领一件。改同一个文件的事，两台不同时做。
+- **Mac 不碰手机**：手机插在 Windows 上，真机测试（`device-test.ps1`）只在 Windows 上跑。在 Mac 上被叫「在手机上测」，先把分支推上去，告诉用户回 Windows 跑 `device-test.ps1 -Ref <分支>`，不加「[真机测过]」。Mac 上可以用 Xcode 模拟器看界面。
+- **只适合 Windows 的步骤，Mac 上这样做**：PowerShell 脚本不跑。删 worktree 直接 `git worktree remove`、`git branch -d`，`cmd /c rmdir` 和 Git Bash 那几步只有 Windows 要。`check-local.sh` 照常跑：先装 Docker Desktop，照 [ios-swift/README.md](ios-swift/README.md) 建好 `bk-swift` 镜像。
+- **真实样本可以拷到 Mac**（用户 12-21 同意）：`screenshot-samples/`、`import-samples/` 用隔空投送或 U 盘拷到 `~/Developer/Tacito/` 下面，跟 `app/` 并排，`check-local.sh` 就会带上；不经过网盘、聊天软件，不进任何仓库。Mac 上没拷的，`check-local.sh` 自己跳过，说完成时说一句没带真样本。
+- Mac 第一次怎么装，见 [docs/guides/mac-setup.md](docs/guides/mac-setup.md)。
+
+工作区根目录的 AGENTS.md 有一条「另一台 Mac 只做 app」指到这里；改的时候两边一起看。
+
 ## 验证
 
 - 说完成之前，在仓库根目录跑 `bash ios-swift/ci/check-local.sh`。它跑依赖方向和「不联网」两项检查（跟 CI 同一段脚本），再在 Docker 里跑 BKCore 测试。只改了 `.md` 文件就不用跑，说完成时说一句没跑。

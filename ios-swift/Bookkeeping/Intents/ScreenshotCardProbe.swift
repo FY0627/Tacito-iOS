@@ -290,8 +290,9 @@ private struct ReceiptBody: View {
             Text(label).foregroundStyle(.secondary)
             Spacer()
             Text(value).monospacedDigit().privacySensitive()
-        }.font(appFont(.subheadline))
-            .frame(maxHeight: .infinity)
+        }
+        .font(appFont(.subheadline))
+        .frame(minHeight: 36)
     }
     private func cell(_ name: String, _ symbol: String, _ action: String, _ id: String, primary: Bool) -> some View {
         let active = selection.highlighted(
@@ -350,6 +351,8 @@ private struct ReceiptBody: View {
             detail("时间", Fmt.dateTime(r.receivedAt ?? r.processedAt))
             detail("备注", r.counterparty ?? r.note)
         }
+        // 卡片为展开的分类网格预留高度，详情只占文字和行距所需的空间。
+        .fixedSize(horizontal: false, vertical: true)
     }
     @ViewBuilder private func changingPanel<Content: View>(
         _ identity: String?, opacity: Double, @ViewBuilder content: @escaping () -> Content

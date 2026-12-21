@@ -2,9 +2,7 @@ import SwiftUI
 import UIKit
 import BKModel
 
-/// 「我的 › 通知」：App 发的两种通知放在一页——导入汇率和记账结果（全部 / 仅失败 / 关闭），
-/// 记账结果选「全部」时下面多一个灵动岛（ADR 0024：没分类的在岛上选，没有灵动岛的手机是待分类的提醒横幅）。
-/// 灵动岛跟着记账结果出现、收起，放在最下面，出来时不把别的挤开。
+/// R01 侧载体验。摘要卡片只在用户主动选用后参与截图记账。
 /// 打开的那一种下面显示一条演示，看得出会收到什么样的；关了演示就收起来。记账结果选「全部」时演示的通知可以长按，走一遍真的长按选分类。
 /// 演示的文字和真的通知是同一套写法（`IngestNotifier.message`、导入汇率的标题和正文），卡号、金额是假的。
 /// 打开通知时要通知权限，被拒绝就关回去，提示去系统设置。
@@ -30,10 +28,7 @@ struct NotificationSettingsView: View {
         Form {
             ratesSections
             ingestSections
-            // 只有「全部」才在岛上选分类（`IngestNotifier.post`），别的时候不显示
-            if mode == .all {
-                islandSections
-            }
+            SummaryExampleSection(hasIsland: hasIsland, islandMode: $islandMode)
         }
         .animation(.smooth(duration: 0.3), value: notifyMode)
         .animation(.smooth(duration: 0.3), value: notifyRates)
@@ -91,45 +86,6 @@ struct NotificationSettingsView: View {
             Section {
                 NotificationPreview(title: nil, message: ingestExample, canLongPress: mode == .all, onLongPress: showLongPress(at:))
             }
-        }
-    }
-
-    private var island: IngestNotifier.IslandMode { IngestNotifier.IslandMode(rawValue: islandMode) ?? .all }
-
-    /// 有灵动岛：全部（先提醒、再在岛上选）/ 仅提醒 / 关闭，和记账结果一样是菜单。
-    /// 没有灵动岛的手机只有提醒，是一个开关
-    @ViewBuilder
-    private var islandSections: some View {
-        Section {
-            if hasIsland {
-                // 和记账结果一样：换了主题色按主题色重建这一行
-                Picker(selection: $islandMode) {
-                    ForEach(IngestNotifier.IslandMode.allCases) { Text($0.title).tag($0.rawValue) }
-                } label: {
-                    Label("灵动岛", systemImage: "iphone.gen3")
-                }
-                .id("island-\(themeColor)")
-            } else {
-                Toggle(isOn: reminderOn) {
-                    Label("实时活动提醒", systemImage: "iphone.gen3")
-                }
-            }
-        }
-        if island != .off {
-            Section {
-                // 换了样子从头演示
-                IslandPreview(hasIsland: hasIsland, reminderOnly: island == .reminder)
-                    .id(island)
-            }
-        }
-    }
-
-    /// 没有灵动岛的手机：开就是「全部」（没有岛，实际上只有提醒），关就是「关闭」
-    private var reminderOn: Binding<Bool> {
-        Binding {
-            island != .off
-        } set: { on in
-            islandMode = (on ? IngestNotifier.IslandMode.all : .off).rawValue
         }
     }
 

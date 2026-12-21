@@ -1,0 +1,427 @@
+import AppIntents
+import BKBackend
+import BKModel
+import SwiftUI
+
+/// R01 体验开关。单独保存，不把它写入正式设置备份。
+struct SummaryExampleSection: View {
+    nonisolated static let enabledKey = "probe.screenshotSummary"
+    let hasIsland: Bool
+    @Binding var islandMode: String
+    @AppStorage(SummaryExampleSection.enabledKey) private var enabled = false
+    private var island: IngestNotifier.IslandMode {
+        IngestNotifier.IslandMode(rawValue: islandMode) ?? .off
+    }
+    private enum Delivery { case off, island, summary }
+    private var mode: Delivery {
+        if enabled { return .summary }
+        if UserDefaults.standard.object(forKey: IngestNotifier.islandModeKey) == nil
+            && UserDefaults.standard.object(forKey: "notify.island") == nil
+        {
+            return .off
+        }
+        return island == .off ? .off : .island
+    }
+    @Environment(LedgerStore.self) private var store
+    @State private var preview: LiveCategoryPicker?
+    @State private var sample = LedgerRecord(
+        id: "preview", accountID: "example", amountMinor: 2850, currency: .cny,
+        direction: .outflow, kind: .purchase, status: .posted, counterparty: "山间小店", transactionTime: nil, receivedAt: nil,
+        processedAt: Date(), source: .screenshot, ingestID: "preview", partIndex: 0, bankReference: nil,
+        balanceAfterMinor: nil,
+        includedFeeMinor: nil, note: "", transferGroupID: nil, relatedRecordID: nil)
+    var body: some View {
+        Section {
+            Picker(
+                selection: Binding(
+                    get: { mode },
+                    set: { next in
+                        var transaction = Transaction(animation: nil)
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            enabled = next == .summary
+                            islandMode =
+                                (next == .island ? (island == .reminder ? IngestNotifier.IslandMode.reminder : .all) : .off)
+                                .rawValue
+                        }
+                    })
+            ) {
+                Text("关闭").tag(Delivery.off)
+                Text(hasIsland ? "灵动岛" : "实时活动提醒").tag(Delivery.island)
+                Text("摘要卡片").tag(Delivery.summary)
+            } label: {
+                Label("待分类提示方式", systemImage: "tag")
+            }
+            .task(id: store.categories) {
+                guard !store.categories.isEmpty else {
+                    preview = nil
+                    return
+                }
+                let record = sample
+                let db = try? await Task.detached { try AppServices.shared.backend() }.value
+                if let candidates = try? await db?.previewSuggestions(record), !Task.isCancelled {
+                    preview = LiveCategoryActivity.makePicker(candidates)
+                }
+            }
+            if mode == .island && hasIsland {
+                Picker(selection: $islandMode) {
+                    Text("仅提醒").tag(IngestNotifier.IslandMode.reminder.rawValue)
+                    Text("选分类").tag(IngestNotifier.IslandMode.all.rawValue)
+                } label: {
+                    Label("灵动岛模式", systemImage: "iphone.gen3")
+                }
+            }
+        }
+        if mode == .island {
+            Section("效果演示") {
+                IslandPreview(hasIsland: hasIsland, reminderOnly: island == .reminder, previewPicker: preview)
+                    .id(island)
+            }
+        } else if mode == .summary {
+            Section("效果演示") {
+                SummaryExample(picker: preview ?? IslandPreview.demoPicker(categories: store.categories), sample: sample)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
+            .listSectionMargins(.horizontal, 8)
+            .transition(.identity)
+        }
+    }
+}
+
+private struct ReceiptSelection {
+    var all = false
+    var parent: String?
+    var choice: String?
+
+    mutating func tap(_ action: String, _ id: String, parents: [String: String]) {
+        switch action {
+        case "all":
+            all.toggle()
+            parent = nil
+        case "group":
+            if parent == id {
+                parent = nil
+            } else {
+                parent = id
+                if choice.flatMap({ parents[$0] }) != id { choice = id }
+            }
+        case "pick":
+            choice = id
+            if parent != (parents[id] ?? id) { parent = nil }
+        default: break
+        }
+    }
+
+    func highlighted(_ action: String, _ id: String, top: String?, primary: Bool, hasQuickChoice: Bool) -> Bool {
+        if !primary { return id == choice }
+        if let parent { return id == parent }
+        if !all && hasQuickChoice { return choice == id }
+        return id == top && action != "all"
+    }
+}
+
+extension LiveCategoryPicker {
+    fileprivate var parentIDs: [String: String] {
+        var result: [String: String] = [:]
+        for group in groups {
+            for child in group.children { result[child.id] = group.option.id }
+        }
+        return result
+    }
+}
+
+private struct SummaryExample: View {
+    let picker: LiveCategoryPicker
+    let sample: LedgerRecord
+    @AppStorage(ThemeColor.key) private var themeColor = ThemeColor.defaultValue
+    @State private var selection = ReceiptSelection()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var primaryOpacity = 1.0
+    @State private var lowerOpacity = 1.0
+    @State private var change = 0
+
+    private func reset() {
+        change += 1
+        selection = ReceiptSelection()
+        primaryOpacity = 1
+        lowerOpacity = 1
+    }
+    private func tap(_ action: String, _ id: String) {
+        var next = selection
+        next.tap(action, id, parents: picker.parentIDs)
+        let switchesGrid = selection.all != next.all
+        let switchesPanel = switchesGrid || selection.parent != next.parent
+        change += 1
+        let token = change
+        guard switchesPanel && !reduceMotion else {
+            primaryOpacity = 1
+            lowerOpacity = 1
+            selection = next
+            return
+        }
+        withAnimation(.easeOut(duration: 0.10), completionCriteria: .logicallyComplete) {
+            if switchesGrid { primaryOpacity = 0 }
+            lowerOpacity = 0
+        } completion: {
+            guard token == change else { return }
+            selection = next
+            withAnimation(.easeIn(duration: 0.12)) {
+                primaryOpacity = 1
+                lowerOpacity = 1
+            }
+        }
+    }
+    var body: some View {
+        VStack(spacing: 15) {
+            ReceiptBody(
+                row: RecordRow(record: sample, accountName: "微信零钱", bankName: "", last4: "", paletteID: ""),
+                picker: picker, balance: 128650, selection: selection, tint: ThemeColor.color(stored: themeColor),
+                session: nil, primaryOpacity: primaryOpacity, lowerOpacity: lowerOpacity, onTap: tap)
+            HStack(spacing: 12) {
+                Button(action: reset) {
+                    Text("取消").font(.title3.weight(.medium)).frame(maxWidth: .infinity, minHeight: 54)
+                        .background(Color.primary.opacity(0.08), in: .capsule)
+                }
+                Button(action: reset) {
+                    Text("完成").font(.title3.weight(.medium)).frame(maxWidth: .infinity, minHeight: 54)
+                        .foregroundStyle(Color(uiColor: .systemBackground)).background(.primary, in: .capsule)
+                }
+            }.buttonStyle(.plain)
+        }
+        .padding(15)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 40))
+    }
+}
+
+@MainActor final class ReceiptDraft {
+    static var sessions: [String: ReceiptDraft] = [:]
+    fileprivate var selection = ReceiptSelection()
+    let row: RecordRow
+    let picker: LiveCategoryPicker
+    let balance: Int64?
+    let parents: [String: String]
+    init(row: RecordRow, picker: LiveCategoryPicker, balance: Int64?) {
+        self.row = row
+        self.picker = picker
+        self.balance = balance
+        parents = picker.parentIDs
+    }
+    var choice: String? { selection.choice }
+}
+
+struct ReceiptSnippet: SnippetIntent {
+    @Parameter(title: "本次选择") var session: String
+    static let title: LocalizedStringResource = "付款摘要"
+    static let isDiscoverable = false
+    init() {}
+    init(_ token: String) { session = token }
+    @MainActor func perform() async throws -> some IntentResult & ShowsSnippetView {
+        let draft = ReceiptDraft.sessions[session]
+        let defaults = UserDefaults.standard
+        let tint = ThemeColor.color(stored: defaults.string(forKey: ThemeColor.key) ?? ThemeColor.defaultValue)
+        return .result(
+            view: Group {
+                if let draft {
+                    ReceiptBody(
+                        row: draft.row, picker: draft.picker, balance: draft.balance, selection: draft.selection, tint: tint,
+                        session: session)
+                } else {
+                    Text("待分类")
+                }
+            })
+    }
+}
+
+struct ReceiptAction: AppIntent {
+    static let title: LocalizedStringResource = "选择付款分类"
+    static let isDiscoverable = false
+    static let supportedModes: IntentModes = .background
+    @Parameter(title: "本次选择") var session: String
+    @Parameter(title: "操作") var action: String
+    @Parameter(title: "选项") var option: String
+    init() {}
+    init(_ id: String, _ kind: String, _ target: String) {
+        session = id
+        action = kind
+        option = target
+    }
+    @MainActor func perform() async throws -> some IntentResult {
+        guard let draft = ReceiptDraft.sessions[session] else { return .result() }
+        draft.selection.tap(action, option, parents: draft.parents)
+        return .result()
+    }
+}
+
+private struct ReceiptBody: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var fade: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.20) }
+    let row: RecordRow
+    let picker: LiveCategoryPicker
+    let balance: Int64?
+    let selection: ReceiptSelection
+    private var all: Bool { selection.all }
+    private var parent: String? { selection.parent }
+    let tint: Color
+    let session: String?
+    private var choice: String? { selection.choice }
+    private var selectedTop: String? {
+        guard let choice else { return nil }
+        return picker.parentIDs[choice] ?? choice
+    }
+    var primaryOpacity = 1.0
+    var lowerOpacity = 1.0
+    var onTap: ((String, String) -> Void)? = nil
+    @ViewBuilder private func actionButton<Content: View>(_ action: String, _ id: String, @ViewBuilder label: () -> Content)
+        -> some View
+    {
+        if let session {
+            Button(intent: ReceiptAction(session, action, id), label: label)
+        } else {
+            Button(action: { onTap?(action, id) }, label: label)
+        }
+    }
+    private func appFont(_ style: UIFont.TextStyle, weight: Font.Weight = .regular) -> Font {
+        .system(size: UIFont.preferredFont(forTextStyle: style).pointSize, weight: weight)
+    }
+    private var r: LedgerRecord { row.record }
+    private func detail(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label).foregroundStyle(.secondary)
+            Spacer()
+            Text(value).monospacedDigit().privacySensitive()
+        }.font(appFont(.subheadline))
+            .frame(maxHeight: .infinity)
+    }
+    private func cell(_ name: String, _ symbol: String, _ action: String, _ id: String, primary: Bool) -> some View {
+        let active = selection.highlighted(
+            action, id, top: selectedTop, primary: primary,
+            hasQuickChoice: picker.quick.contains { $0.option.id == choice })
+        return actionButton(action, id) {
+            VStack(spacing: 4) {
+                Image(systemName: symbol).font(appFont(.title3))
+                    .foregroundStyle(active ? tint : Color.primary)
+                    .frame(width: 48, height: 48)
+                    .background((active ? tint : Color.primary).opacity(active ? 0.15 : 0.06), in: Circle())
+                HStack(spacing: 1) {
+                    Text(name).font(appFont(.caption1)).minimumScaleFactor(0.8).lineLimit(1)
+                    if action == "group" {
+                        Image(systemName: parent == id ? "chevron.up" : "chevron.down").font(.system(size: 8))
+                            .contentTransition(.opacity).animation(fade, value: parent == id)
+                    }
+                }.foregroundStyle(.primary)
+            }.frame(maxWidth: .infinity).frame(height: 67, alignment: .top)
+        }.buttonStyle(.plain)
+            .accessibilityLabel(name)
+            .accessibilityAddTraits(active ? .isSelected : [])
+            .animation(fade, value: active)
+    }
+    private var primaryItems: [LiveCategoryPicker.Option] {
+        if all { return picker.groups.map(\.option) }
+        return picker.quick.map(\.option) + [.init(id: "receipt.all", name: "全部", symbol: "square.grid.2x2")]
+    }
+    private func grid(_ items: [LiveCategoryPicker.Option], parents: Bool) -> some View {
+        VStack(spacing: 5) {
+            ForEach(Array(stride(from: 0, to: items.count, by: 5)), id: \.self) { start in
+                HStack(spacing: 2) {
+                    ForEach(0..<5, id: \.self) { i in
+                        if start + i < items.count {
+                            let option = items[start + i]
+                            let opens =
+                                parents
+                                && (all
+                                    ? picker.groups.contains { $0.option.id == option.id && !$0.children.isEmpty }
+                                    : picker.quick.contains { $0.option.id == option.id && $0.opens })
+                            cell(
+                                option.name, option.symbol, option.id == "receipt.all" ? "all" : opens ? "group" : "pick",
+                                option.id, primary: parents)
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity).frame(height: 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    private var details: some View {
+        VStack(spacing: 0) {
+            detail("账户", row.accountName)
+            detail("账户余额", balance.map { Fmt.money($0, r.currency) } ?? "—")
+            detail("时间", Fmt.dateTime(r.receivedAt ?? r.processedAt))
+            detail("备注", r.counterparty ?? r.note)
+        }
+    }
+    @ViewBuilder private func changingPanel<Content: View>(
+        _ identity: String?, opacity: Double, @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
+        if session != nil {
+            ZStack(alignment: .topLeading) {
+                ForEach([identity].compactMap { $0 }, id: \.self) { key in
+                    content().compositingGroup().transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .animation(fade, value: identity)
+        } else {
+            content()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .transition(.identity)
+                .compositingGroup()
+                .opacity(opacity)
+        }
+    }
+    // 默认两排大类和一排小类。自定义账本多一排时预留位置，避免小类盖住第三排。
+    private var parentRows: Int { max(1, (picker.groups.count + 4) / 5) }
+    private var cardHeight: CGFloat {
+        let children = picker.groups.map { ($0.children.count + 5) / 5 }.max() ?? 1
+        return min(400, 270 + CGFloat(max(0, parentRows + children - 3)) * 72)
+    }
+    private var categoryArea: some View {
+        ZStack(alignment: .topLeading) {
+            changingPanel(all ? "full" : "quick", opacity: primaryOpacity) {
+                grid(primaryItems, parents: true)
+                    .animation(nil, value: all)
+            }
+            changingPanel(parent ?? (all ? nil : "details"), opacity: lowerOpacity) {
+                if let group = picker.groups.first(where: { $0.option.id == parent }) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Divider().padding(.vertical, 2)
+                        let first = LiveCategoryPicker.Option(
+                            id: group.option.id, name: "只记" + group.option.name, symbol: group.option.symbol)
+                        grid([first] + group.children, parents: false)
+                    }
+                    .padding(.top, all ? CGFloat(parentRows * 72 + 1) : 73)
+                    .animation(nil, value: all)
+                } else if !all {
+                    details.padding(.top, 73).animation(nil, value: all)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(Fmt.money(r.amountMinor, r.currency)).font(appFont(.largeTitle, weight: .semibold))
+                Text("支出").font(appFont(.subheadline)).foregroundStyle(.secondary)
+                Spacer()
+                if all {
+                    actionButton("all", "all") { Text("收起").font(appFont(.subheadline)) }.buttonStyle(.plain).transition(
+                        .opacity)
+                }
+            }
+            .frame(height: 42, alignment: .leading)
+            .animation(session == nil ? nil : fade, value: all)
+            categoryArea
+        }
+        .frame(height: cardHeight, alignment: .top)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .transition(.identity)
+        .transaction { transaction in
+            if reduceMotion {
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
+        }
+    }
+}

@@ -22,6 +22,7 @@ import BKModel
 /// 岛是黑色的；深色模式下页面也是黑的，岛换成深灰，跟着外观实时换
 struct IslandPreview: View {
     let hasIsland: Bool
+    var previewPicker: LiveCategoryPicker? = nil
     /// 「仅提醒」：小岛长按展开的还是提醒，没有按钮
     let reminderOnly: Bool
 
@@ -38,7 +39,8 @@ struct IslandPreview: View {
     private var tint: Color { ThemeColor.color(stored: themeColor) }
     private var size: CGSize { hasIsland ? IslandShape.island : IslandShape.reminder }
 
-    init(hasIsland: Bool, reminderOnly: Bool) {
+    init(hasIsland: Bool, reminderOnly: Bool, previewPicker: LiveCategoryPicker? = nil) {
+        self.previewPicker = previewPicker
         self.hasIsland = hasIsland
         self.reminderOnly = reminderOnly
         _demo = State(initialValue: IslandDemo(reminderOnly: reminderOnly))
@@ -167,7 +169,11 @@ struct IslandPreview: View {
     /// 和真的岛一样的按钮：账本里自己的支出分类，按分类页的顺序；还没选过分类时第 1 页是前 4 个大类，有小类的点了进小类。
     /// 固定的字和真的岛一样（`LiveCategoryActivity.makePicker`）
     private var picker: LiveCategoryPicker {
-        let shown = store.categories.filter { $0.type == .expense && !$0.hidden && !$0.locked }
+        previewPicker ?? Self.demoPicker(categories: store.categories)
+    }
+
+    static func demoPicker(categories: [LedgerCategory]) -> LiveCategoryPicker {
+        let shown = categories.filter { $0.type == .expense && !$0.hidden && !$0.locked }
         let ordered = { (list: [LedgerCategory]) -> [LedgerCategory] in
             list.sorted { ($0.sortOrder, $0.id) < ($1.sortOrder, $1.id) }
         }

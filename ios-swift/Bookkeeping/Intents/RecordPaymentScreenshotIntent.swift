@@ -8,7 +8,7 @@ import BKModel
 ///
 /// 用法：快捷指令「截屏 → 记录付款截图」，设到轻点背面，付完款敲两下背面。以前的截图在 App 的「记一笔」里从相册选。
 /// 也接受「从图像中提取文本」得到的文字，一行一行，和截图一样解析。
-/// 和「记录银行动账通知」一样在后台执行，不打开 App、不弹对话框；结果发记账结果通知（「我的 › 通知」）。
+/// 和「记录银行动账通知」一样在后台执行，不打开 App。R01 体验版选用摘要卡片后可在原页面确认分类，其余结果发记账结果通知（「我的 › 通知」）。
 /// 认出来记上账的截图识别完就丢掉，只保存识别出的文字（和短信一样按保留期限清理）；
 /// 没认出付款、进了待处理的截图留在 App 里（`ScreenshotInbox`），做成截图模板或删掉后清除，最多留到保留期限。
 /// 遵循 `LiveActivityIntent`：和「记录银行动账通知」一样，要从后台开启灵动岛选分类（ADR 0024）
@@ -42,6 +42,44 @@ struct RecordPaymentScreenshotIntent: LiveActivityIntent {
 
     init() {}
 
+    /// 仅在真实截图动作完成入账后调用。每次确认使用独立选择，不在刷新时重复识别或写账。
+    @MainActor private func presentCard(_ row: RecordRow, picker: LiveCategoryPicker, balance: Int64?,
+                                        backend: LedgerBackend) async throws -> Bool {
+        let token = UUID().uuidString
+        let draft = ReceiptDraft(row: row, picker: picker, balance: balance)
+        ReceiptDraft.sessions[token] = draft
+        defer { ReceiptDraft.sessions.removeValue(forKey: token) }
+        let start = ContinuousClock.now
+        do {
+            try await requestConfirmation(
+                actionName: .custom(acceptLabel: "完成", acceptAlternatives: [], denyLabel: "取消", denyAlternatives: []),
+                showDialogAsPrompt: false,
+                snippetIntent: ReceiptSnippet(token)
+            )
+        } catch {
+            // R01 沿用 ADR 0027 的试验判断。未显示时交给原通知流程。
+            return start.duration(to: .now) >= .seconds(1)
+        }
+        if let option = draft.choice, try await backend.confirmCardCategory(for: row.record, categoryID: option) {
+            NotificationCenter.default.post(name: .ledgerDidChange, object: nil)
+        }
+        return true
+    }
+
+    private func tryCard(_ result: IngestResult, backend: LedgerBackend) async throws -> Bool {
+        guard UserDefaults.standard.bool(forKey: SummaryExampleSection.enabledKey),
+              result.items.count == 1, let item = result.items.first, item.result == .recorded,
+              let id = item.recordID, let row = try? await backend.recordDetail(id: id).row,
+              row.record.categoryID == nil, row.record.orderGroupID == nil, row.record.transferGroupID == nil,
+              row.record.status == .posted, row.record.kind == .purchase, row.record.direction == .outflow,
+              let suggestions = try? await backend.categorySuggestions(recordID: id), !suggestions.groups.isEmpty
+        else { return false }
+        let balances = try? await backend.balanceSummaries()
+        let balance = balances?[row.record.accountID]?.item(row.record.currency)?.ledgerDerivedMinor
+        return try await presentCard(row, picker: LiveCategoryActivity.makePicker(suggestions),
+                                     balance: balance, backend: backend)
+    }
+
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         let signposter = AppServices.signposter
         let state = signposter.beginInterval("Screenshot")
@@ -67,6 +105,10 @@ struct RecordPaymentScreenshotIntent: LiveActivityIntent {
         AppServices.logger.info("screenshot outcome=\(result.outcome.rawValue, privacy: .public) recorded=\(result.recordedCount) merged=\(result.mergedCount) pending=\(result.pendingCount)")
         await MainActor.run { NotificationCenter.default.post(name: .ledgerDidChange, object: nil) }
         if result.interestWithoutEntry {
+            await input.finish([[.noNotification]])
+            return .result(value: result.summary)
+        }
+        if try await tryCard(result, backend: backend) {
             await input.finish([[.noNotification]])
             return .result(value: result.summary)
         }

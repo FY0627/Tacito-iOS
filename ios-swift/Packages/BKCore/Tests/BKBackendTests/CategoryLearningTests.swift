@@ -701,4 +701,52 @@ final class ImportedMerchantCategoryTests: XCTestCase {
         let row = try await screenshot(backend, at: "测试杂货铺")
         XCTAssertNil(row.record.categoryID, "改过的那笔按改后的分类算：最近 3 笔不一样了")
     }
+
+    // MARK: R03 Tacito 自己的选择优先
+
+    func category(_ backend: LedgerBackend, _ name: String) async throws -> LedgerCategory {
+        let all = try await backend.categories()
+        return try XCTUnwrap(all.first { $0.name == name && $0.type == .expense }, name)
+    }
+
+    func testOnePickInTacitoOutweighsImportedHistory() async throws {
+        let backend = try await makeBackend()
+        let book = try await category(backend, "书")
+        try await importFile(backend, try qianwanFile())
+        let first = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertEqual(first.record.categoryID, "ex.daily")
+        try await backend.setCategory(recordID: first.id, categoryID: book.id)
+
+        let next = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertNil(next.record.categoryID, "Tacito 里选过一次就只看 Tacito 的：不够连续 3 次，不归，也不看旧账")
+        let suggestions = try await backend.categorySuggestions(recordID: next.id)
+        XCTAssertEqual(suggestions.categories.first?.id, book.id, "用户选的排第一")
+        XCTAssertEqual(suggestions.preferredID, book.id)
+    }
+
+    func testTacitoStreakWinsOverImportedHistory() async throws {
+        let backend = try await makeBackend()
+        let book = try await category(backend, "书")
+        try await importFile(backend, try qianwanFile())
+        for _ in 0..<3 {
+            let row = try await screenshot(backend, at: "测试杂货铺")
+            try await backend.setCategory(recordID: row.id, categoryID: book.id)
+        }
+        let next = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertEqual(next.record.categoryID, book.id, "旧账三笔日用品，用户在 Tacito 连续选了 3 次书：归书")
+        XCTAssertTrue(next.record.categoryAuto)
+    }
+
+    func testAutoFiledFromImportedHistoryIsNotAPick() async throws {
+        let backend = try await makeBackend()
+        let first = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertNil(first.record.categoryID)
+        try await importFile(backend, try qianwanFile())
+        for _ in 0..<2 {
+            let row = try await screenshot(backend, at: "测试杂货铺")
+            XCTAssertEqual(row.record.categoryID, "ex.daily", "自动归的、用户没改，不算选过：下次照样看旧账")
+        }
+        let learned = try await picks(backend, "expense|测试杂货铺")
+        XCTAssertTrue(learned.isEmpty)
+    }
 }

@@ -91,24 +91,30 @@ struct CategoryLearner {
         try autoDecision(for: record, tree: tree, streak: streak).0
     }
 
+    /// 这家店在 Tacito 里选过分类（`MerchantCategoryDAO` 里有不分时段的「类型|店名键」）就只看 Tacito 的，不够连续 3 次也不看旧账；
+    /// 一次都没选过才看旧账（`importedDecision`，计划 imported-merchant-category R03）。自动归的不写这张表，用户改了一笔才算选过
     func autoDecision(for record: LedgerRecord, tree: CategoryTree, streak: Int = Self.autoStreak) throws -> (LedgerCategory?, DiagnosticReason) {
         guard let merchant = merchant(of: record) else { return (nil, .noMerchant) }
         let slot = try slot(of: record, tree: tree)
-        let learned = try learnedDecision(merchant: merchant, slot: slot, type: CategoryType(record.entryType), tree: tree, streak: streak)
-        if learned.0 == nil, let meal = try otherMealTimeCategory(merchant: merchant, slot: slot, type: CategoryType(record.entryType), tree: tree, streak: streak) {
-            return (meal, .learnedCategory)
+        let type = CategoryType(record.entryType)
+        guard try !MerchantCategoryDAO.picks(db, merchant: merchant).isEmpty else {
+            return try importedDecision(merchant: merchant, type: type, tree: tree)
         }
-        if learned.0 == nil, let old = try importedCategory(merchant: merchant, type: CategoryType(record.entryType), tree: tree) {
-            return (old, .learnedCategory)
+        let learned = try learnedDecision(merchant: merchant, slot: slot, type: type, tree: tree, streak: streak)
+        if learned.0 == nil, let meal = try otherMealTimeCategory(merchant: merchant, slot: slot, type: type, tree: tree, streak: streak) {
+            return (meal, .learnedCategory)
         }
         return learned
     }
 
     /// 旧账里这家店最近 `autoStreak` 笔（按交易时间）分类都一样、现在还能用，就归这个分类（计划 imported-merchant-category R02）
-    private func importedCategory(merchant: String, type: CategoryType, tree: CategoryTree) throws -> LedgerCategory? {
+    private func importedDecision(merchant: String, type: CategoryType, tree: CategoryTree) throws -> (LedgerCategory?, DiagnosticReason) {
         let recent = try importedHistory().uses(merchant).prefix(Self.autoStreak)
-        guard recent.count == Self.autoStreak, let first = recent.first?.categoryID, recent.allSatisfy({ $0.categoryID == first }) else { return nil }
-        return usable(first, type: type, tree: tree)
+        guard recent.count == Self.autoStreak, let first = recent.first?.categoryID, recent.allSatisfy({ $0.categoryID == first }) else {
+            return (nil, .shortHistory)
+        }
+        guard let category = usable(first, type: type, tree: tree) else { return (nil, .noUsableCategory) }
+        return (category, .learnedCategory)
     }
 
     func importedHistory() throws -> ImportedHistory {

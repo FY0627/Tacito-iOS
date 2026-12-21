@@ -12,7 +12,8 @@
 
 - 用户说开始做 TODO 里的英文短信余额。原因（推断）：`Rx` 开了 Unicode 单词边界，「Bal:NGN」冒号两边都是字母，有的 ICU 把冒号算进单词，`bal\b` 不成立，余额标签认不出；「Bal:40,277.08」冒号后是数字，不受影响，跟只有这一条失败对得上。修法：认金额标签时（`roleFor`、没币种时找交易词）先在字母中间的冒号后补一个空格（`Lexicon.separatingLabels`），原文、解析正文、指纹、用户模板都不变。加测试 `testLabelsJoinedToCurrencyByColon`（Amt:NGN、Avl Bal:INR、Balance:USD 三种）。分支 `fix/2026-12-21-english-sms-balance`。
 - `check-local.sh` 过了：Docker 里 Linux 跑 BKCore 630 项、跳过 7 项、0 失败。Linux 上改前也不失败，所以本机复现不了；要靠 iOS 模拟器那一遍（手动触发打包工作流、勾上模拟器测试）验。没查 App 和扩展编译打包、界面。
-- 下一步：看模拟器那一遍过没过；过了问用户合不合。
+- 模拟器验过了（用户的另一台电脑，iPhone 16 Pro / iOS 26.5）：改前 `e734d2b` 单跑旧测试失败（读出 4,200.00、1,000.00 两笔，第一笔没余额），改后 `daaae51` 两项定向测试通过；模拟器全量 BKCore、macOS `swift test` 都是 646 项通过、跳过 7 项（缺本机样本）、0 失败。原因跟推断的对上了。
+- 下一步：PR #7 检查过了就问用户合不合。
 
 ## 2026-12-21：TODO 先后顺序去掉旧账熟店分类
 

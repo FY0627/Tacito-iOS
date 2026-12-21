@@ -436,12 +436,18 @@ private struct ReceiptBody: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(Fmt.money(r.amountMinor, r.currency)).font(appFont(.largeTitle, weight: .semibold))
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                Text("支出").font(appFont(.subheadline)).foregroundStyle(.secondary).fixedSize()
-                Spacer(minLength: 0)
-                if all {
+            // 操作区始终占位，不参与金额的基线对齐，切换时只改变按钮的可见性。
+            HStack(spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(Fmt.money(r.amountMinor, r.currency))
+                        .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    Text("支出").font(appFont(.subheadline)).foregroundStyle(.secondary).fixedSize()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 8) {
                     if parentPage.count > 1 {
                         actionButton("parentPage", parentPage.next) {
                             HStack(spacing: 4) {
@@ -454,12 +460,15 @@ private struct ReceiptBody: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("大类下一页，当前 \(parentPage.label)")
                     }
-                    actionButton("all", "all") { Text("收起").font(appFont(.subheadline)) }.buttonStyle(.plain).transition(
-                        .opacity)
+                    actionButton("all", "all") { Text("收起").font(appFont(.subheadline)) }.buttonStyle(.plain)
                 }
+                .fixedSize()
+                .opacity(all ? 1 : 0)
+                .allowsHitTesting(all)
+                .accessibilityHidden(!all)
+                .animation(session == nil ? nil : fade, value: all)
             }
             .frame(height: 42, alignment: .leading)
-            .animation(session == nil ? nil : fade, value: all)
             categoryArea
         }
         // 推荐页与全部共用同一高度，分类数量只影响页数。

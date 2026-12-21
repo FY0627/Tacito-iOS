@@ -535,3 +535,116 @@ final class CategoryLearningTests: XCTestCase {
         XCTAssertEqual(row.record.counterparty, "测试外卖")
     }
 }
+
+/// 旧账熟店（计划 imported-merchant-category）：从别的记账 App 导进来的旧账给新截图归类。
+/// 店名、账户、金额、编号都是编的，不是真账
+final class ImportedMerchantCategoryTests: XCTestCase {
+    private var folder: URL!
+    var calendar: Calendar { ParserSampleTests.calendar }
+    /// 截图的金额、秒数每张都不同，不会被当成同一笔
+    var sequence = 0
+
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("imported-merchant-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        if let folder { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    /// 时钟从 2026-12-31 起每次往后一分钟：旧账、截图都在它之前
+    final class Clock: @unchecked Sendable {
+        private let lock = NSLock()
+        private var current = Date(timeIntervalSince1970: 1_798_646_400) // 2026-12-31 08:00 +08:00
+
+        func tick() -> Date {
+            lock.lock()
+            defer { lock.unlock() }
+            current = current.addingTimeInterval(60)
+            return current
+        }
+    }
+
+    func makeBackend() async throws -> LedgerBackend {
+        let clock = Clock()
+        let backend = LedgerBackend(database: try Database.inMemory(), calendar: calendar, clock: { clock.tick() })
+        _ = try await backend.addAccount(.pocket(name: "微信零钱", type: .wallet, currency: .cny, paletteID: "jade", walletID: "wechatpay"))
+        return backend
+    }
+
+    func date(month: Int = 12, day: Int, _ hour: Int, _ minute: Int = 0, _ second: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour, minute: minute, second: second))!
+    }
+
+    /// 截一张微信账单详情：标题是 `merchant`，支付时间 2026-12-`day` `hour`:`minute`
+    @discardableResult
+    func screenshot(_ backend: LedgerBackend, at merchant: String, day: Int = 20, hour: Int = 15, minute: Int = 30) async throws -> RecordRow {
+        sequence += 1
+        let second = sequence % 60
+        let lines = [
+            ScreenTextLine(text: merchant, x: 0.35, y: 0.10, width: 0.30, height: 0.03),
+            ScreenTextLine(text: "-\(10 + sequence).00", x: 0.40, y: 0.16, width: 0.20, height: 0.05),
+            ScreenTextLine(text: "支付方式", x: 0.05, y: 0.40, width: 0.20, height: 0.02),
+            ScreenTextLine(text: "零钱", x: 0.70, y: 0.401, width: 0.10, height: 0.02),
+            ScreenTextLine(text: "支付时间", x: 0.05, y: 0.45, width: 0.20, height: 0.02),
+            ScreenTextLine(text: "2026年12月\(day)日 \(hour):\(String(format: "%02d", minute)):\(String(format: "%02d", second))", x: 0.50, y: 0.452, width: 0.40, height: 0.02),
+        ]
+        let result = try await backend.ingestScreenshot(lines: lines, capturedAt: date(day: day, hour, minute, second))
+        XCTAssertEqual(result.recordedCount, 1, result.summary)
+        let id = try XCTUnwrap(result.items.first?.recordID)
+        return try await backend.recordDetail(id: id).row
+    }
+
+    /// 选文件、导入，跟「导入」页一样走 `inspectImport`
+    func importFile(_ backend: LedgerBackend, _ data: Data) async throws {
+        guard case .otherApp(let preview) = try await backend.inspectImport(data, currency: .cny) else { return XCTFail("没认出是别家的文件") }
+        _ = try await backend.importOtherApp(preview.ledger, currency: .cny)
+    }
+
+    func importedCategoryIDs(_ backend: LedgerBackend) async throws -> Set<String?> {
+        Set(try await backend.records(limit: 100).filter { $0.record.source == .imported }.map(\.record.categoryID))
+    }
+
+    /// 千万记账：店名写在备注里，同一家店三笔都是日用品
+    func qianwanFile(_ remark: String = "测试杂货铺") throws -> Data {
+        try OtherAppFixtures.qianwan(folder.appendingPathComponent("\(UUID().uuidString).db"), QianwanReaderTests.categories + QianwanReaderTests.bills([
+            (1, "现金", "12.5", remark, "日用品", 1, 0, 2, "NULL", "NULL"),
+            (2, "现金", "8.8", remark, "日用品", 1, 0, 30, "NULL", "NULL"),
+            (3, "现金", "21", remark, "日用品", 1, 0, 60, "NULL", "NULL"),
+        ]))
+    }
+
+    /// 钱迹导出的 xlsx：店名写在备注里，同一家店三笔都是日用品；`tag` 会拼在备注后面
+    func qianjiFile(_ note: String = "测试杂货铺", tag: String = "") -> Data {
+        let rows = (1...3).map { index in
+            OtherAppFixtures.qianjiRow([
+                "ID": "qj\(index)", "时间": "2026-11-0\(index) 10:15:00", "分类": "日用品", "类型": "支出", "金额": "1\(index).5",
+                "账户1": "现金", "备注": note, "标签": tag,
+            ])
+        }
+        return OtherAppFixtures.xlsx([("账单", [OtherAppFixtures.qianjiExportHeader] + rows)])
+    }
+
+    // MARK: R01 复现
+
+    func testQianwanRegularStoreFilesNextScreenshot() async throws {
+        let backend = try await makeBackend()
+        try await importFile(backend, try qianwanFile())
+        let imported = try await importedCategoryIDs(backend)
+        XCTAssertEqual(imported.count, 1)
+        let row = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertEqual(row.record.categoryID, try XCTUnwrap(imported.first), "旧账最近 3 笔一样：新截图直接归类")
+        XCTAssertTrue(row.record.categoryAuto)
+    }
+
+    func testQianjiRegularStoreFilesNextScreenshot() async throws {
+        let backend = try await makeBackend()
+        try await importFile(backend, qianjiFile())
+        let imported = try await importedCategoryIDs(backend)
+        XCTAssertEqual(imported.count, 1)
+        let row = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertEqual(row.record.categoryID, try XCTUnwrap(imported.first), "旧账最近 3 笔一样：新截图直接归类")
+        XCTAssertTrue(row.record.categoryAuto)
+    }
+}

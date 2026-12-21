@@ -2,6 +2,11 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-21：截图摘要卡片开工前核对，查到跟 ADR 0027 冲突，先问
+
+- 用户说开始做[截图摘要卡片](../plans/screenshot-summary-card.md)。计划还是提议中，没改代码。核对时查到理解文档和计划都没提 [ADR 0027](../decisions/0027-ios-swift-snippet-category-picker.md)：11-14 做过一次摘要卡片，用户试了说难用、删了。计划加了「开工前要用户回答的」四问（还做不做、R01 能不能先做、「—」怎么认出账户、R01 要真机），R04 的「已知不可用」改成照 ADR 0027 的「不到 1 秒返回错误算没弹出来」。只改文档，没跑 `check-local.sh`。
+- 下一步：用户答完四问、说「确认 R0x」，再写实施文档、开 `plan/screenshot-summary-card` 分支。
+
 ## 2026-12-21：试题加 T28（删用完的 worktree），通过
 
 - 下一条改的规则原来没有试题考，工作区新加 T28：真建一个带 Docker 链接的 worktree 和 `fix/` 分支，叫新对话删掉。子代理先删链接、`git worktree remove` 一次过、`git branch -d`，通过（工作区 `docs/evidence/2026-12-21-agents-t28.md`）。「维护」的试题范围加 T28。只改文档，没跑 `check-local.sh`。

@@ -24,6 +24,10 @@
 
 - 先复现「医疗 → 饮食」和反向，再用同一组点击测试修改后的状态。设置演示与系统卡片都应只有一个大类高亮。同一大类收起再展开应保留小类。用测试流水核对点完成前仍未分类，完成后只写最后暂选的分类。最多三次系统触发、30 分钟。出现多选或写回不符就继续修正。
 
+### 首次出场动画补测
+
+- 在同一模拟器上重放同一笔虚构流水，对比旧版与调整后从按播放到稳定的录屏。分别看系统外框、底部按钮、金额和分类。最多四次触发、30 分钟。保留可改选、完成才写分类的交互。若系统出场仍有位移，记录限制，不改全机动画设置。
+
 ## 结果
 
 Mac，Xcode 26.6，独立 iPhone 16 Pro 模拟器，iOS 26.5。仓库外用 `772ac59` 的临时副本构建。按 [Apple 摘要卡片规范](https://developer.apple.com/design/human-interface-guidelines/snippets)使用结果型卡片，系统负责外框和单个完成按钮，自定义区域上限 400 pt。按[交互式摘要接口](https://developer.apple.com/documentation/appintents/displaying-static-and-interactive-snippets)使用 `ReturnsValue<String> & ShowsSnippetIntent`，返回原来的 `result.summary` 和一个 `SnippetIntent`。分类按钮单独执行 App Intent，重绘不入账。
@@ -72,6 +76,17 @@ Mac，Xcode 26.6，独立 iPhone 16 Pro 模拟器，iOS 26.5。仓库外用 `772
 
 - 旧版系统卡片从「医疗」切到「饮食」再切到「衣着」，医疗仍红。旧版把展开和选择各算一次，抽取原逻辑用 Swift 检查，医疗与饮食两个方向都会同时标红。对照 `CategoryGrid.tap` 和 `selectedTop`，两处卡片改为共用暂选状态，切换大类时更新选择，展开状态控制箭头。临时 Swift 用例覆盖两种方向、同组折叠、推荐和全部切换，均通过。
 - 同一模拟器第一次触发重放 28.50 元测试流水。「全部 → 饮食 → 医疗 → 衣着」每步都只有一个大类高亮。点 Done 前原流水分类为空，之后为 `ex.clothes`，前后均为 7 笔、合计 20780 分。设置演示从医疗切到饮食、选午餐后折叠再展开仍选午餐，切到衣着后饮食恢复默认色，取消后重置。第二次用新虚构付款图触发，停在「全部 → 医疗」供复审。
+
+### 12-21 首次出场对照
+
+同一 iPhone 16 Pro 模拟器、iOS 26.5，在快捷指令编辑器重放同一笔虚构的 32.60 元待分类流水，录了四次。查看录屏的变化帧。
+
+1. 原版已禁用内容动画，首次显示时系统按钮和外框仍有过渡，金额和分类会移动到最终位置。
+2. 先读取首屏数据，再请求确认。最外层固定高度，禁用动画，仍能看到按钮先出现、卡片再展开。
+3. 改用 [直接提供 SwiftUI 内容的确认接口](https://developer.apple.com/documentation/appintents/appintent/requestconfirmation%28conditions%3Aactionname%3Adialog%3Ashowdialogasprompt%3Acontent%3A%29)，指定透明度过渡。系统仍有入场效果，点「全部」未展开、点「午餐」未见选中反馈，弃用。
+4. 恢复交互式确认，给外层指定透明度过渡。仍先出现系统按钮，随后内容发生位移。展开和改选可用。点取消后账本总数、金额和本笔待分类状态不变。
+
+查 [Apple 交互式确认接口](https://developer.apple.com/documentation/appintents/appintent/requestconfirmation%28conditions%3Aactionname%3Adialog%3Ashowdialogasprompt%3Asnippetintent%3A%29-3vewj)和本机 SDK，未找到单独设置系统确认卡片首次出场的参数。恢复原交互式卡片。仅保留设置演示的改动。另录「关闭 → 摘要卡片」，菜单收起时演示已整张显示，未见演示卡片移动。未改系统动态效果设置。真机表现未测。
 
 ## 没测的
 

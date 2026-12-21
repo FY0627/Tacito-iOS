@@ -97,12 +97,13 @@ public struct ForeignAccount: Hashable, Sendable {
         self.flows = flows
     }
 
-    /// 到 `date` 为止（含）的余额：那之前的流水加起来，等于旧 App 自己显示的余额。`flows` 是 nil 的算不出
+    /// 到 `date` 为止（含）的余额：那之前的流水加起来，等于旧 App 自己显示的余额。
+    /// 算不出的是 nil，只有两种（计划 import-balance R02）：`flows` 是 nil（钱迹）；那之前有一笔认不出该加还是减
     public func balance(at date: Date) -> Int64? {
         guard let flows else { return nil }
         var total: Int64 = 0
         for flow in flows where flow.time <= date {
-            guard let amount = flow.amountMinor else { continue }
+            guard let amount = flow.amountMinor else { return nil }
             total += amount
         }
         return total

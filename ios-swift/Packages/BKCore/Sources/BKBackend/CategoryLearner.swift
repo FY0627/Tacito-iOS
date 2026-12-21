@@ -306,6 +306,11 @@ struct ImportedHistory {
     /// 这家店的旧账，新的在前
     func uses(_ merchant: String) -> [Use] { byMerchant[merchant] ?? [] }
 
+    /// 加上比已有的都晚的一笔（体检按时间从早到晚回放时用）
+    mutating func add(_ use: Use, merchant: String) {
+        byMerchant[merchant, default: []].insert(use, at: 0)
+    }
+
     /// 账本里现在的旧账。`categoryNames`：全部分类的名字（备注跟它一样的不当店名）
     static func load(_ db: SQLiteConnection, categoryNames: Set<String>) throws -> ImportedHistory {
         let ruleKinds = CategoryLearner.ruleKinds.map { "'\($0.rawValue)'" }.joined(separator: ", ")

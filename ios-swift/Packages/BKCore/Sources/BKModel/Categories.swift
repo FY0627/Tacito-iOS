@@ -229,6 +229,44 @@ public struct CategoryCheckup: Hashable, Sendable {
         }
     }
 
+    /// 旧账熟店（计划 imported-merchant-category R07）：从别的 App 导入的流水按时间从早到晚回放，每笔只用它之前的旧账。只有笔数
+    public struct Imported: Hashable, Sendable {
+        /// 会自动归几笔，其中几笔和旧账里的分类不一样
+        public struct Filing: Hashable, Sendable {
+            public var filed: Int
+            public var wrong: Int
+
+            public init(filed: Int = 0, wrong: Int = 0) {
+                self.filed = filed
+                self.wrong = wrong
+            }
+        }
+
+        /// 打分的笔数：分类是用户自己选的、认得出店名、时间不是正好 0 点 0 分 0 秒
+        public var scored: Int
+        /// 没打分的笔数（照样当后面几笔的历史）
+        public var skipped: Int
+        /// 甲：3 笔分类完全一样才归
+        public var sameCategory: Filing
+        /// 乙：3 笔都是三餐之一就行
+        public var anyMeal: Filing
+        /// 候选第 1 个就对的：不加旧账
+        public var firstWithout: Int
+        /// 候选第 1 个就对的：加上旧账用过的分类
+        public var firstWith: Int
+
+        public init(
+            scored: Int = 0, skipped: Int = 0, sameCategory: Filing = Filing(), anyMeal: Filing = Filing(), firstWithout: Int = 0, firstWith: Int = 0
+        ) {
+            self.scored = scored
+            self.skipped = skipped
+            self.sameCategory = sameCategory
+            self.anyMeal = anyMeal
+            self.firstWithout = firstWithout
+            self.firstWith = firstWith
+        }
+    }
+
     public var all: Score
     /// 认得出商户的
     public var withMerchant: Score
@@ -238,13 +276,18 @@ public struct CategoryCheckup: Hashable, Sendable {
     public var automatic: Int
     /// 第一个是现在用的次数，后面是换个次数会怎样
     public var autoFiling: [AutoFiling]
+    public var imported: Imported
 
-    public init(all: Score = Score(), withMerchant: Score = Score(), withoutMerchant: Score = Score(), automatic: Int = 0, autoFiling: [AutoFiling] = []) {
+    public init(
+        all: Score = Score(), withMerchant: Score = Score(), withoutMerchant: Score = Score(), automatic: Int = 0, autoFiling: [AutoFiling] = [],
+        imported: Imported = Imported()
+    ) {
         self.all = all
         self.withMerchant = withMerchant
         self.withoutMerchant = withoutMerchant
         self.automatic = automatic
         self.autoFiling = autoFiling
+        self.imported = imported
     }
 }
 

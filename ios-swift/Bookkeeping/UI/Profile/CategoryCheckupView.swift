@@ -41,6 +41,22 @@ struct CategoryCheckupView: View {
                 }
             }
         }
+        imported(checkup.imported)
+    }
+
+    /// 旧账熟店（计划 imported-merchant-category R07）：只有笔数，没有店名、金额。用户看完把数报给对话，定三餐用甲还是乙
+    @ViewBuilder
+    private func imported(_ imported: CategoryCheckup.Imported) -> some View {
+        if imported.scored + imported.skipped > 0 {
+            Section("旧账熟店") {
+                LabeledContent("打分", value: "\(imported.scored) 笔")
+                LabeledContent("跳过", value: "\(imported.skipped) 笔")
+                LabeledContent("甲：3 笔分类一样", value: "归 \(imported.sameCategory.filed) 笔，错 \(imported.sameCategory.wrong) 笔")
+                LabeledContent("乙：3 笔都是三餐", value: "归 \(imported.anyMeal.filed) 笔，错 \(imported.anyMeal.wrong) 笔")
+                LabeledContent("第 1 个建议就对（不加旧账）", value: "\(imported.firstWithout) 笔")
+                LabeledContent("第 1 个建议就对（加旧账）", value: "\(imported.firstWith) 笔")
+            }
+        }
     }
 
     private func score(_ title: String, _ score: CategoryCheckup.Score) -> some View {

@@ -8,7 +8,9 @@ import BKDatabase
 ///
 /// 只给用户自己选的分类打分：自动归的、通知写明的（手续费、扣息、工资、利息）、退款和现在隐藏的分类不算，
 /// 但这些流水照样放进临时数据库，「常用分类」和用户的账本里一样。
-/// 看不到用户当时一步步怎么点的，只按最后的分类学
+/// 看不到用户当时一步步怎么点的，只按最后的分类学。
+///
+/// 另外一段「旧账熟店」（`importedReplay`）回放从别的 App 导入的流水，比三餐的甲、乙两种和候选加不加旧账
 enum CategoryCheckupReplay {
     /// 看连续选几次就自动归类会怎样：现在是 3 次，另外算 2 次
     static let streaks = [CategoryLearner.autoStreak, 2]
@@ -34,8 +36,67 @@ enum CategoryCheckupReplay {
                     _ = try RecordDAO.insertIfAbsent(replay, record, dedupeKey: record.id, now: now)
                 }
             }
+            result.imported = try importedReplay(db, categories: categories, tree: tree, now: now, calendar: calendar)
             return result
         }
+    }
+
+    /// 旧账熟店（计划 imported-merchant-category R07）：导入的流水（`ImportedHistory` 收的那些）按时间从早到晚回放，
+    /// 每笔当成一张店名是它的店名的新截图，只用它之前的旧账，甲、乙各算一次会不会自动归、归成什么，跟它的分类不一样算归错；
+    /// 再看候选第 1 个是不是它的分类，不加旧账（小词库、分类顺序）和加旧账各算一次。
+    /// 只给这些打分：分类是用户自己选的（`chosenCategory`）、认得出店名、时间不是正好 0 点 0 分 0 秒（只有日期的，当截图时间永远不在饭点）。
+    /// 不打分的照样当后面几笔的历史。饭点用账本现在的（`MealTimes.load`）。在另一个空的内存数据库里算：Tacito 学到的不算进来
+    static func importedReplay(
+        _ db: SQLiteConnection, categories: [LedgerCategory], tree: CategoryTree, now: Date, calendar: Calendar
+    ) throws -> CategoryCheckup.Imported {
+        let names = Set(categories.map(\.name))
+        let times = try MealTimes.load(db, tree: tree, calendar: calendar)
+        let records = try RecordDAO.inRange(db, from: .distantPast, to: .distantFuture)
+            .filter { $0.source == .imported && $0.status == .posted && $0.entryType != .transfer && !CategoryLearner.ruleKinds.contains($0.kind) }
+            .sorted { ($0.effectiveAt, $0.id) < ($1.effectiveAt, $1.id) }
+
+        let empty = try SQLiteConnection(path: ":memory:")
+        try Migrations.migrate(empty)
+        try empty.execute("DELETE FROM categories")
+        for category in categories { try CategoryDAO.insert(empty, category, now: now) }
+        var history = ImportedHistory()
+        var result = CategoryCheckup.Imported()
+        for record in records {
+            let merchant = ImportedHistory.merchant(record, categoryNames: names)
+            if let merchant, let chosen = chosenCategory(record, tree: tree), !atMidnight(record, calendar: calendar) {
+                result.scored += 1
+                var blank = uncategorized(record)
+                blank.counterparty = ImportedHistory.storeName(counterparty: record.counterparty, note: record.note, categoryNames: names)
+                let learner = CategoryLearner(db: empty, calendar: calendar, times: times, imported: history)
+                for rule in ImportedMealRule.allCases {
+                    guard let filed = try learner.autoCategory(for: blank, tree: tree, mealRule: rule) else { continue }
+                    let wrong = filed != chosen ? 1 : 0
+                    switch rule {
+                    case .sameCategory:
+                        result.sameCategory.filed += 1
+                        result.sameCategory.wrong += wrong
+                    case .anyMeal:
+                        result.anyMeal.filed += 1
+                        result.anyMeal.wrong += wrong
+                    }
+                }
+                let without = CategoryLearner(db: empty, calendar: calendar, times: times, imported: ImportedHistory())
+                if try without.suggestions(for: blank, tree: tree).categories.first == chosen { result.firstWithout += 1 }
+                if try learner.suggestions(for: blank, tree: tree).categories.first == chosen { result.firstWith += 1 }
+            } else {
+                result.skipped += 1
+            }
+            if let merchant {
+                history.add(ImportedHistory.Use(categoryID: record.categoryID, at: record.effectiveAt, id: record.id), merchant: merchant)
+            }
+        }
+        return result
+    }
+
+    /// 时间正好是 0 点 0 分 0 秒：只有日期的旧账导入后是这样
+    static func atMidnight(_ record: LedgerRecord, calendar: Calendar) -> Bool {
+        let c = calendar.dateComponents([.hour, .minute, .second], from: record.effectiveAt)
+        return c.hour == 0 && c.minute == 0 && c.second == 0
     }
 
     /// 用户自己选的、现在还能选到的分类；其余的不打分

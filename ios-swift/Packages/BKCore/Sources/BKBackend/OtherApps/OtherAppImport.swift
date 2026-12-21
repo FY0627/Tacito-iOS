@@ -7,7 +7,7 @@ public struct ImportedAccount: Hashable, Sendable, Identifiable {
     public var id: String
     public var name: String
     public var cardType: CardType
-    /// 现在的余额：千万记账算得出（没删的流水全部加起来），钱迹的空着
+    /// 导入那一刻的余额：千万记账算得出（那之前没删的流水加起来，`ForeignAccount.balance(at:)`），钱迹的空着
     public var balanceMinor: Int64?
     /// 名字最后 4 位是数字的（「测试储蓄卡0001」）当尾号，名字不改。现金、电子钱包没有尾号
     public var last4: String?
@@ -189,7 +189,7 @@ struct ImportAccountResolver {
             }.map(\.key)
         }
         self.hints = Dictionary(hints.compactMap { hint in hint.cardType.map { (hint.name.trimmingCharacters(in: .whitespacesAndNewlines), $0) } }) { first, _ in first }
-        balances = Dictionary(hints.compactMap { hint in hint.balanceMinor.map { (hint.name.trimmingCharacters(in: .whitespacesAndNewlines), $0) } }) { first, _ in first }
+        balances = Dictionary(hints.compactMap { hint in hint.balance(at: now).map { (hint.name.trimmingCharacters(in: .whitespacesAndNewlines), $0) } }) { first, _ in first }
         self.currency = currency
         self.openingAt = openingAt
         self.now = now

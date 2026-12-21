@@ -48,7 +48,8 @@ final class OtherAppSampleTests: XCTestCase {
         for url in try files("千万记账") where url.pathExtension == "db" {
             guard case .qianwan(let db) = try recognize(url) else { return XCTFail("没认出 \(url.lastPathComponent)") }
             let ledger = try QianwanReader.read(db, currency: .cny)
-            let backend = try LedgerBackend.inMemory(calendar: ParserSampleTests.calendar, clock: { ParserSampleTests.reference })
+            // 样本是 12-17 导出的：导入那一刻放在那以后（import-balance R01 只加到导入那一刻）
+            let backend = try LedgerBackend.inMemory(calendar: ParserSampleTests.calendar, clock: { ParserSampleTests.reference.addingTimeInterval(60 * 86_400) })
             let before = try await backend.categories().filter(\.isTopLevel).count
             let summary = try await backend.importOtherApp(ledger, currency: .cny)
             XCTAssertEqual(summary.imported, 12)

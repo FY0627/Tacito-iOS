@@ -1,6 +1,6 @@
 # 导入就保存余额，跳过整理也保留
 
-状态：R01–R05 **已确认**（用户 2026-12-21「确认 R01–R05」，[实施文档](tasks/import-balance.md)，分支 `plan/import-balance`）。原状态：**提议中**（2026-12-18 写，12-19 把 R01–R03「什么算能算准」改成能直接判断的规则，12-21 用户定 R04 空框显示灰色「0.00」）。从原来合在一起的计划 `import-and-screenshot.md`（12-18 删了，内容见 git 历史 18daed4）的 R01 拆出来；12-18 那次「确认 R01–R03」是按旧编号确认的，作废，这份要重新确认。[理解文档](../intent/import-and-screenshot.md)问题 1 已答（选 A），依据 F1–F3。
+状态：R01–R05 **已完成**（2026-12-21 PR #6 合并，合并提交 `d104ea5`；真机清单 K9、K10 用户当天测过）。用户 2026-12-21「确认 R01–R05」，[实施文档](tasks/import-balance.md)，分支 `plan/import-balance`）。原状态：**提议中**（2026-12-18 写，12-19 把 R01–R03「什么算能算准」改成能直接判断的规则，12-21 用户定 R04 空框显示灰色「0.00」）。从原来合在一起的计划 `import-and-screenshot.md`（12-18 删了，内容见 git 历史 18daed4）的 R01 拆出来；12-18 那次「确认 R01–R03」是按旧编号确认的，作废，这份要重新确认。[理解文档](../intent/import-and-screenshot.md)问题 1 已答（选 A），依据 F1–F3。
 
 ## 用户会看到什么
 
@@ -45,11 +45,11 @@
 
 | R | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能不能同时做 |
 |---|---|---|---|---|---|---|---|
-| R01 | 已完成（分支上，等合并） | 无 | `BKBackend/OtherApps/QianwanReader.swift`（`accounts`）、`BKBackendTests/QianwanReaderTests.swift` | 余额只加到导入那一刻 | 有一笔晚于导入的流水时，读出的余额不含它；合计正好 0 的是 0 | QianwanReaderTests 新加的用例 | 跟 R02 改同一个文件，排在前面 |
-| R02 | 已完成（分支上，等合并） | R01 | `QianwanReader.swift`、`BKBackend/OtherApps/OtherAppImport.swift`、两份对应的测试 | 只有两种情况留空 | 钱迹的账户、有一笔类型认不出的千万记账账户没有余额；同一次导入的别的账户照样有 | QianwanReaderTests、OtherAppImportTests | 排在 R01 后 |
-| R03 | 已完成（分支上，等合并） | R01、R02 | `OtherAppImport.swift`（导入事务里写校准余额，跟「卡片信息」填余额用同一种，开工前找到那段补上路径）、`BKBackendTests/OtherAppImportTests.swift`、`BackupImportTests.swift` | 导入时存一次，只算一次 | 导入后不打开整理页，卡包里这个账户就是千万记账显示的数；晚于导入的一笔只减一次；导入失败什么都没存；撤销、备份恢复后金额笔数对 | 验收前 4 条和最后 1 条，各一个 BKCore 测试 | 跟[旧账熟店分类](imported-merchant-category.md)不碰同一个文件，可以同时做 |
-| R04 | 已完成（分支上，等合并） | R03 | `Bookkeeping/UI/Profile/OtherAppImportViews.swift`（`prefillBalances`）、能挪进 BKBackend 的判断挪进去 | 整理页读已存的值，只提交改了的；空框只显示灰色「0.00」，不再显示流水算出的数 | 跳过、完成后再打开，都显示已存的数；没存的框里是灰色「0.00」；没改的不另写校准；手填后重复导入不覆盖 | 验收第 1、3 条；界面在真机清单 K 组看（用户叫了才在手机上测） | 排在 R03 后 |
-| R05 | 已完成（分支上，等合并） | R01–R04 | ADR 0032、`docs/product/screens.md`（S5-A3、L6）、真机清单 K 组、STATUS、INDEX | 文档跟代码对上 | 文档写的跟代码做的一样 | `bash ios-swift/ci/check-local.sh`；PR 上的打包过了 | 最后做 |
+| R01 | 已完成 | 无 | `BKBackend/OtherApps/QianwanReader.swift`（`accounts`）、`BKBackendTests/QianwanReaderTests.swift` | 余额只加到导入那一刻 | 有一笔晚于导入的流水时，读出的余额不含它；合计正好 0 的是 0 | QianwanReaderTests 新加的用例 | 跟 R02 改同一个文件，排在前面 |
+| R02 | 已完成 | R01 | `QianwanReader.swift`、`BKBackend/OtherApps/OtherAppImport.swift`、两份对应的测试 | 只有两种情况留空 | 钱迹的账户、有一笔类型认不出的千万记账账户没有余额；同一次导入的别的账户照样有 | QianwanReaderTests、OtherAppImportTests | 排在 R01 后 |
+| R03 | 已完成 | R01、R02 | `OtherAppImport.swift`（导入事务里写校准余额，跟「卡片信息」填余额用同一种，开工前找到那段补上路径）、`BKBackendTests/OtherAppImportTests.swift`、`BackupImportTests.swift` | 导入时存一次，只算一次 | 导入后不打开整理页，卡包里这个账户就是千万记账显示的数；晚于导入的一笔只减一次；导入失败什么都没存；撤销、备份恢复后金额笔数对 | 验收前 4 条和最后 1 条，各一个 BKCore 测试 | 跟[旧账熟店分类](imported-merchant-category.md)不碰同一个文件，可以同时做 |
+| R04 | 已完成 | R03 | `Bookkeeping/UI/Profile/OtherAppImportViews.swift`（`prefillBalances`）、能挪进 BKBackend 的判断挪进去 | 整理页读已存的值，只提交改了的；空框只显示灰色「0.00」，不再显示流水算出的数 | 跳过、完成后再打开，都显示已存的数；没存的框里是灰色「0.00」；没改的不另写校准；手填后重复导入不覆盖 | 验收第 1、3 条；界面在真机清单 K 组看（用户叫了才在手机上测） | 排在 R03 后 |
+| R05 | 已完成 | R01–R04 | ADR 0032、`docs/product/screens.md`（S5-A3、L6）、真机清单 K 组、STATUS、INDEX | 文档跟代码对上 | 文档写的跟代码做的一样 | `bash ios-swift/ci/check-local.sh`；PR 上的打包过了 | 最后做 |
 
 ## 验收
 

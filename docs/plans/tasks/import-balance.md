@@ -1,6 +1,6 @@
 # 实施文档：导入余额（import-balance R01–R05）
 
-状态：R01–R05 在分支上做完，等合并（2026-12-21 写，用户当天「确认 R01–R05」）。提交：R01 `e4efb75`、R02 `f23badf`、R03 `1c1b396`、R04 `1ce0f3f`，R05 见 STATUS。计划：[import-balance.md](../import-balance.md)。分支 `plan/import-balance`。
+状态：**已完成**（PR #6 合并，`d104ea5`；K9、K10 用户在手机上测过）。原状态：R01–R05 在分支上做完（2026-12-21 写，用户当天「确认 R01–R05」）。提交：R01 `e4efb75`、R02 `f23badf`、R03 `1c1b396`、R04 `1ce0f3f`，R05 见 STATUS。计划：[import-balance.md](../import-balance.md)。分支 `plan/import-balance`。
 
 ## 1. 结果
 

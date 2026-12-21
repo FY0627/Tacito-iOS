@@ -2,6 +2,11 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-21：PR #6（import-balance）合并
+
+- 用户在手机上测了真机清单 K9（千万记账导入后跳过，资产页 5 个账户和千万记账一样；整理页黑字，没改点完成不变）、K10（钱迹的余额框空着、灰色「0.00」，填了的就是卡上的数），都过了，说「可以合并了」。合并前 `gh pr checks 6` 全过（打包 6 分 17 秒），`gh pr merge --merge --delete-branch`，合并提交 `d104ea5`，远端分支删了。K9 去掉了「记一笔再打开整理账户」那步（离开导入页就打不开了，BKCore 测试覆盖）。计划、实施文档标已完成；TODO 先后顺序去掉这一行。只改文档，没跑 `check-local.sh`。
+- 下一步：本地分支 `plan/import-balance` 和这个 worktree 等对话归档后删（worktree 里 Docker 跑过，`.build` 里有 `debug`、`release` 链接，先删链接）。
+
 ## 2026-12-21：import-balance R01–R05 做完（分支 `plan/import-balance`）
 
 - 用户「确认 R01–R05」。写了[实施文档](../plans/tasks/import-balance.md)，按条提交：R01 `e4efb75` 千万记账的余额只加到导入那一刻（`ForeignAccount` 带上流水，`balance(at:)`）；R02 `f23badf` 导入以前有一笔认不出加减的，这个账户留空；R03 `1c1b396` 导入的同一个写事务里存成校准余额（`setOpeningBalance(at: now)`），导入建的初始余额时间不晚于导入前 1 秒；R04 `1ce0f3f` 整理页读已存的（`ImportedAccount.savedBalance`，初始余额时间不早于建账户的时间算存了），黑字显示现在的余额，没存的只有灰色「0.00」，只提交改了的，去掉 `prefillBalances`；R05 同步 ADR 0032、screens.md S5-A3 和 L6、真机清单 K9、K10。

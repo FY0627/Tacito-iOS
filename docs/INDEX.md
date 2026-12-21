@@ -7,7 +7,7 @@
 | 关键词 | 文档 | 代码 |
 |---|---|---|
 | 现在做到哪、下一步、还没验证什么 | [progress/STATUS.md](progress/STATUS.md) | — |
-| 导入余额自动保存、截图记账摘要卡片和开关、灵动岛默认关闭、导入商户分类 | [待办](progress/TODO.md)、[理解文档](intent/import-and-screenshot.md)、三份计划：[导入余额](plans/import-balance.md)（已确认，[实施文档](plans/tasks/import-balance.md)）、[截图摘要卡片](plans/screenshot-summary-card.md)（提议中）、[旧账熟店分类](plans/imported-merchant-category.md)（已确认，[实施文档](plans/tasks/imported-merchant-category.md)） | — |
+| 导入余额自动保存、截图记账摘要卡片和开关、灵动岛默认关闭、导入商户分类 | [待办](progress/TODO.md)、[理解文档](intent/import-and-screenshot.md)、三份计划：[导入余额](plans/import-balance.md)（已完成，[实施文档](plans/tasks/import-balance.md)）、[截图摘要卡片](plans/screenshot-summary-card.md)（提议中）、[旧账熟店分类](plans/imported-merchant-category.md)（已确认，[实施文档](plans/tasks/imported-merchant-category.md)） | — |
 | 质量标准：App 承诺的四件事（数据不丢、金额算对、不联网、字不被切掉；Q4 旧手机流畅 12-15 删了），每件怎么查；用户说「检查」时 CI 截首页、统计查字被切掉、标红（推送不触发），哪些文件算界面、对比度白名单 | [quality/standard.md](quality/standard.md)、[探针](evidence/2026-12-13-probe-ui-snapshots.md)、[安全网计划](plans/app-layer-safety-net.md) R10 | `ios-swift/ci/{source-checks,test}.sh`、`.github/workflows/ios-swift-ui-snapshots.yml`、`ios-swift/ci/ui-snapshots*`、`ios-swift/BookkeepingUITests/`、`BKCore/Sources/DemoFixture/` |
 | 本机总检查、改完怎么验证、它不覆盖什么 | [agents/project-profile.md](agents/project-profile.md)「命令」「验证基线」 | `ios-swift/ci/check-local.sh` |
 | 项目画像：是什么、技术栈、目录、命令、文档放哪 | [agents/project-profile.md](agents/project-profile.md) | — |

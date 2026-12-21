@@ -2,6 +2,10 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-21：试题加 T28（删用完的 worktree），通过
+
+- 下一条改的规则原来没有试题考，工作区新加 T28：真建一个带 Docker 链接的 worktree 和 `fix/` 分支，叫新对话删掉。子代理先删链接、`git worktree remove` 一次过、`git branch -d`，通过（工作区 `docs/evidence/2026-12-21-agents-t28.md`）。「维护」的试题范围加 T28。只改文档，没跑 `check-local.sh`。
+
 ## 2026-12-21：AGENTS.md「worktree 用完怎么删」改成先删链接再 `git worktree remove`
 
 - 照下一条试出来的改：先 `cmd /c rmdir` 删 `.build` 里 Docker 的 `debug`、`release` 链接，再 `git worktree remove`、`git branch -d`；没先删链接、报 `Function not implemented` 时，剩下的用 Git Bash `rm -rf` 删再 `prune`。去掉了 `\\?\` 加 `Remove-Item` 那步（这次被权限挡下，普通 `Remove-Item` 删不掉长路径）。用户 12-21 说「改」。

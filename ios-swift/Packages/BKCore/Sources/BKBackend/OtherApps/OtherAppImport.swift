@@ -25,6 +25,14 @@ public struct ImportedAccount: Hashable, Sendable, Identifiable {
         let tail = String(name.suffix(4))
         return Account.isValidLast4(tail) ? tail : nil
     }
+
+    /// 「整理账户」页余额框里的数（计划 import-balance R04）：存了余额的是现在的余额（卡上显示的那个）；没存的是 nil，框空着。
+    /// 存了 = 主币种的初始余额时间不早于建账户的时间：导入时存的、整理页或卡片信息里后来填的都是；
+    /// 导入自己建的初始余额 0 在这份账最早一笔（和导入那一刻）之前，不算（那时卡上是导入流水的合计，不是真余额）
+    public static func savedBalance(of account: Account, balances: AccountBalances?) -> Int64? {
+        guard let opening = account.openingBalance(account.currency), opening.at >= account.createdAt else { return nil }
+        return balances?.items.first { $0.currency == account.currency }?.ledgerDerivedMinor
+    }
 }
 
 /// 导完给用户看的：进了几笔、以前导过的几笔、导不了的是哪几笔、新建了哪些账户（「整理账户」页用）

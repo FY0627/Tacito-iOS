@@ -196,22 +196,21 @@ struct LaterImportList: View {
     }
 }
 
-/// 打开「整理账户」要的：导了几笔、新建了哪些账户；`prefillBalances` 是第一次打开（千万记账的余额填进去）
+/// 打开「整理账户」要的：导了几笔、新建了哪些账户
 struct ImportTidyRequest: Identifiable {
     let id = UUID()
     let imported: Int
     let accounts: [ImportedAccount]
-    let prefillBalances: Bool
 }
 
 /// 整理账户（问题 11）：导入新建的每个账户改名称、卡类型，填尾号和现在的余额，能跳过。
-/// 名字最后 4 位是数字的先填进尾号；千万记账的余额先填上，钱迹的空着（灰字是 App 里现在算出来的）。
-/// 余额和卡片信息里的校准余额一样，从现在算起
+/// 名字最后 4 位是数字的先填进尾号。余额框读已经存的（import-balance R04，`ImportedAccount.savedBalance`）：
+/// 千万记账导入时存好的、后来填过的，黑字显示现在的余额；没存的（钱迹、有一笔认不出的）空着，只有灰色「0.00」。
+/// 只提交改了的余额，和卡片信息里的校准余额一样，从现在算起；清空、跳过都不动已存的
 struct ImportTidyView: View {
     @Environment(LedgerStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let request: ImportTidyRequest
-    let onSaved: () -> Void
     @State private var drafts: [String: Draft] = [:]
     @State private var saving = false
     @State private var problem: InputProblem?
@@ -221,6 +220,8 @@ struct ImportTidyView: View {
         var cardType: CardType
         var last4: String
         var balance: BalanceInput
+        /// 打开时框里的：没改就不提交
+        var savedBalance: BalanceInput
     }
 
     private struct Row: Identifiable {
@@ -253,7 +254,7 @@ struct ImportTidyView: View {
                         }
                         OpeningBalanceRow(
                             currency: row.account.currency, input: binding(row).balance,
-                            placeholderTitle: "现在的余额", emptyPlaceholder: currentBalance(row)
+                            placeholderTitle: "现在的余额", emptyPlaceholder: MoneyInput.placeholder(row.account.currency)
                         )
                     }
                 }
@@ -284,26 +285,15 @@ struct ImportTidyView: View {
     private func initial(_ row: Row) -> Draft {
         let account = row.account
         let last4 = account.last4 == Account.placeholderLast4 ? (row.imported.last4 ?? "") : account.last4
-        var balance = BalanceInput(isDebt: current(row).map { $0 < 0 } ?? (account.cardType == .credit))
-        if request.prefillBalances, let minor = row.imported.balanceMinor {
+        var balance = BalanceInput(isDebt: account.cardType == .credit)
+        if let minor = ImportedAccount.savedBalance(of: account, balances: store.balances[row.id]) {
             balance = BalanceInput(text: MoneyInput.editingText(minor, currency: account.currency), isDebt: minor < 0)
         }
-        return Draft(name: account.name, cardType: account.cardType, last4: last4, balance: balance)
+        return Draft(name: account.name, cardType: account.cardType, last4: last4, balance: balance, savedBalance: balance)
     }
 
     private func binding(_ row: Row) -> Binding<Draft> {
         Binding { drafts[row.id] ?? initial(row) } set: { drafts[row.id] = $0 }
-    }
-
-    /// App 里现在算出来的余额
-    private func current(_ row: Row) -> Int64? {
-        store.balances[row.id]?.primary?.ledgerDerivedMinor
-    }
-
-    /// 输入框空着时的灰字：现在的余额（空着就不改）
-    private func currentBalance(_ row: Row) -> String {
-        guard let minor = current(row) else { return MoneyInput.placeholder(row.account.currency) }
-        return MoneyFormat.plain(minor == .min ? 0 : abs(minor), exponent: row.account.currency.minorUnitExponent)
     }
 
     private func save() async {
@@ -316,13 +306,16 @@ struct ImportTidyView: View {
                 problem = InputProblem(title: title, message: L("后四位必须是 4 位数字。"))
                 return
             }
-            let balance: Int64?
-            switch draft.balance.value(row.account.currency) {
-            case .invalid:
-                problem = InputProblem(title: title, message: L("金额格式不对，例如 1234.56"))
-                return
-            case .empty: balance = nil
-            case .valid(let minor): balance = minor
+            // 没改的、清空的不提交：不另写校准余额（import-balance R04）
+            var balance: Int64?
+            if draft.balance != draft.savedBalance {
+                switch draft.balance.value(row.account.currency) {
+                case .invalid:
+                    problem = InputProblem(title: title, message: L("金额格式不对，例如 1234.56"))
+                    return
+                case .empty: balance = nil
+                case .valid(let minor): balance = minor
+                }
             }
             edits.append((row: row, tidy: ImportedAccountTidy(name: draft.name, cardType: draft.cardType, last4: last4, balanceMinor: balance)))
         }
@@ -342,7 +335,6 @@ struct ImportTidyView: View {
             }
         }
         await store.refresh()
-        onSaved()
         dismiss()
     }
 }

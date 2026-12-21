@@ -503,6 +503,31 @@ final class OtherAppImportTests: XCTestCase {
         XCTAssertEqual(count, 1)
     }
 
+    /// R04：整理页存了的显示现在的余额，没存的空着；后来填了就有
+    func testTidyPageShowsTheSavedBalance() async throws {
+        let clock = Clock(day(20))
+        let backend = try makeBackend(clock)
+        _ = try await backend.importOtherApp(jia, currency: .cny)
+        _ = try await backend.importOtherApp(ForeignLedger(app: .qianji, entries: [expense("1", 100, "丁", "三餐", day: 3)]), currency: .cny)
+        func shown(_ name: String) async throws -> Int64? {
+            let account = try await account(backend, name)
+            return ImportedAccount.savedBalance(of: account, balances: try await backend.balanceSummaries()[account.id])
+        }
+        let jia = try await shown("甲")
+        XCTAssertEqual(jia, 12_000)
+        let ding = try await shown("丁")
+        XCTAssertNil(ding, "钱迹的：卡上是导入流水的合计（-100），不当余额显示")
+
+        clock.now = day(21)
+        let id = try await account(backend, "甲").id
+        try await backend.addRecord(ManualEntry(type: .expense, accountID: id, amountMinor: 500, currency: .cny, time: day(21)))
+        let spent = try await shown("甲")
+        XCTAssertEqual(spent, 11_500, "再打开读最新的，不是导入时的数")
+        try await tidy(backend, "丁", balance: 3_000)
+        let filled = try await shown("丁")
+        XCTAssertEqual(filled, 3_000)
+    }
+
     // MARK: 只给人看
 
     func testNewMessageIsNotMergedIntoImportedRecord() async throws {

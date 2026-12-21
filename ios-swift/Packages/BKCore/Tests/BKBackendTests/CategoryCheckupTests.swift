@@ -90,4 +90,53 @@ final class CategoryCheckupTests: XCTestCase {
         // 第 1 笔小词库认出「餐」，中午排午餐第一；第 2 笔选过午餐排第一；第 3 笔改成了晚餐
         XCTAssertEqual(checkup.withMerchant.first, 2)
     }
+
+    // MARK: 旧账熟店（imported-merchant-category R07）
+
+    /// 2026 年 11 月某天某时（上海时间）
+    func november(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        ParserSampleTests.calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute))!
+    }
+
+    func old(_ id: Int, _ note: String, _ name: String, at time: Date) -> ForeignEntry {
+        ForeignEntry(originalID: "\(id)", kind: .expense, time: time, amountMinor: Int64(1_000 + id), account: "现金", group: "食品酒水", name: name, note: note)
+    }
+
+    func testImportedReplayComparesMealRules() async throws {
+        let backend = try await makeBackend()
+        _ = try await backend.importOtherApp(ForeignLedger(app: .qianwan, entries: [
+            old(1, "测试小馆", "早餐", at: november(1, 8)),
+            old(2, "测试小馆", "午餐", at: november(2, 12)),
+            old(3, "测试小馆", "午餐", at: november(3, 12, 30)),
+            // 早餐、午餐、午餐之后在午饭时间：乙归午餐（对），甲不归
+            old(4, "测试小馆", "午餐", at: november(4, 12, 15)),
+            // 午餐、午餐、午餐之后在午饭时间选了晚餐：甲、乙都归午餐（错）
+            old(5, "测试小馆", "晚餐", at: november(5, 12, 20)),
+            // 只有日期：不打分，算进跳过
+            old(6, "测试小馆", "午餐", at: november(6, 0)),
+            // 备注跟分类名一样，认不出店名：跳过
+            old(7, "午餐", "午餐", at: november(7, 12)),
+        ]), currency: .cny)
+        let recordsBefore = try await backend.records(limit: 50)
+        let picksBefore = try await backend.database.read { db in try MerchantCategoryDAO.picks(db, merchant: "expense|测试小馆") }
+
+        let checkup = try await backend.categoryCheckup()
+        XCTAssertEqual(checkup.all.count, 0, "导入的不算进上面那几段")
+        let imported = checkup.imported
+        XCTAssertEqual(imported.scored, 5)
+        XCTAssertEqual(imported.skipped, 2)
+        XCTAssertEqual(imported.sameCategory, CategoryCheckup.Imported.Filing(filed: 1, wrong: 1))
+        XCTAssertEqual(imported.anyMeal, CategoryCheckup.Imported.Filing(filed: 2, wrong: 1))
+        // 加旧账：第 2–4 笔旧账用过的三餐在午饭时间换成午餐，排第一，对；第 5 笔选的是晚餐，不对；第 1 笔没有旧账
+        // 不加旧账：店名猜不出分类，第 1 个是分类顺序里的第一个，一笔都不对；
+        // 加旧账：第 2–4 笔旧账用过的三餐在午饭时间换成午餐，排第一，对；第 5 笔选的是晚餐，不对
+        XCTAssertEqual(imported.firstWithout, 0)
+        XCTAssertEqual(imported.firstWith, 3)
+
+        let recordsAfter = try await backend.records(limit: 50)
+        XCTAssertEqual(recordsAfter, recordsBefore, "体检不改账本")
+        let picksAfter = try await backend.database.read { db in try MerchantCategoryDAO.picks(db, merchant: "expense|测试小馆") }
+        XCTAssertEqual(picksAfter, picksBefore)
+        XCTAssertTrue(picksAfter.isEmpty)
+    }
 }

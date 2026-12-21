@@ -1,6 +1,6 @@
 # 已导入的熟店也能给新截图自动归类
 
-状态：**已确认**（用户 2026-12-21「确认 R01–R08」，连同 R07 的判定线和 R08 的预先选好；[实施文档](tasks/imported-merchant-category.md)）。2026-12-18 写，12-19 把 R03、R04 改成能直接判断的规则；12-21 照用户意见加 R07 三餐对比实验、R08 旧账分类进候选，R04 的三餐规则等 R07 的数再定。从原来合在一起的计划 `import-and-screenshot.md`（12-18 删了，内容见 git 历史 18daed4）的 R03 拆出来；12-18 那次「确认 R01–R03」是按旧编号确认的，作废，这份要重新确认。[理解文档](../intent/import-and-screenshot.md)问题 3 已答（同意，已导入的也生效），依据 F4、F5，流程 L10。
+状态：**已确认**（用户 2026-12-21「确认 R01–R08」，连同 R07 的判定线和 R08 的预先选好；[实施文档](tasks/imported-merchant-category.md)）。12-21 做完 R01–R08，在 `plan/imported-merchant-category`（PR #5），等合并。同一天用户改了 R07：不看手机上的数，三餐直接用乙（见 R04、R07 的「12-21 改」）。2026-12-18 写，12-19 把 R03、R04 改成能直接判断的规则；12-21 照用户意见加 R07 三餐对比实验、R08 旧账分类进候选，R04 的三餐规则等 R07 的数再定。从原来合在一起的计划 `import-and-screenshot.md`（12-18 删了，内容见 git 历史 18daed4）的 R03 拆出来；12-18 那次「确认 R01–R03」是按旧编号确认的，作废，这份要重新确认。[理解文档](../intent/import-and-screenshot.md)问题 3 已答（同意，已导入的也生效），依据 F4、F5，流程 L10。
 
 ## 用户会看到什么
 
@@ -24,6 +24,8 @@
 
 这条只管**自动归类**。候选不一样：Tacito 选过的排前面，旧账用过的接在后面，照样给（R08）。
 
+用户 12-21 回「R03 照现在」：选过一次的店，下一笔不自动归、留待选，用户选的排第一、预先选好；在 Tacito 里连续选够 3 次才自动归。
+
 「选过」指 `MerchantCategoryDAO` 里有 `类型|店名键` 这个键（不分时段的那条）的记录。自动归的、用户没改的不写这张表（`CategoryLearner.learn` 只在用户选的时候调用），所以旧账自动归了、用户没改，下次照样看旧账；用户改了一笔，从此只看 Tacito。
 
 ### R04 怎么认是同一家店
@@ -45,7 +47,9 @@
 - **甲（保守）**：3 笔分类完全一样才归，早餐和午餐算不一样。3 笔都是同一餐时，截图在饭点就归这个饭点的那一餐，不在饭点不归（跟[现有规则](../features/ios-swift-auto-bookkeeping/categories.md)一样）。
 - **乙（用户 12-21 提的）**：3 笔都是三餐之一就行，可以是不同的几餐（比如早餐、午餐、午餐），说明这家店就是吃饭的地方；截图在饭点就归这个饭点的那一餐，不在饭点不归。
 
-两种只在「最近 3 笔是不同的几餐」时结果不一样。3 笔是同一个不是三餐的分类（比如都是日用品），两种都直接归它；3 笔里三餐混着别的分类，两种都留待选。R07 出结果之前，代码两种都写上（像 `streak` 一样传参数），默认用甲。
+两种只在「最近 3 笔是不同的几餐」时结果不一样。3 笔是同一个不是三餐的分类（比如都是日用品），两种都直接归它；3 笔里三餐混着别的分类，两种都留待选。~~R07 出结果之前，代码两种都写上（像 `streak` 一样传参数），默认用甲。~~（被下面「12-21 改」取代）
+
+**12-21 改（用户定）：用乙。** 用户说「我三餐基本没记过，不用参考我的」，真实旧账比不出甲、乙，问用哪种（推荐乙）时回「可以，按照推荐的来」。所以不等 R07 的数，自动归只留乙，甲的自动归代码删掉；体检里甲、乙的对比留着。不写 evidence。
 
 ### R05 归类以后
 
@@ -63,9 +67,9 @@ ADR 0032 加一段修订（只改这一部分）、同步[分类学习](../featu
 2. 只给这几种打分：分类是用户自己选的（`CategoryCheckupReplay.chosenCategory` 的条件）、认得出店名（R04 的三条）、时间不是正好 0 点 0 分 0 秒（只有日期的那种，它当「截图时间」时永远不在饭点，比不出东西）。不打分的照样当后面几笔的历史。跳过了几笔也显示出来。
 3. 显示：打分几笔；甲、乙各自动归几笔、归错几笔；候选第 1 个就对的有几笔，分「不加旧账」和「加旧账」（R08）两列。
 
-页面上只有笔数，没有店名、金额。用户在自己手机上打开看，把数告诉对话；对话把这些笔数写进 `docs/evidence/` 一份（照 [evidence/README.md](../evidence/README.md)），不写店名。
+页面上只有笔数，没有店名、金额。~~用户在自己手机上打开看，把数告诉对话；对话把这些笔数写进 `docs/evidence/` 一份（照 [evidence/README.md](../evidence/README.md)），不写店名。~~（被「12-21 改」取代）
 
-**怎么定**（提议，用户确认计划时一起确认）：
+**怎么定**（~~提议，用户确认计划时一起确认~~ **被取代**：用户 12-21 改成不看真实数据，直接用乙，原因是三餐基本没记过、数据比不出来，见 R04 的「12-21 改」。体检这一段照样做了、留着，以后想比再打开看）：
 
 - 两种自动归的加起来不到 20 笔：样本太少，把数给用户，用户定。
 - 不然：乙的归错率（归错 ÷ 自动归）不超过甲的归错率加 2 个百分点，就用乙；超过就用甲。
@@ -92,14 +96,14 @@ Tacito 选过的不会被旧账挤掉：1 先排，2 只补在后面。
 
 | R | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能不能同时做 |
 |---|---|---|---|---|---|---|---|
-| R01 | 未开始 | 无 | `BKBackendTests/CategoryLearningTests.swift`（新加复现用例，用 `OtherAppFixtures.swift` 编的两家文件） | 复现 F4、F5 | 改代码前新用例是红的：导入同一家店三笔同类以后截图，还是待分类 | 新用例在 `check-local.sh` 里失败（预期） | 第一步 |
-| R02 | 未开始 | R01 | `BKBackend/CategoryLearner.swift`（不再一律排除 `source == .imported`） | 旧账能当依据，只看还在账本里的 | 已导入和新导入的旧账都参与；撤销导入后那批不再参与 | CategoryLearningTests 新用例 | R03、R04 都改这个文件，按顺序做 |
-| R03 | 未开始 | R02 | `CategoryLearner.swift`（只读 `MerchantCategoryDAO`，不往里写旧账） | Tacito 选过就只看 Tacito | 用户在 Tacito 选过一次的店，旧账怎么样都不影响；没选过才看旧账 | 测试：选过一次 + 旧账三笔别的分类，归到用户选的 | 同上 |
-| R04 | 未开始 | R02 | `CategoryLearner.swift`（用现成的 `BKBackend/MerchantName.swift` 的 `key`，不改它） | 怎么认同一家店、取最近 3 笔；三餐甲、乙两种都写，默认甲 | 验收的「直接归类」和「留待选」各条，每条一个用例都对；「早餐、午餐、午餐」甲留待选、乙在饭点归这一餐，各一个用例 | CategoryLearningTests | 同上 |
-| R08 | 未开始 | R04 | `CategoryLearner.swift`（`suggestions`、`learnedCategories` 后面接旧账） | 旧账里这家店用过的分类进候选，排在 Tacito 选过的后面 | 用例：Tacito 选过 A、旧账用过 B → 候选 A、B 在前；Tacito 没选过、旧账用过 B → B 第一、预先选好、不出小词库猜的；旧账的 B 隐藏了 → 不出现；旧账的午餐在早上截图 → 换成早餐 | CategoryLearningTests | 改同一个文件，排在 R04 后 |
-| R07 | 未开始 | R04、R08；做完要等用户在手机上看数 | `BKBackend/CategoryCheckupReplay.swift`、`BKModel/Categories.swift`（`CategoryCheckup` 加旧账那段的笔数）、`ios-swift/Bookkeeping/UI/Profile/CategoryCheckupView.swift`、`ios-swift/Bookkeeping/Localizable.xcstrings` 和 `ios-swift/Localization/translations.py`（新字）、`BKBackendTests/CategoryCheckupTests.swift`；用户看完数新建一份 `docs/evidence/` | 体检加「旧账熟店」，比甲、乙和加不加旧账的候选 | 测试：编的同一家店旧账「早餐、午餐、午餐、午餐」回放（第 4 笔在午饭时间），第 4 笔乙归午餐、甲不归，归错数对；0 点的不打分、算进跳过；体检前后账本和学到的规律不变。用户把手机上的笔数报回来，evidence 写好，R04 定下甲或乙 | CategoryCheckupTests、`check-local.sh`；手机上的数由用户自己看（用户叫了才跑真机测试） | 排在 R08 后；等用户看数时可以先做 R05 |
-| R05 | 未开始 | R04 | `CategoryLearner.swift` 或 `BKBackend/Ingest/IngestEngine.swift`（标自动归类） | 归类以后标记，不合并不配对 | 自动归的流水标「自动归类」、能在流水里改；没有多出合并、配转账、配退款 | 测试；验收「不误合并、不重复记账」 | 排在 R04 后 |
-| R06 | 未开始 | R01–R05、R07、R08 | ADR 0032 修订、`docs/features/ios-swift-auto-bookkeeping/categories.md`（自动归、候选、体检三段）、screens.md（L10）、真机清单、STATUS、INDEX | 文档跟代码对上 | 文档写的跟代码做的一样 | `bash ios-swift/ci/check-local.sh`；PR 上的打包过了 | 最后做 |
+| R01 | 已完成（f39ffab） | 无 | `BKBackendTests/CategoryLearningTests.swift`（新加复现用例，用 `OtherAppFixtures.swift` 编的两家文件） | 复现 F4、F5 | 改代码前新用例是红的：导入同一家店三笔同类以后截图，还是待分类 | 新用例在 `check-local.sh` 里失败（预期） | 第一步 |
+| R02 | 已完成（09d960f） | R01 | `BKBackend/CategoryLearner.swift`（不再一律排除 `source == .imported`） | 旧账能当依据，只看还在账本里的 | 已导入和新导入的旧账都参与；撤销导入后那批不再参与 | CategoryLearningTests 新用例 | R03、R04 都改这个文件，按顺序做 |
+| R03 | 已完成（b36ea48） | R02 | `CategoryLearner.swift`（只读 `MerchantCategoryDAO`，不往里写旧账） | Tacito 选过就只看 Tacito | 用户在 Tacito 选过一次的店，旧账怎么样都不影响；没选过才看旧账 | 测试：选过一次 + 旧账三笔别的分类 → 不自动归、留待选，用户选的排第一、预先选好；连续选够 3 次才自动归到用户选的（用户 12-21「R03 照现在」定的，原来写的「归到用户选的」跟正文对不上）| 同上 |
+| R04 | 已完成（5e8a975；12-21 改用乙 32536d0） | R02 | `CategoryLearner.swift`（用现成的 `BKBackend/MerchantName.swift` 的 `key`，不改它） | 怎么认同一家店、取最近 3 笔；三餐甲、乙两种都写，默认甲 | 验收的「直接归类」和「留待选」各条，每条一个用例都对；「早餐、午餐、午餐」甲留待选、乙在饭点归这一餐，各一个用例 | CategoryLearningTests | 同上 |
+| R08 | 已完成（2149df8） | R04 | `CategoryLearner.swift`（`suggestions`、`learnedCategories` 后面接旧账） | 旧账里这家店用过的分类进候选，排在 Tacito 选过的后面 | 用例：Tacito 选过 A、旧账用过 B → 候选 A、B 在前；Tacito 没选过、旧账用过 B → B 第一、预先选好、不出小词库猜的；旧账的 B 隐藏了 → 不出现；旧账的午餐在早上截图 → 换成早餐 | CategoryLearningTests | 改同一个文件，排在 R04 后 |
+| R07 | 已完成（46a7b81；用户 12-21 不看手机上的数，判定线被取代） | R04、R08；做完要等用户在手机上看数 | `BKBackend/CategoryCheckupReplay.swift`、`BKModel/Categories.swift`（`CategoryCheckup` 加旧账那段的笔数）、`ios-swift/Bookkeeping/UI/Profile/CategoryCheckupView.swift`、`ios-swift/Bookkeeping/Localizable.xcstrings` 和 `ios-swift/Localization/translations.py`（新字）、`BKBackendTests/CategoryCheckupTests.swift`；用户看完数新建一份 `docs/evidence/` | 体检加「旧账熟店」，比甲、乙和加不加旧账的候选 | 测试：编的同一家店旧账「早餐、午餐、午餐、午餐」回放（第 4 笔在午饭时间），第 4 笔乙归午餐、甲不归，归错数对；0 点的不打分、算进跳过；体检前后账本和学到的规律不变。用户把手机上的笔数报回来，evidence 写好，R04 定下甲或乙 | CategoryCheckupTests、`check-local.sh`；手机上的数由用户自己看（用户叫了才跑真机测试） | 排在 R08 后；等用户看数时可以先做 R05 |
+| R05 | 已完成（eeab62b，只加用例） | R04 | `CategoryLearner.swift` 或 `BKBackend/Ingest/IngestEngine.swift`（标自动归类） | 归类以后标记，不合并不配对 | 自动归的流水标「自动归类」、能在流水里改；没有多出合并、配转账、配退款 | 测试；验收「不误合并、不重复记账」 | 排在 R04 后 |
+| R06 | 已完成（本分支最后的文档提交） | R01–R05、R07、R08 | ADR 0032 修订、`docs/features/ios-swift-auto-bookkeeping/categories.md`（自动归、候选、体检三段）、screens.md（L10）、真机清单、STATUS、INDEX | 文档跟代码对上 | 文档写的跟代码做的一样 | `bash ios-swift/ci/check-local.sh`；PR 上的打包过了 | 最后做 |
 
 整份计划跟[导入余额](import-balance.md)不碰同一个文件，可以同时做；[截图摘要卡片](screenshot-summary-card.md)要等它做完。
 
@@ -109,7 +113,7 @@ Tacito 选过的不会被旧账挤掉：1 先排，2 只补在后面。
 
 - 连续三笔同类的熟店，新截图直接归类。
 - 两笔、最近三笔有分歧、同名不同店、分类已隐藏、收入支出混在一起、三餐混着别的分类、不在饭点而 3 笔是三餐：都留待选。
-- 最近三笔是不同的几餐：照 R07 定下的甲或乙。
+- 最近三笔是不同的几餐：用乙（用户 12-21 定），在饭点归这个饭点的那一餐，不在饭点留待选。
 - 用户改过分类的，以用户为准。
 - 留待选的，旧账里这家店用过的分类在候选里，排在 Tacito 选过的后面。
 - 旧账撤销或删除后再截一次，不再用它归类。

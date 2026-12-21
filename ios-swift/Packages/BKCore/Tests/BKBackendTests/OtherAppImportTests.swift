@@ -565,8 +565,11 @@ final class OtherAppImportTests: XCTestCase {
             return try XCTUnwrap(result.items.first?.recordID)
         }
         let next = try await spend(1, at: "测试外卖")
+        let learned = try await backend.database.read { db in try MerchantCategoryDAO.picks(db, merchant: "expense|测试外卖") }
+        XCTAssertTrue(learned.isEmpty, "导入的、导入后在 Tacito 里改的分类都不学")
+        // 旧账用过的分类进候选（imported-merchant-category R08）：改成的晚餐在午饭时间换成午餐
         let suggestions = try await backend.categorySuggestions(recordID: next)
-        XCTAssertNil(suggestions.preferredID, "导入的、导入后在 Tacito 里改的分类都不学")
+        XCTAssertEqual(suggestions.preferredID, "ex.food.lunch")
 
         // 对照：短信记的一笔选了分类，同一家再来就预先选好
         let picked = try await spend(2, at: "测试面馆")

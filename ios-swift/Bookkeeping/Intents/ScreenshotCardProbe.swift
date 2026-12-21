@@ -89,7 +89,25 @@ struct SummaryExampleSection: View {
     }
 }
 
+private struct ReceiptPage {
+    let index: Int
+    let count: Int
+    let range: Range<Int>
+
+    init(total: Int, capacity: Int, requested: Int) {
+        count = max(1, (total + capacity - 1) / capacity)
+        index = min(max(0, requested), count - 1)
+        let start = index * capacity
+        range = start..<min(start + capacity, total)
+    }
+
+    var label: String { "\(index + 1)/\(count)" }
+    var next: String { String((index + 1) % count) }
+}
+
 private struct ReceiptSelection {
+    var parentPage = 0
+    var childPage = 0
     var all = false
     var parent: String?
     var choice: String?
@@ -98,8 +116,17 @@ private struct ReceiptSelection {
         switch action {
         case "all":
             all.toggle()
+            parentPage = 0
+            childPage = 0
             parent = nil
+        case "parentPage":
+            parentPage = Int(id) ?? 0
+            childPage = 0
+            parent = nil
+        case "childPage":
+            childPage = Int(id) ?? 0
         case "group":
+            childPage = 0
             if parent == id {
                 parent = nil
             } else {
@@ -114,6 +141,7 @@ private struct ReceiptSelection {
     }
 
     func highlighted(_ action: String, _ id: String, top: String?, primary: Bool, hasQuickChoice: Bool) -> Bool {
+        if action == "childPage" { return false }
         if !primary { return id == choice }
         if let parent { return id == parent }
         if !all && hasQuickChoice { return choice == id }
@@ -150,8 +178,8 @@ private struct SummaryExample: View {
     private func tap(_ action: String, _ id: String) {
         var next = selection
         next.tap(action, id, parents: picker.parentIDs)
-        let switchesGrid = selection.all != next.all
-        let switchesPanel = switchesGrid || selection.parent != next.parent
+        let switchesGrid = selection.all != next.all || selection.parentPage != next.parentPage
+        let switchesPanel = switchesGrid || selection.parent != next.parent || selection.childPage != next.childPage
         change += 1
         let token = change
         guard switchesPanel && !reduceMotion else {
@@ -317,16 +345,22 @@ private struct ReceiptBody: View {
             .accessibilityAddTraits(active ? .isSelected : [])
             .animation(fade, value: active)
     }
+    private var parentPage: ReceiptPage {
+        ReceiptPage(total: picker.groups.count, capacity: 10, requested: selection.parentPage)
+    }
     private var primaryItems: [LiveCategoryPicker.Option] {
-        if all { return picker.groups.map(\.option) }
+        if all { return picker.groups[parentPage.range].map(\.option) }
         return picker.quick.map(\.option) + [.init(id: "receipt.all", name: "全部", symbol: "square.grid.2x2")]
     }
-    private func grid(_ items: [LiveCategoryPicker.Option], parents: Bool) -> some View {
+    private func grid(_ items: [LiveCategoryPicker.Option], parents: Bool, childPage: ReceiptPage? = nil) -> some View {
         VStack(spacing: 5) {
             ForEach(Array(stride(from: 0, to: items.count, by: 5)), id: \.self) { start in
                 HStack(spacing: 2) {
                     ForEach(0..<5, id: \.self) { i in
-                        if start + i < items.count {
+                        if let childPage, childPage.count > 1, i == 4 {
+                            cell(childPage.label, "chevron.right", "childPage", childPage.next, primary: false)
+                                .accessibilityLabel("小类下一页，当前 \(childPage.label)")
+                        } else if start + i < items.count {
                             let option = items[start + i]
                             let opens =
                                 parents
@@ -373,27 +407,25 @@ private struct ReceiptBody: View {
                 .opacity(opacity)
         }
     }
-    // 默认两排大类和一排小类。自定义账本多一排时预留位置，避免小类盖住第三排。
-    private var parentRows: Int { max(1, (picker.groups.count + 4) / 5) }
-    private var cardHeight: CGFloat {
-        let children = picker.groups.map { ($0.children.count + 5) / 5 }.max() ?? 1
-        return min(400, 270 + CGFloat(max(0, parentRows + children - 3)) * 72)
-    }
     private var categoryArea: some View {
         ZStack(alignment: .topLeading) {
-            changingPanel(all ? "full" : "quick", opacity: primaryOpacity) {
+            changingPanel(all ? "full-\(parentPage.index)" : "quick", opacity: primaryOpacity) {
                 grid(primaryItems, parents: true)
                     .animation(nil, value: all)
             }
-            changingPanel(parent ?? (all ? nil : "details"), opacity: lowerOpacity) {
+            let panel = parent.map { "\($0)-\(selection.childPage)" } ?? (all ? nil : "details")
+            changingPanel(panel, opacity: lowerOpacity) {
                 if let group = picker.groups.first(where: { $0.option.id == parent }) {
                     VStack(alignment: .leading, spacing: 6) {
                         Divider().padding(.vertical, 2)
                         let first = LiveCategoryPicker.Option(
                             id: group.option.id, name: "只记" + group.option.name, symbol: group.option.symbol)
-                        grid([first] + group.children, parents: false)
+                        // 首格始终可选大类，只有需要翻页时才把末格留给按钮。
+                        let total = group.children.count
+                        let page = ReceiptPage(total: total, capacity: total > 4 ? 3 : 4, requested: selection.childPage)
+                        grid([first] + group.children[page.range], parents: false, childPage: page)
                     }
-                    .padding(.top, all ? CGFloat(parentRows * 72 + 1) : 73)
+                    .padding(.top, all ? 145 : 73)
                     .animation(nil, value: all)
                 } else if !all {
                     details.padding(.top, 73).animation(nil, value: all)
@@ -406,9 +438,22 @@ private struct ReceiptBody: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(Fmt.money(r.amountMinor, r.currency)).font(appFont(.largeTitle, weight: .semibold))
-                Text("支出").font(appFont(.subheadline)).foregroundStyle(.secondary)
-                Spacer()
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Text("支出").font(appFont(.subheadline)).foregroundStyle(.secondary).fixedSize()
+                Spacer(minLength: 0)
                 if all {
+                    if parentPage.count > 1 {
+                        actionButton("parentPage", parentPage.next) {
+                            HStack(spacing: 4) {
+                                Text(verbatim: parentPage.label).monospacedDigit()
+                                Image(systemName: "chevron.right").imageScale(.small)
+                            }
+                            .font(appFont(.subheadline))
+                            .frame(minWidth: 54, minHeight: 42)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("大类下一页，当前 \(parentPage.label)")
+                    }
                     actionButton("all", "all") { Text("收起").font(appFont(.subheadline)) }.buttonStyle(.plain).transition(
                         .opacity)
                 }
@@ -417,7 +462,8 @@ private struct ReceiptBody: View {
             .animation(session == nil ? nil : fade, value: all)
             categoryArea
         }
-        .frame(height: cardHeight, alignment: .top)
+        // 推荐页与全部共用同一高度，分类数量只影响页数。
+        .frame(height: 270, alignment: .top)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .transition(.identity)
         .transaction { transaction in

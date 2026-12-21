@@ -425,7 +425,7 @@ private struct ReceiptBody: View {
                         let page = ReceiptPage(total: total, capacity: total > 4 ? 3 : 4, requested: selection.childPage)
                         grid([first] + group.children[page.range], parents: false, childPage: page)
                     }
-                    .padding(.top, all ? 145 : 73)
+                    .padding(.top, primaryItems.count > 5 ? 145 : 73)
                     .animation(nil, value: all)
                 } else if !all {
                     details.padding(.top, 73).animation(nil, value: all)

@@ -25,9 +25,11 @@
 
 ## 12-21 审核记录
 
+- 用户已认可 [R07 第一稿](../product/screenshot-summary-card.md)（`772ac59`），要求按 Apple 的设计规范做，先打开模拟器体验。R01 按[摘要卡片设计规范](https://developer.apple.com/design/human-interface-guidelines/snippets)验证结果型卡片，保留系统的「完成」按钮。自定义区最高 400 pt，原型中的示意外框与系统实际显示分开验。见 [R01 探针](../evidence/2026-12-21-probe-screenshot-summary-card.md)。
+
 - 用户要求只选一种，选完能直接试。原 R02 的独立开关和 R04 的「同时开时卡片优先」被本版 R02、R04 取代，用户不用再判断两种提示谁先出现。
 - 用户复审升级表时要求保留「仅提醒」，以免升级后变成可选分类的岛。上一稿取消该模式、把它并入「全部」的决定被本版 R02 取代。保留 [ADR 0024](../decisions/0024-ios-swift-dynamic-island-category-picker.md) 的两种岛内行为和无岛横幅，主菜单仍三选一、默认关闭。
-- [ADR 0027](../decisions/0027-ios-swift-snippet-category-picker.md) 记录了上次放弃卡片的原因。用户认为旧布局翻页、点按太多，同意重新设计，先审 R07。只重做主动截图这条路径。设计稿认可、开始实施时再标明 ADR 0027 哪一段被取代。
+- [ADR 0027](../decisions/0027-ios-swift-snippet-category-picker.md) 记录了上次放弃卡片的原因。用户认为旧布局翻页、点按太多，同意重新设计，先审 R07。只重做主动截图这条路径。已在 ADR 0027 标明被取代的段落。
 - 旧账熟店分类和导入余额已合并。余额规则已定，见 R03。用户指定 Mac 上开发，先在模拟器看，再回手机核对付款页。
 
 ## 范围
@@ -91,12 +93,12 @@ S10-A1 选择一种提示方式，S10-A2 在下方试用。三选一常驻，不
 
 ## 每一步的七问
 
-共 7 步，都服务于同一笔截图如何提示、选分类和保存，演示和真实卡片共用布局，保留一份计划。先画 R07，等用户认可再开始 R01 技术验证。下表省略 `ios-swift/`、`Bookkeeping/` 和 `Packages/BKCore/Sources/` 等目录。
+共 7 步，都服务于同一笔截图如何提示、选分类和保存，演示和真实卡片共用布局，保留一份计划。R07 已获认可，R01 技术验证中。下表省略 `ios-swift/`、`Bookkeeping/` 和 `Packages/BKCore/Sources/` 等目录。
 
 | R | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能不能同时做 |
 |---|---|---|---|---|---|---|---|
-| R07 | 进行中 | 无 | [第一稿](../product/screenshot-summary-card.md)及同名目录下的示意图，待审核 | 设置演示和真实卡片两处设计 | 用户认可选择、试用、收起和重试流程 | 用户审稿 | 可先画，R02、R03 等认可 |
-| R01 | 未开始 | R07 审核通过 | `Intents/RecordPaymentScreenshotIntent.swift`、新建 `docs/evidence/` 记录 | 试交互式摘要 | 写明显示、保存、收起、原文字输出四项结果和失败步骤 | 模拟器后再验真机付款页 | 技术验证排第一，未通过不继续开发 |
+| R07 | 已完成 | 无 | [第一稿](../product/screenshot-summary-card.md)及同名目录下的示意图，用户已认可 | 设置演示和真实卡片两处设计 | 用户认可选择、试用、收起和重试流程 | 用户审稿 | 可先画，R02、R03 等认可 |
+| R01 | 进行中 | R07 审核通过 | `Intents/RecordPaymentScreenshotIntent.swift`、新建 `docs/evidence/` 记录 | 试交互式摘要 | 写明显示、保存、收起、原文字输出四项结果和失败步骤 | 模拟器后再验真机付款页 | 技术验证排第一，未通过不继续开发 |
 | R02 | 未开始 | R01 通过、R07 认可 | `UI/Profile/NotificationSettingsView.swift`、`IslandPreview.swift`、`App/IngestNotifier.swift`、`App/AppSettingsBackup.swift`、`Localizable.xcstrings`、`BKModel/LiveCategoryPicker.swift`、`LiveCategoryPickerTests.swift` | 单选、旧值迁移、备份、岛和横幅演示 | 两类机型主菜单各三项，岛内两种演示对应所选模式，升级与恢复符合 R02 表 | LiveCategoryPickerTests、设置页切换、备份往返 | 与 R03、R04 顺序做 |
 | R03 | 未开始 | R02、R07、已完成的导入余额 R02 | `RecordPaymentScreenshotIntent.swift`、`NotificationSettingsView.swift`、新建 `UI/Snippet/CategorySnippetView.swift`、`BKBackend/LedgerBackend.swift` | 共用卡片、分开保存 | 真实选分类只改原流水，示例不改账，未知余额显示「—」 | BKBackend 余额用例、L11、示例前后查账 | 排在 R02 后 |
 | R04 | 未开始 | R03 | `App/IngestNotifier.swift`、`App/LiveCategoryActivity.swift`、`RecordPaymentScreenshotIntent.swift` | 按来源和选择只提示一次 | 符合 R04 表，失败不串到另一种提示 | 验收 1、3、4，LiveCategoryPickerTests | 同一分支顺序做 |

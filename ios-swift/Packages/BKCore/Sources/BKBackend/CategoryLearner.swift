@@ -22,8 +22,6 @@ struct CategoryLearner {
     static let ruleKinds: Set<TransactionKind> = [.fee, .interestCharge, .salary, .interestIncome, .refund, .reversal]
     /// 时段接在商户后面记（「商户」+ 这个字符 + 时段），和不分时段的分开
     static let slotSeparator = "\u{1F}"
-    /// 旧账最近 3 笔是不同的几餐时怎么归：R07 比完再定，先用甲
-    static let importedMealRule = ImportedMealRule.sameCategory
 
     let db: SQLiteConnection
     let calendar: Calendar
@@ -89,23 +87,18 @@ struct CategoryLearner {
     /// 连续选够次数时可以自动归的分类。`streak` 只有体检时改，看换个次数会怎样。
     /// 先看这个时段连续选的；再看不分时段连续选的，学到的是三餐之一时换成这个时段的那一餐，不是饭点不自动归；
     /// 都不够时看这家店别的饭点（`otherMealTimeCategory`）
-    func autoCategory(
-        for record: LedgerRecord, tree: CategoryTree, streak: Int = Self.autoStreak, mealRule: ImportedMealRule = Self.importedMealRule
-    ) throws -> LedgerCategory? {
-        try autoDecision(for: record, tree: tree, streak: streak, mealRule: mealRule).0
+    func autoCategory(for record: LedgerRecord, tree: CategoryTree, streak: Int = Self.autoStreak) throws -> LedgerCategory? {
+        try autoDecision(for: record, tree: tree, streak: streak).0
     }
 
     /// 这家店在 Tacito 里选过分类（`MerchantCategoryDAO` 里有不分时段的「类型|店名键」）就只看 Tacito 的，不够连续 3 次也不看旧账；
     /// 一次都没选过才看旧账（`importedDecision`，计划 imported-merchant-category R03）。自动归的不写这张表，用户改了一笔才算选过
-    /// `mealRule` 只有体检时改，比甲、乙两种
-    func autoDecision(
-        for record: LedgerRecord, tree: CategoryTree, streak: Int = Self.autoStreak, mealRule: ImportedMealRule = Self.importedMealRule
-    ) throws -> (LedgerCategory?, DiagnosticReason) {
+    func autoDecision(for record: LedgerRecord, tree: CategoryTree, streak: Int = Self.autoStreak) throws -> (LedgerCategory?, DiagnosticReason) {
         guard let merchant = merchant(of: record) else { return (nil, .noMerchant) }
         let slot = try slot(of: record, tree: tree)
         let type = CategoryType(record.entryType)
         guard try !MerchantCategoryDAO.picks(db, merchant: merchant).isEmpty else {
-            return try importedDecision(merchant: merchant, slot: slot, type: type, tree: tree, mealRule: mealRule)
+            return try importedDecision(merchant: merchant, slot: slot, type: type, tree: tree)
         }
         let learned = try learnedDecision(merchant: merchant, slot: slot, type: type, tree: tree, streak: streak)
         if learned.0 == nil, let meal = try otherMealTimeCategory(merchant: merchant, slot: slot, type: type, tree: tree, streak: streak) {
@@ -117,12 +110,11 @@ struct CategoryLearner {
     /// 旧账里这家店最近 `autoStreak` 笔（按交易时间，不看几点）（计划 imported-merchant-category R02、R04）：
     /// - 不到 3 笔，或者有一笔现在没有分类、分类隐藏了、删了（算不一致）：不归；
     /// - 3 笔分类一样：不是三餐的归它；是三餐之一，这一笔在饭点归这个饭点的那一餐，不在饭点不归；
-    /// - 3 笔是不同的几餐：甲不归；乙在饭点归这个饭点的那一餐，不在饭点不归；
+    /// - 3 笔是不同的几餐（比如早餐、午餐、午餐），这家店是吃饭的地方：在饭点归这个饭点的那一餐，不在饭点不归
+    ///   （计划的「乙」，用户 12-21 定：三餐基本没记过，真实旧账比不出来，直接用乙；「甲」只在体检里比，`CategoryCheckupReplay`）；
     /// - 别的（三餐混着别的分类、几个不同的分类）：不归。
     /// 饭点只看这一笔的时间（`slot`）
-    private func importedDecision(
-        merchant: String, slot: MealSlot, type: CategoryType, tree: CategoryTree, mealRule: ImportedMealRule
-    ) throws -> (LedgerCategory?, DiagnosticReason) {
+    private func importedDecision(merchant: String, slot: MealSlot, type: CategoryType, tree: CategoryTree) throws -> (LedgerCategory?, DiagnosticReason) {
         let recent = try importedHistory().uses(merchant).prefix(Self.autoStreak)
         guard recent.count == Self.autoStreak else { return (nil, .shortHistory) }
         let categories = recent.compactMap { $0.categoryID.flatMap { usable($0, type: type, tree: tree) } }
@@ -131,7 +123,7 @@ struct CategoryLearner {
         let filed: LedgerCategory?
         if Set(categories.map(\.id)).count == 1 {
             filed = meals[0] == nil ? categories[0] : mealCategory(for: slot, type: type, tree: tree)
-        } else if mealRule == .anyMeal, meals.allSatisfy({ $0 != nil }) {
+        } else if meals.allSatisfy({ $0 != nil }) {
             filed = mealCategory(for: slot, type: type, tree: tree)
         } else {
             return (nil, .shortHistory)
@@ -276,15 +268,6 @@ struct CategoryLearner {
         guard let category = tree.category(id), category.type == type, !category.hidden, tree.category(category.parentID)?.hidden != true else { return nil }
         return category
     }
-}
-
-/// 旧账最近 3 笔是不同的几餐（比如早餐、午餐、午餐）时怎么归（计划 imported-merchant-category R04，R07 在体检里比）。
-/// 3 笔是同一餐、同一个别的分类、三餐混着别的分类时两种一样
-enum ImportedMealRule: String, Sendable, CaseIterable {
-    /// 甲（保守）：3 笔分类完全一样才归，早餐和午餐算不一样
-    case sameCategory
-    /// 乙：3 笔都是三餐之一就行，这家店是吃饭的地方；截图在饭点归这个饭点的那一餐
-    case anyMeal
 }
 
 /// 从别的记账 App 导进来的旧账（计划 imported-merchant-category）：每家店用过的分类，按交易时间新的在前。

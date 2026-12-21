@@ -768,18 +768,6 @@ final class ImportedMerchantCategoryTests: XCTestCase {
         _ = try await backend.importOtherApp(ForeignLedger(app: .qianwan, entries: entries), currency: .cny)
     }
 
-    /// 这一笔照乙（或者甲）会不会自动归、归到哪
-    func decision(_ backend: LedgerBackend, _ row: RecordRow, _ rule: ImportedMealRule) async throws -> String? {
-        let calendar = calendar
-        return try await backend.database.read { db in
-            var record = try XCTUnwrap(try RecordDAO.find(db, id: row.id))
-            record.categoryID = nil
-            record.categoryAuto = false
-            let tree = CategoryTree(try CategoryDAO.all(db))
-            return try CategoryLearner(db: db, calendar: calendar).autoCategory(for: record, tree: tree, mealRule: rule)?.id
-        }
-    }
-
     func testStoreNameSources() {
         let names: Set<String> = ["午饭", "超市", "日用品"]
         func merchant(_ counterparty: String?, _ note: String) -> String? {
@@ -878,24 +866,20 @@ final class ImportedMerchantCategoryTests: XCTestCase {
         XCTAssertNil(afternoon.record.categoryID, "不在饭点不归")
     }
 
-    func testDifferentMealsDependOnTheRule() async throws {
+    func testDifferentMealsFileTheMealOfTheScreenshotTime() async throws {
         let backend = try await makeBackend()
         try await importEntries(backend, [
             old("测试面馆", "食品酒水", "早餐", day: 1, hour: 8), old("测试面馆", "食品酒水", "午餐", day: 2, hour: 12),
             old("测试面馆", "食品酒水", "午餐", day: 3, hour: 12),
         ])
+        // 用户 12-21 定用乙：3 笔都是三餐，这家店是吃饭的地方
         let noon = try await screenshot(backend, at: "测试面馆", hour: 12)
-        XCTAssertNil(noon.record.categoryID, "默认甲：早餐、午餐、午餐不一样，留待选")
-        let sameCategory = try await decision(backend, noon, .sameCategory)
-        XCTAssertNil(sameCategory)
-        let anyMeal = try await decision(backend, noon, .anyMeal)
-        XCTAssertEqual(anyMeal, "ex.food.lunch", "乙：都是三餐，在午饭时间归午餐")
+        XCTAssertEqual(noon.record.categoryID, "ex.food.lunch", "早餐、午餐、午餐：在午饭时间归午餐")
+        XCTAssertTrue(noon.record.categoryAuto)
         let evening = try await screenshot(backend, at: "测试面馆", hour: 19)
-        let dinner = try await decision(backend, evening, .anyMeal)
-        XCTAssertEqual(dinner, "ex.food.dinner")
+        XCTAssertEqual(evening.record.categoryID, "ex.food.dinner")
         let afternoon = try await screenshot(backend, at: "测试面馆", hour: 15)
-        let none = try await decision(backend, afternoon, .anyMeal)
-        XCTAssertNil(none, "乙也是不在饭点不归")
+        XCTAssertNil(afternoon.record.categoryID, "不在饭点不归")
     }
 
     func testMealsMixedWithOtherCategoriesStayPending() async throws {
@@ -905,11 +889,7 @@ final class ImportedMerchantCategoryTests: XCTestCase {
             old("测试便利店", day: 3),
         ])
         let noon = try await screenshot(backend, at: "测试便利店", hour: 12)
-        XCTAssertNil(noon.record.categoryID)
-        for rule in ImportedMealRule.allCases {
-            let filed = try await decision(backend, noon, rule)
-            XCTAssertNil(filed, "\(rule)：三餐混着别的分类，都留待选")
-        }
+        XCTAssertNil(noon.record.categoryID, "三餐混着别的分类：留待选")
     }
 
     // MARK: R08 旧账用过的分类进候选

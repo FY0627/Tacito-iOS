@@ -42,7 +42,8 @@ enum CategoryCheckupReplay {
     }
 
     /// 旧账熟店（计划 imported-merchant-category R07）：导入的流水（`ImportedHistory` 收的那些）按时间从早到晚回放，
-    /// 每笔当成一张店名是它的店名的新截图，只用它之前的旧账，甲、乙各算一次会不会自动归、归成什么，跟它的分类不一样算归错；
+    /// 每笔当成一张店名是它的店名的新截图，只用它之前的旧账，算会不会自动归、归成什么，跟它的分类不一样算归错。
+/// 自动归用的是乙（3 笔都是三餐就在饭点归那一餐，用户 12-21 定），甲（3 笔分类完全一样才归）只在这里另算，留着对比；
     /// 再看候选第 1 个是不是它的分类，不加旧账（小词库、分类顺序）和加旧账各算一次。
     /// 只给这些打分：分类是用户自己选的（`chosenCategory`）、认得出店名、时间不是正好 0 点 0 分 0 秒（只有日期的，当截图时间永远不在饭点）。
     /// 不打分的照样当后面几笔的历史。饭点用账本现在的（`MealTimes.load`）。在另一个空的内存数据库里算：Tacito 学到的不算进来
@@ -68,16 +69,15 @@ enum CategoryCheckupReplay {
                 var blank = uncategorized(record)
                 blank.counterparty = ImportedHistory.storeName(counterparty: record.counterparty, note: record.note, categoryNames: names)
                 let learner = CategoryLearner(db: empty, calendar: calendar, times: times, imported: history)
-                for rule in ImportedMealRule.allCases {
-                    guard let filed = try learner.autoCategory(for: blank, tree: tree, mealRule: rule) else { continue }
+                if let filed = try learner.autoCategory(for: blank, tree: tree) {
                     let wrong = filed != chosen ? 1 : 0
-                    switch rule {
-                    case .sameCategory:
+                    result.anyMeal.filed += 1
+                    result.anyMeal.wrong += wrong
+                    // 甲只在 3 笔分类完全一样时归，归的跟乙一样；不同的几餐乙归、甲不归
+                    let recent = history.uses(merchant).prefix(CategoryLearner.autoStreak)
+                    if Set(recent.map(\.categoryID)).count == 1 {
                         result.sameCategory.filed += 1
                         result.sameCategory.wrong += wrong
-                    case .anyMeal:
-                        result.anyMeal.filed += 1
-                        result.anyMeal.wrong += wrong
                     }
                 }
                 let without = CategoryLearner(db: empty, calendar: calendar, times: times, imported: ImportedHistory())

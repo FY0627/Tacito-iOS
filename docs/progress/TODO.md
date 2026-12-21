@@ -1,5 +1,24 @@
 # 待办事项
 
+## 先后顺序（2026-12-21 排）
+
+按课程第 7 课排：先看要等谁、改哪些文件，再定 P0、P1。P0 是做完能让别的事开工的。四份计划都还是提议中，开工前要用户说「确认 R0x」。做完一件或计划改了依赖，回来改这张表。
+
+**可以同时做**（一件一个对话，各用自己的分支和 worktree）
+
+| 优先 | 事 | 主要改的文件 | 为什么排这里 |
+|---|---|---|---|
+| P0 | [旧账熟店分类](../plans/imported-merchant-category.md) R01–R08 | `CategoryLearner.swift`；R05 可能改 `IngestEngine.swift`；R07 改体检和 `Localizable.xcstrings` | 截图摘要卡片 R01 等它做完；R07 要用户在手机上看数 |
+| P0 | [导入余额](../plans/import-balance.md) R01–R05 | `QianwanReader.swift`、`OtherAppImport.swift`、`OtherAppImportViews.swift` | 摘要卡片 R03 等它的 R02；计划写了跟熟店分类不改同一个文件 |
+| P2 | 下面「英文短信余额」 | 短信解析和 `ParserSampleTests` | 跟上面两件不碰同一个文件；只在 iOS 模拟器上出错，要靠 CI 验 |
+
+**要等别的做完**
+
+| 优先 | 事 | 等什么 |
+|---|---|---|
+| P1 | [截图摘要卡片](../plans/screenshot-summary-card.md) R01–R06 | 熟店分类做完；用户答完计划里「开工前要用户回答的」四问；R01 要真机，手机同一时间只给一个对话用（熟店分类 R07 也要用）。R01 不过就停 |
+| P2 | [利息收入](../plans/interest-income.md) R01–R04 | 用户答 Q1、Q2；熟店分类合并以后（两边都可能改 `IngestEngine.swift`） |
+
 ## 2026-12-20　iOS 模拟器上的英文短信余额
 
 - [ ] 单独查 `ParserSampleTests.testDebitAndCreditMarksNextToTheAmount`。iPhone 16 Pro 模拟器（iOS 26.5）把 `Bal:NGN` 后的余额算成第二笔交易，第一笔的 `balanceAfter` 为空。改动前的 `7dd18e5` 单跑也复现，macOS 通过。修后两端都应只读出一笔支出，余额留在这笔的 `balanceAfter`。

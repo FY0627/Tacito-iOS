@@ -2,6 +2,13 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-21：试了设 `core.longpaths` 以后 `git worktree remove` 能不能直接删
+
+- 建了一个不带分支的临时 worktree，在 Docker 里编 BKCore（`swift build --build-tests`），`.build\debug` 留下一个指向 Linux 路径的链接（JUNCTION）。直接 `git worktree remove`：报 `failed to delete …: Function not implemented`，worktree 已从列表里去掉、文件夹还在。剩下的用 PowerShell 普通的 `Remove-Item`（不加 `\\?\`）删，长路径的文件报找不到；Git Bash 的 `rm -rf` 删干净了。
+- 再建一个，先 `cmd /c rmdir` 删掉 `debug` 链接，再 `git worktree remove`：一步删干净，不用 `\\?\`、不用 `prune`。结论：`core.longpaths` 管住了长路径，挡路的只剩那个链接。AGENTS.md「worktree 用完怎么删」还写着旧办法，没改。
+- 用户 12-21 定：Mac 上 `plan/screenshot-recognition` 的 worktree 和本地分支不用管（上面 12-20 那条写的「要在 Mac 上删」不做了）；[待办](TODO.md)里英文短信余额那条先放着。
+- 只改文档，没跑 `check-local.sh`。
+
 ## 2026-12-20：质量标准 Q5 改成截图检查手动跑
 
 - `docs/quality/standard.md` 的 Q5 还写着「推送改了界面文件时」截图，12-18 已改成用户说「检查」才手动跑（工作流只有 `workflow_dispatch`，`ci.md` 早改了）。照现在的写，「还缺什么」加一句推送不跑。只改文档，没跑 `check-local.sh`。

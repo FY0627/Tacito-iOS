@@ -19,7 +19,9 @@
 
 - 第 1 问：**做**。用户说上次难用是布局的问题，操作太繁琐，要重新布局，**先画设计稿**（加了 R07）。上次的布局（`c0257a3` 的 `CategorySnippetView.swift`）：卡片上跟灵动岛一样三页分类按钮（常用 / 全部 / 更多，有小类的大类再点进去），底下「完成」「稍后」两个按钮。ADR 0027 等设计稿定了、开始改代码时再标「被这份计划取代」。
 - 第 2 问不用答了：旧账熟店分类 12-21 合并了。
-- 第 3、4 问还没答：第 3 问用户没看懂，换了说法再问；第 4 问用户问能不能在 Mac 的模拟器上看。
+- 第 3 问：**照推荐**，不改数据库结构。账户没有初始余额（`openingBalances` 是空的），并且有导入来的流水（`source == .imported`），余额行显示「—」；别的账户显示跟卡包一样的数。手动建、没填余额、后来又被导入配上的账户也显示「—」，它从 0 算的数本来也不是真余额，这样显示是对的。
+- 第 4 问：**先在 Mac 的模拟器上测，过了再回手机上看**。模拟器上从「快捷指令」App 运行截图动作，看卡片弹不弹、点分类存不存、能不能收起、布局对不对；在付款 App 页面上截图直接弹卡片，只能在手机上看。用户自己在 Mac 上看模拟器，这条是 AGENTS.md「模拟器测试不用开」的例外，只管这份计划。
+- **代码交给 Mac 上的 GPT 写**（用户 12-21 说）。这边写计划、设计稿和实施文档，实施文档要写到那边不用猜就能做。
 
 R01 可以从 `c0257a3` 的 `CategorySnippet.swift`、`CategorySnippetIntent.swift` 起步（弹卡片、不到 1 秒算没弹出来都在里面）。
 
@@ -61,7 +63,7 @@ R01 可以从 `c0257a3` 的 `CategorySnippet.swift`、`CategorySnippetIntent.swi
 
 | R | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能不能同时做 |
 |---|---|---|---|---|---|---|---|
-| R01 | 未开始 | [旧账熟店分类](imported-merchant-category.md)做完（都碰 `IngestNotifier.swift`，也要先知道自动归完还剩不剩待分类） | `Bookkeeping/Intents/RecordPaymentScreenshotIntent.swift`（试验用的交互式摘要，试完不留就撤掉）、新建一份 `docs/evidence/` 的结论 | 验证系统给不给在付款页直接出能操作的卡片 | evidence 里写清：付款页截图后上半屏出卡片、点分类存上、能收起，原来的文字输出不变；或者写清卡在哪一步。结论写成支持、反对、还不知道、没测之一 | 在手机上看（用户叫了才跑真机测试） | 风险最大，排第一；不过就停，后面几条不做 |
+| R01 | 未开始 | 不等（[旧账熟店分类](imported-merchant-category.md) 12-21 已合并） | `Bookkeeping/Intents/RecordPaymentScreenshotIntent.swift`（试验用的交互式摘要，试完不留就撤掉）、新建一份 `docs/evidence/` 的结论 | 验证系统给不给在付款页直接出能操作的卡片 | evidence 里写清：付款页截图后上半屏出卡片、点分类存上、能收起，原来的文字输出不变；或者写清卡在哪一步。结论写成支持、反对、还不知道、没测之一 | 先在 Mac 模拟器上看（用户看），过了再在手机上看付款页上截图（用户叫了才跑真机测试） | 风险最大，排第一；不过就停，后面几条不做 |
 | R02 | 未开始 | R01 过了 | `Bookkeeping/UI/Profile/NotificationSettingsView.swift`、`Bookkeeping/App/AppSettingsBackup.swift`、`Localization/` 三种语言 | 加开关，卡片、灵动岛默认都关 | 新装时两项都关；开普通通知不连带开灵动岛；升级后用户选过的设置还在 | 默认值和升级的测试（开工前定放哪）；真机清单加一行 | R03 要用这个开关，排在前面 |
 | R03 | 未开始 | R02；R07 设计稿；[导入余额](import-balance.md) R02（哪种账户显示「—」） | `RecordPaymentScreenshotIntent.swift`、新建卡片视图、`BKBackend/LedgerBackend.swift`（余额、存分类） | 卡片内容和选分类 | 截一张待分类的付款页：卡片从上到下是金额、收支、分类、账户、余额、时间、备注；点分类后原流水有了分类、卡片收起；导入后没存过余额的账户余额行是「—」 | BKBackend 测试（余额取数、「—」的判断）；真机看界面 | 排在 R02 后 |
 | R04 | 未开始 | R03 | `Bookkeeping/App/IngestNotifier.swift`、`Bookkeeping/App/LiveCategoryActivity.swift` | 一笔只提示一次 | 两项都开时一张截图只出卡片，不弹灵动岛和成功通知；卡片关了照用户原来的提示设置 | 验收第 1、2 条；`LiveCategoryPickerTests` 照旧通过 | 跟 R05 不同文件，同一条分支上按顺序做 |
@@ -91,7 +93,8 @@ R01 可以从 `c0257a3` 的 `CategorySnippet.swift`、`CategorySnippetIntent.swi
 
 ## 执行和验证
 
-- R01 不过就停，不做 R02–R05。R01 要在手机上看，用户叫了才跑真机测试。
-- 等[旧账熟店分类](imported-merchant-category.md)做完再开始：两份都碰 `IngestNotifier.swift`，而且要先知道自动归完还剩不剩待分类。
+- R01 不过就停，不做 R02–R05。R01 先在 Mac 模拟器上看，过了再在手机上看，用户叫了才跑真机测试。
+- ~~等旧账熟店分类做完再开始~~：12-21 已合并，不用等了。
+- 代码由 Mac 上的 GPT 写，照实施文档做。
 - G7、G9、G10 的界面和快捷指令表现待验证（[硬门评估](../intent/import-and-screenshot.md#碰到的硬门)）。
 - 确认后写一份实施文档，见 [tasks/](tasks/README.md)。

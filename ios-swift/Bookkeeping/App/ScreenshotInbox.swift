@@ -45,7 +45,7 @@ enum ScreenshotInbox {
 
     /// 这次的结果要不要留着截图：一笔也没认出（不是点过「不记」的），或者有进待处理的
     static func shouldKeep(_ result: IngestResult) -> Bool {
-        result.classification != .skipped && (result.items.isEmpty || result.pendingCount > 0)
+        !result.interestWithoutEntry && result.classification != .skipped && (result.items.isEmpty || result.pendingCount > 0)
     }
 
     /// 截图一笔也没认出进了待处理（「暂不支持的通知格式」）、截图还留着：只在「没认出的截图」里列一次、在截图上做模板，

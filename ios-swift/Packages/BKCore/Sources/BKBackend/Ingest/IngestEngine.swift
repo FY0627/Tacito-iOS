@@ -168,6 +168,22 @@ struct IngestEngine {
                   named.isEmpty, !Lexicon.bankish.test(parsed.cleanedText), !parsed.events.contains(where: { Self.credible($0, nameAndAmountOnly: parsed.nameAndAmountOnly) }) {
             classification = .noFinancialContent
         }
+        // 先保留用户的模板选择。收益页不能回退到普通付款解析，否则可能把总资产当成交易额。
+        var interest: InterestPage?
+        if screenshot != nil, decisions.template == nil {
+            if let lines = request.lines {
+                interest = InterestPage.read(lines)
+            } else if request.text.filter({ !$0.isWhitespace }).contains("累计收益") {
+                interest = .unreadable
+            }
+            if let interest {
+                if case .value = interest, request.activeCapture {
+                    classification = .balanceSnapshot
+                } else {
+                    classification = .noFinancialContent
+                }
+            }
+        }
         let logOnly = screenshot == nil && !ownAccount && !parsed.hasAmount
         // 不是动账通知的不保存，也不写接收日志：普通短信、邮件不会留在 App 里
         if classification == .noFinancialContent {
@@ -211,7 +227,14 @@ struct IngestEngine {
         let templateRoute = templateAccountID.flatMap { id in accounts.first { $0.id == id && !$0.archived } }
             .map { ScreenshotRoute(account: $0, assumed: false, pending: nil, candidates: []) }
         var exchangeIDs: [String] = []
-        if classification == .transaction {
+        if case let .value(product, total) = interest {
+            if let item = try receiveInterest(product, total: total, meta: meta, accounts: accounts) {
+                classification = .transaction
+                items.append(item)
+                decisions.parts.append(DiagnosticPart(item.result))
+                if item.result == .recorded { recorded = 1 } else { pending = 1 }
+            }
+        } else if classification == .transaction {
             for event in parsed.events {
                 current.transfer = nil
                 current.category = nil
@@ -311,11 +334,13 @@ struct IngestEngine {
         if recorded > 0 { parts.append("入账 \(recorded) 笔") }
         if merged > 0 { parts.append("与已有流水合并 \(merged) 笔") }
         if pending > 0 { parts.append("待处理 \(pending) 条") }
-        if parts.isEmpty { parts.append(classification.displayName) }
+        let interestWithoutEntry = interest != nil && items.isEmpty
+        if parts.isEmpty { parts.append(interestWithoutEntry ? "累计收益未新增流水" : classification.displayName) }
         let summary = parts.joined(separator: "，")
         // 待处理项的正文要保留到处理完；其余按保留期限清理
         try IngestDAO.updateResult(db, id: ingestID, classification: classification, outcome: outcome, detail: summary, rawPurgeAfter: purgeAfter)
         var result = IngestResult(ingestID: ingestID, outcome: outcome, classification: classification, recordedCount: recorded, mergedCount: merged, pendingCount: pending, summary: summary, items: items)
+        result.interestWithoutEntry = interestWithoutEntry
         result.diagnostics = decisions
         return result
     }
@@ -974,7 +999,7 @@ struct IngestEngine {
             excludingIngest: record.ingestID
         )
         let similar = try candidates.first { other in
-            guard other.accountID == record.accountID, other.status == record.status,
+            guard !other.isInterestScreenshot, other.accountID == record.accountID, other.status == record.status,
                   other.source != record.source || record.source == .auto,
                   !(message && Self.messageSources.contains(other.source)) else { return false }
             if other.source == .manual { return true }
@@ -1043,7 +1068,7 @@ struct IngestEngine {
     /// 能配成转帐的一笔：已入账、不在合成的一单里、还没和别的配上（只有自己一笔的转帐组算没配上）。
     /// 转账没被用户说成是转给别人的；别的交易只算普通的收入、支出（退款这类不算）
     private func transferPairable(_ record: LedgerRecord) throws -> Bool {
-        guard record.status == .posted, record.orderGroupID == nil else { return false }
+        guard !record.isInterestScreenshot, record.status == .posted, record.orderGroupID == nil else { return false }
         if let group = record.transferGroupID, try RecordDAO.inGroup(db, group: group).count > 1 { return false }
         if record.kind.isTransferLike { return record.transferParty != .other }
         return record.transferGroupID == nil && record.canMergeIntoTransfer
@@ -1259,7 +1284,7 @@ struct IngestEngine {
             db, amountMinor: record.amountMinor, currency: record.currency, direction: record.direction,
             effectiveFrom: record.effectiveAt.addingTimeInterval(-window), effectiveTo: record.effectiveAt.addingTimeInterval(window),
             excludingIngest: record.ingestID
-        ).filter { $0.status == record.status && $0.source != .manual && ($0.source == .screenshot || record.source == .screenshot) }
+        ).filter { !$0.isInterestScreenshot && $0.status == record.status && $0.source != .manual && ($0.source == .screenshot || record.source == .screenshot) }
         guard !candidates.isEmpty else { return nil }
         func kindOf(_ id: String) -> CardType? { accounts.first { $0.id == id }?.cardType }
         let matches = try candidates.filter { other in

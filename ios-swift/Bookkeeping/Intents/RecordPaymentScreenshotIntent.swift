@@ -58,7 +58,7 @@ struct RecordPaymentScreenshotIntent: LiveActivityIntent {
         }
         let result: IngestResult
         if let image {
-            result = try await AppDiagnostics.ingestImage(image.data, backend: backend, ledger: url, input: input)
+            result = try await AppDiagnostics.ingestImage(image.data, backend: backend, ledger: url, input: input, activeCapture: true)
         } else {
             let content = text ?? ""
             result = try await input.record { try await backend.ingestScreenshot(text: content, capturedAt: Date()) }
@@ -66,6 +66,10 @@ struct RecordPaymentScreenshotIntent: LiveActivityIntent {
         // 日志只记录结果类别，不记录截图上的文字
         AppServices.logger.info("screenshot outcome=\(result.outcome.rawValue, privacy: .public) recorded=\(result.recordedCount) merged=\(result.mergedCount) pending=\(result.pendingCount)")
         await MainActor.run { NotificationCenter.default.post(name: .ledgerDidChange, object: nil) }
+        if result.interestWithoutEntry {
+            await input.finish([[.noNotification]])
+            return .result(value: result.summary)
+        }
         let delivery = await IngestNotifier.post(result, backend: backend, screenshot: true)
         await input.finish(delivery)
         return .result(value: result.summary)

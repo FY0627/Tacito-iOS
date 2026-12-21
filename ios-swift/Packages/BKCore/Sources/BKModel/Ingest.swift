@@ -11,6 +11,8 @@ public struct IngestRequest: Sendable, Hashable {
     public var boundAccountID: String?
     /// 截图上每段字的位置和大小（截图计划 R03）：`text` 是按它排好的行。跟原文一起存、一起清，按版面读用它
     public var lines: [ScreenTextLine]?
+    /// 只有用户主动运行的截图动作能推进累计收益。相册、文字输入和重读默认关闭。
+    public var activeCapture = false
 
     public init(
         text: String, source: SourceKind, sender: String? = nil, subject: String? = nil, receivedAt: Date? = nil, messageID: String? = nil,
@@ -86,6 +88,8 @@ public struct IngestResult: Sendable, Hashable {
     /// 每一笔交易的处理结果（用于记账结果通知），顺序与通知里的交易一致
     public var items: [IngestItem]
     public var diagnostics = IngestDiagnostics()
+    /// 成功读到累计收益，但没有新流水。不能当成截图识别失败。
+    public var interestWithoutEntry = false
 
     public init(ingestID: String?, outcome: IngestOutcome, classification: MessageClassification, recordedCount: Int, mergedCount: Int, pendingCount: Int, summary: String, items: [IngestItem] = []) {
         self.ingestID = ingestID
@@ -285,6 +289,8 @@ public struct EventDraft: Hashable, Sendable, Codable {
     public var evidenceSnippet: String
     /// 只有等待用户选账户的文字通知才有。旧的待处理草稿没有这个字段。
     public var messageChoiceKey: String?
+    /// 收益截图选账户时用原始读数计算差额。没有这个字段的旧草稿照旧处理。
+    public var interestTotalMinor: Int64?
     /// 转账的对方已经知道是谁（微信转账页：不会转给自己，用户 2026-12-17）。nil 时照常问是不是自己的账户；旧草稿读出来是 nil
     public var transferParty: TransferParty?
 

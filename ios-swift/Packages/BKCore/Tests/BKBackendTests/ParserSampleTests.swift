@@ -516,6 +516,20 @@ final class ParserSampleTests: XCTestCase {
         XCTAssertEqual(parse("Dear Dr Smith, please call us about NGN 100.00").events.first?.issue, .uncertainKind, "「Dr」是称呼，不是借记")
     }
 
+    /// 「Bal:NGN」这种冒号夹在字母中间的标签：iOS 模拟器的 ICU 把冒号算进单词，曾把余额认成第二笔交易
+    func testLabelsJoinedToCurrencyByColon() throws {
+        for (text, amount, balance) in [
+            ("Acct:***0001\nAmt:NGN4,200.00 DR\nDesc:TEST\nBal:NGN1,000.00", "4,200.00", "1,000.00"),
+            ("A/c XX0001 debited INR 50.00\nAvl Bal:INR 900.00", "50.00", "900.00"),
+            ("Card 0001 spent USD 12.00 at TEST SHOP. Balance:USD88.00", "12.00", "88.00"),
+        ] {
+            let d = try XCTUnwrap(single(text), text)
+            XCTAssertEqual(d.amount.digits, amount, text)
+            XCTAssertEqual(d.balanceAfter?.digits, balance, text)
+        }
+        XCTAssertEqual(Lexicon.separatingLabels("Bal:NGN1,000.00 at 12:30 https://x"), "Bal: NGN1,000.00 at 12:30 https://x")
+    }
+
     func testWordNearestTheAmountDecidesDirection() throws {
         let d = try XCTUnwrap(single("Rs.200.00 debited A/cXX0001 and credited to TEST PERSON via UPI on 23-08-26"))
         XCTAssertEqual(d.direction, .outflow)

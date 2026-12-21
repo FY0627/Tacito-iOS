@@ -14,11 +14,11 @@
 |---|---|---|
 | P1 | [截图摘要卡片](../plans/screenshot-summary-card.md) R01–R06 | 用户答完计划里「开工前要用户回答的」四问（跟 ADR 0027 冲突，先问还做不做）、说「确认 R0x」；R01 要真机，手机同一时间只给一个对话用。R01 不过就停 |
 | P2 | [利息收入](../plans/interest-income.md) R01–R04 | 用户答 Q1、Q2、说「确认 R0x」 |
-| — | 下面「英文短信余额」 | 用户 12-21 说先放着；做的时候跟上面几件不碰同一个文件，只在 iOS 模拟器上出错，要靠 CI 验 |
+| — | 下面「英文短信余额」 | 12-21 在 `fix/2026-12-21-english-sms-balance` 上改了，等 iOS 模拟器那一遍测试和用户说合并 |
 
 ## 2026-12-20　iOS 模拟器上的英文短信余额
 
-- [ ] 单独查 `ParserSampleTests.testDebitAndCreditMarksNextToTheAmount`。iPhone 16 Pro 模拟器（iOS 26.5）把 `Bal:NGN` 后的余额算成第二笔交易，第一笔的 `balanceAfter` 为空。改动前的 `7dd18e5` 单跑也复现，macOS 通过。修后两端都应只读出一笔支出，余额留在这笔的 `balanceAfter`。
+- [ ] （12-21 `fix/2026-12-21-english-sms-balance` 改了，认标签前给字母中间的冒号补空格；模拟器上还没验）单独查 `ParserSampleTests.testDebitAndCreditMarksNextToTheAmount`。iPhone 16 Pro 模拟器（iOS 26.5）把 `Bal:NGN` 后的余额算成第二笔交易，第一笔的 `balanceAfter` 为空。改动前的 `7dd18e5` 单跑也复现，macOS 通过。修后两端都应只读出一笔支出，余额留在这笔的 `balanceAfter`。
 
 ## 2026-12-18　导入旧账和截图记账
 

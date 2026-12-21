@@ -49,6 +49,12 @@ enum Lexicon {
         (.transaction, Rx(#"消费|支付|支出|收入|转入|转出|汇入|汇出|存入|取出|取款|取现|入账|到账|扣款|支取|扣费|扣收|扣除|划扣|还款|退款|退货|冲正|撤销|结息|利息|扣息|工资|代发|金额|交易|付款|收款|充值|提现|预授权|冻结|解冻|\bamt\b|برداشت|واریز|مبلغ|خرید|شراء|ถอน|โอน|compra|\bpago\b|retiro|debited|credited|charged|spent|paid|received|refund(?:ed)?|withdrawn|withdrawal|deposited?|purchase|payment|amount|transaction|transfer(?:red)?|abgebucht|gutgeschrieben|belastet"#)),
     ]
 
+    /// 冒号夹在两个字母中间（「Bal:NGN」「Amt:INR」）时，Unicode 分词可能把冒号算进单词（瑞典语「c:a」那样），
+    /// 标签后面的 \b 就不成立。各系统的 ICU 不一样：iOS 26.5 模拟器认不出「Bal:NGN」，macOS 认得出。
+    /// 认标签之前在这种冒号后面补一个空格，结果不随系统变。只用来认标签，原文和解析用的正文不改
+    static let colonBetweenLetters = Rx(#"(?<=\p{L}):(?=\p{L})"#)
+    static func separatingLabels(_ text: String) -> String { colonBetweenLetters.replace(text, with: ": ") }
+
     /// 金额后面紧跟余额标签：「has a $500.00 bal」
     static let balanceAfterAmount = Rx(#"^[ \t]*(?:bal\b|balance\b|avl\b|available\b)"#)
     static let includedFee = Rx(#"含\s*(?:手续费|费用|服务费)|including (?:a )?fee|incl\.? fee"#)

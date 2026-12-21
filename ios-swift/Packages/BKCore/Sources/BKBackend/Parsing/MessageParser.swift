@@ -334,7 +334,7 @@ public enum MessageParser {
             if !hasCurrency, role == nil {
                 // 只有两位小数、没有币种也没有标签：分句里必须有交易动作词才算金额
                 let clause = ns.substring(with: NSRange(location: clauseStart, length: min(length, afterLocation + 8) - clauseStart))
-                if Lexicon.roleLabels.last!.1.test(clause) == false { continue }
+                if Lexicon.roleLabels.last!.1.test(Lexicon.separatingLabels(clause)) == false { continue }
             }
             amounts.append(AmountMention(
                 range: m.range, digits: digits, negative: signNegative,
@@ -622,6 +622,7 @@ public enum MessageParser {
     }
 
     private static func roleFor(window: String) -> (Lexicon.Role?, Bool) {
+        let window = Lexicon.separatingLabels(window)
         let ns = NSString(string: window)
         var best: (role: Lexicon.Role, end: Int)?
         for (role, rx) in Lexicon.roleLabels {

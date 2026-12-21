@@ -511,3 +511,20 @@ final class DatabaseTests: XCTestCase {
         XCTAssertEqual(WallClockCodec.decode(WallClockCodec.encode(timeOnly), yearInferred: false)?.hour, 14)
     }
 }
+
+extension DatabaseTests {
+    func testInterestMigrationFromVersion18() throws {
+        let path = tempPath()
+        do {
+            let old = try SQLiteConnection(path: path)
+            for step in Migrations.steps where step.version <= 18 { try old.execute(step.sql) }
+            try old.setUserVersion(18)
+            try AccountDAO.insert(old, account("1357", id: "old"))
+        }
+        let db = try Database(path: path)
+        try db.readSync { conn in
+            XCTAssertEqual(try AccountDAO.all(conn).map(\.id), ["old"])
+            XCTAssertEqual(try conn.scalarInt("SELECT COUNT(*) FROM interest_readings"), 0)
+        }
+    }
+}

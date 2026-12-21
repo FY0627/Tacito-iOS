@@ -5,7 +5,7 @@
 /// - 每个迁移在一个事务里执行，失败整体回滚，版本号不变；
 /// - 每次修改表结构都要在 `DatabaseTests` 里补迁移测试。
 public enum Migrations {
-    public static let latestVersion = 18
+    public static let latestVersion = 19
 
     static let steps: [(version: Int, sql: String)] = [
         (1, """
@@ -294,6 +294,15 @@ public enum Migrations {
             account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE
         );
         ALTER TABLE records ADD COLUMN message_choice_key TEXT;
+        """),
+        (19, """
+        CREATE TABLE interest_readings (
+            account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+            product TEXT NOT NULL,
+            total_minor INTEGER NOT NULL CHECK(total_minor >= 0),
+            captured_at REAL NOT NULL,
+            PRIMARY KEY (account_id, product, captured_at)
+        );
         """),
     ]
 

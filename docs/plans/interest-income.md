@@ -76,7 +76,7 @@
 | R | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能不能同时做 |
 |---|---|---|---|---|---|---|---|
 | R01 | 已完成 | 无 | 新建 `BKBackend/Parsing/InterestPage.swift`、`BKBackendTests/InterestIncomeTests.swift`（扩展 ScreenshotTests） | 先验证读数和账户候选，R02 再接入账 | 三个版式各取对一项，无尾号时该行唯一储蓄卡自动匹配，多张无选择才询问，缺数不读付款金额 | ScreenshotTests 正反例 | 可与摘要设计和验证并行 |
-| R04 | 未开始 | 无，排在识别验证后 | `BKDatabase/Migrations.swift`、`DAO.swift`、`BKBackend/BackupImport.swift`、`BKDatabaseTests/DatabaseTests.swift`、`BKBackendTests/BackupImportTests.swift` | 保存累计数、日期和选卡结果 | 旧账本迁移无损，恢复后读数和账户对应 | DatabaseTests、BackupImportTests | 可与摘要设计和验证并行 |
+| R04 | 已完成 | 无，排在识别验证后 | `BKDatabase/Migrations.swift`、`DAO.swift`、`BKBackend/BackupImport.swift`、`BKDatabaseTests/DatabaseTests.swift`、`BKBackendTests/BackupImportTests.swift` | 保存累计数、日期和选卡结果 | 旧账本迁移无损，恢复后读数和账户对应 | DatabaseTests、BackupImportTests | 可与摘要设计和验证并行 |
 | R02 | 未开始 | R01、R04 | `IngestEngine.swift`、`BKBackend/LedgerBackend.swift`、`Bookkeeping/Intents/RecordPaymentScreenshotIntent.swift`、`Bookkeeping/App/AppDiagnostics.swift`、`ScreenshotInbox.swift`、`BKModel/Ingest.swift`、`BKBackendTests/ScreenshotTests.swift` | 限定主动截图、保存账户选择、差额入账 | 例表只有两笔，合计 2.80 元，失败再试只记一次 | ScreenshotTests、快捷指令实测 | 与摘要 R01、R03–R05 涉及同一入口或后端，错开改 |
 | R03 | 未开始 | R02 | `IngestEngine.swift`、`BKBackendTests/ScreenshotTests.swift` | 写产品和日期，不改账户详情 | 日期与两次读数相符，编辑备注不改变下笔金额 | ScreenshotTests、流水列表和详情 | 同一分支接着做 |
 

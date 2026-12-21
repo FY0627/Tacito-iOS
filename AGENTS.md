@@ -92,7 +92,7 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
   - 别的对话没提交的改动挡住 rebase（`cannot rebase: You have unstaged changes`）时：不 stash（`--autostash` 也不用），不还原，也不改用 merge 绕过去。停下来告诉用户是哪几个文件，自己的提交先留在本地，等那个对话先提交，再 fetch、rebase、推。
   - 在主文件夹里（当前分支是 `ios-swift`）：动手前先 `git pull --ff-only`，拿到别的对话推上去的提交。
   - 只改文档、却开在 worktree 里的（当前分支不是 `ios-swift`）：用 `git push origin HEAD:ios-swift` 推。被权限拦下就停，告诉用户提交在哪个分支，请用户说一声「推」再推，不要换别的办法绕过去。
-- **worktree 用完怎么删**：用 git 删，不在文件管理器里删。`git worktree remove <路径>`，再 `git branch -d <分支>`。报「Filename too long」或删不掉：`.build` 里有 Docker 留下的链接、路径又太长（12-20 查过）。先 `cmd /c rmdir` 删掉 `ios-swift\Packages\BKCore\.build` 里的 `debug`、`release` 两个链接（只删链接，不删它指的目录），再用 PowerShell `Remove-Item -LiteralPath '\\?\<完整路径>' -Recurse -Force`，最后 `git worktree prune`。这个仓库已设 `core.longpaths=true`（12-20）。放了一周以上的分支，删之前先查有没有 `origin/ios-swift` 里没有的提交，有就报给用户，用户定。
+- **worktree 用完怎么删**：用 git 删，不在文件管理器里删。先看 `ios-swift\Packages\BKCore\.build` 里有没有 `debug`、`release`（在 Docker 里跑过测试就有，是指向 Linux 路径的链接），有就用 `cmd /c rmdir` 删掉（只删链接，不删它指的目录）；再 `git worktree remove <路径>`、`git branch -d <分支>`。不先删链接，`git worktree remove` 会报 `Function not implemented`，删了一半，这个 worktree 也不在 `git worktree list` 里了，剩下的文件夹用 Git Bash 的 `rm -rf` 删（PowerShell 的 `Remove-Item` 删不掉长路径），再 `git worktree prune`（12-21 试过；这个仓库已设 `core.longpaths=true`）。放了一周以上的分支，删之前先查有没有 `origin/ios-swift` 里没有的提交，有就报给用户，用户定。
 - **推完就停**：不盯 CI，不轮询、不汇报 CI 进度，有问题用户会说。只有合并 PR 之前要看一次检查结果（见上面「检查都过了才合」）。改了界面也一样，截图检查推送不跑，等用户说「检查」（见「验证」）；只有用户叫你在手机上测的，推之前先在手机上测过（见「验证」），推完照样停。
 - **`review/` 分支不再用**：改代码的分支都要用户同意才合进 `ios-swift`，不另开 `review/`（12-19 起）。
 - 模拟器测试不用开，macOS 上的 `swift test` 就够了。

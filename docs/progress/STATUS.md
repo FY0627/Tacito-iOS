@@ -2,6 +2,11 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-21：AGENTS.md「worktree 用完怎么删」改成先删链接再 `git worktree remove`
+
+- 照下一条试出来的改：先 `cmd /c rmdir` 删 `.build` 里 Docker 的 `debug`、`release` 链接，再 `git worktree remove`、`git branch -d`；没先删链接、报 `Function not implemented` 时，剩下的用 Git Bash `rm -rf` 删再 `prune`。去掉了 `\\?\` 加 `Remove-Item` 那步（这次被权限挡下，普通 `Remove-Item` 删不掉长路径）。用户 12-21 说「改」。
+- 试题里没有考这条的题，没跑试题。工作区根目录的 STATUS 和 W8 计划里「能不能一步删掉没试」那句没改（另一个仓库）。只改文档，没跑 `check-local.sh`。
+
 ## 2026-12-21：试了设 `core.longpaths` 以后 `git worktree remove` 能不能直接删
 
 - 建了一个不带分支的临时 worktree，在 Docker 里编 BKCore（`swift build --build-tests`），`.build\debug` 留下一个指向 Linux 路径的链接（JUNCTION）。直接 `git worktree remove`：报 `failed to delete …: Function not implemented`，worktree 已从列表里去掉、文件夹还在。剩下的用 PowerShell 普通的 `Remove-Item`（不加 `\\?\`）删，长路径的文件报找不到；Git Bash 的 `rm -rf` 删干净了。

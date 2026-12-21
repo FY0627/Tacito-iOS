@@ -46,6 +46,8 @@ bash ios-swift/ci/source-checks.sh && swift test --package-path ios-swift/Packag
 
 这两步不编译 App 和扩展，也不检查界面。用户叫在手机上测时，先推送分支，再回 Windows 按[真机测试指南](ios-swift-device-tests.md)测这个分支。
 
+在 Mac 上看界面时，同一时间只开一台 iPhone 16 Pro 模拟器。已经开着就直接用这一台测试，即使用户也在操作，不用等用户停下或另开一台（用户 12-21 定）。
+
 ## 5. 真实样本（要用再拷）
 
 用隔空投送或 U 盘把 Windows 上的 `screenshot-samples/`、`import-samples/` 拷到仓库外。不要经过网盘、聊天软件。下面假设样本放在 `~/Developer/Tacito/`，这个目录本身不能是 Git 仓库。

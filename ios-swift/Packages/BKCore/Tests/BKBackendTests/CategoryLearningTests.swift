@@ -749,4 +749,166 @@ final class ImportedMerchantCategoryTests: XCTestCase {
         let learned = try await picks(backend, "expense|测试杂货铺")
         XCTAssertTrue(learned.isEmpty)
     }
+
+    // MARK: R04 怎么认同一家店
+
+    /// 一笔千万记账的旧账：`note` 是备注，`merchant` 是交易对方（读文件时都不填，只有编的 `ForeignEntry` 才有）
+    func old(
+        _ note: String, _ group: String = "日常消费", _ name: String = "日用品", day: Int, hour: Int = 10, merchant: String? = nil,
+        income: Bool = false
+    ) -> ForeignEntry {
+        sequence += 1
+        return ForeignEntry(
+            originalID: "old\(sequence)", kind: income ? .income : .expense, time: date(month: 11, day: day, hour), amountMinor: Int64(1_000 + sequence),
+            account: "现金", group: group, name: name, note: note, merchant: merchant
+        )
+    }
+
+    func importEntries(_ backend: LedgerBackend, _ entries: [ForeignEntry]) async throws {
+        _ = try await backend.importOtherApp(ForeignLedger(app: .qianwan, entries: entries), currency: .cny)
+    }
+
+    /// 这一笔照乙（或者甲）会不会自动归、归到哪
+    func decision(_ backend: LedgerBackend, _ row: RecordRow, _ rule: ImportedMealRule) async throws -> String? {
+        let calendar = calendar
+        return try await backend.database.read { db in
+            var record = try XCTUnwrap(try RecordDAO.find(db, id: row.id))
+            record.categoryID = nil
+            record.categoryAuto = false
+            let tree = CategoryTree(try CategoryDAO.all(db))
+            return try CategoryLearner(db: db, calendar: calendar).autoCategory(for: record, tree: tree, mealRule: rule)?.id
+        }
+    }
+
+    func testStoreNameSources() {
+        let names: Set<String> = ["午饭", "超市", "日用品"]
+        func merchant(_ counterparty: String?, _ note: String) -> String? {
+            ImportedHistory.storeName(counterparty: counterparty, note: note, categoryNames: names).flatMap(MerchantName.key)
+        }
+        XCTAssertEqual(merchant("测试面包房", "随便写的，一句话"), "测试面包房", "有交易对方用交易对方，不看备注")
+        XCTAssertEqual(merchant(nil, " 测试杂货铺 "), "测试杂货铺", "没有交易对方用整条备注")
+        XCTAssertEqual(merchant("  ", "测试杂货铺"), "测试杂货铺")
+        XCTAssertNil(merchant(nil, "测试杂货铺·出差"), "钱迹的标签接在备注后面：分不出哪段是店名")
+        for note in ["测试杂货铺，买纸巾", "买菜。", "葱、姜", "早饭；午饭", "好吃！", "哪家？"] {
+            XCTAssertNil(merchant(nil, note), "\(note)：句子，不是店名")
+        }
+        XCTAssertNil(merchant(nil, "超市"), "跟分类名一样的是泛称")
+        XCTAssertNil(merchant(nil, "午饭"))
+        for note in ["100*0001", "123456", "财付通", "微信转账", "ALP*QRCode0055"] {
+            XCTAssertNil(merchant(nil, note), "\(note)：MerchantName 认为不是商户")
+        }
+        XCTAssertNil(merchant(nil, ""))
+    }
+
+    func testCounterpartyOfImportedRecordIsTheStoreName() async throws {
+        let backend = try await makeBackend()
+        try await importEntries(backend, (1...3).map { old("随便写的", day: $0, merchant: "测试面包房") })
+        let row = try await screenshot(backend, at: "测试面包房")
+        XCTAssertEqual(row.record.categoryID, "ex.daily")
+    }
+
+    func testQianjiTagsKeepTheNoteFromBeingAStoreName() async throws {
+        let backend = try await makeBackend()
+        try await importFile(backend, qianjiFile(tag: "出差"))
+        let notes = try await backend.records(limit: 10).map(\.record.note)
+        XCTAssertTrue(notes.allSatisfy { $0 == "测试杂货铺·出差" })
+        let row = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertNil(row.record.categoryID)
+    }
+
+    func testOnlyTheLatestThreeCount() async throws {
+        let backend = try await makeBackend()
+        try await importEntries(backend, [old("测试杂货铺", "学习培训", "书", day: 1)] + (2...4).map { old("测试杂货铺", day: $0) })
+        let row = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertEqual(row.record.categoryID, "ex.daily", "最早那笔不一样不要紧，最近 3 笔一样")
+
+        let other = try await makeBackend()
+        try await importEntries(other, (1...3).map { old("测试杂货铺", day: $0) } + [old("测试杂货铺", "学习培训", "书", day: 4)])
+        let changed = try await screenshot(other, at: "测试杂货铺")
+        XCTAssertNil(changed.record.categoryID, "最近一笔换了分类：最近 3 笔有分歧")
+    }
+
+    func testTwoRecordsAreNotEnough() async throws {
+        let backend = try await makeBackend()
+        try await importEntries(backend, (1...2).map { old("测试杂货铺", day: $0) })
+        let row = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertNil(row.record.categoryID)
+    }
+
+    func testExpenseAndIncomeAreSeparate() async throws {
+        let backend = try await makeBackend()
+        try await importEntries(backend, (1...2).map { old("测试杂货铺", day: $0) } + [old("测试杂货铺", "其他收入", "退款", day: 3, income: true)])
+        let row = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertNil(row.record.categoryID, "支出只有 2 笔，收入那笔不算")
+    }
+
+    func testHiddenCategoryBreaksTheRun() async throws {
+        let backend = try await makeBackend()
+        try await importEntries(backend, (1...3).map { old("测试杂货铺", day: $0) })
+        try await backend.setCategoryHidden(id: "ex.daily", hidden: true)
+        let row = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertNil(row.record.categoryID)
+    }
+
+    func testDeletedCategoryBreaksTheRun() async throws {
+        let backend = try await makeBackend()
+        let book = try await category(backend, "书")
+        try await importEntries(backend, (1...3).map { old("测试书店", "学习培训", "书", day: $0) })
+        let imported = try await importedCategoryIDs(backend)
+        XCTAssertEqual(imported, [book.id])
+        try await backend.deleteCategory(id: book.id, moveRecordsTo: nil)
+        let row = try await screenshot(backend, at: "测试书店")
+        XCTAssertNil(row.record.categoryID)
+    }
+
+    func testImportedTimeIsIgnoredOnlyTheScreenshotTimeCounts() async throws {
+        let backend = try await makeBackend()
+        // 只有日期的旧账导入后是当天 0 点
+        let lunches = (1...3).map { day -> ForeignEntry in
+            var entry = old("测试面馆", "食品酒水", "午餐", day: day)
+            entry.time = date(month: 11, day: day, 0)
+            return entry
+        }
+        try await importEntries(backend, lunches)
+        let noon = try await screenshot(backend, at: "测试面馆", hour: 12)
+        XCTAssertEqual(noon.record.categoryID, "ex.food.lunch")
+        let morning = try await screenshot(backend, at: "测试面馆", hour: 8)
+        XCTAssertEqual(morning.record.categoryID, "ex.food.breakfast", "3 笔是同一餐：在饭点归这个饭点的那一餐")
+        let afternoon = try await screenshot(backend, at: "测试面馆", hour: 15)
+        XCTAssertNil(afternoon.record.categoryID, "不在饭点不归")
+    }
+
+    func testDifferentMealsDependOnTheRule() async throws {
+        let backend = try await makeBackend()
+        try await importEntries(backend, [
+            old("测试面馆", "食品酒水", "早餐", day: 1, hour: 8), old("测试面馆", "食品酒水", "午餐", day: 2, hour: 12),
+            old("测试面馆", "食品酒水", "午餐", day: 3, hour: 12),
+        ])
+        let noon = try await screenshot(backend, at: "测试面馆", hour: 12)
+        XCTAssertNil(noon.record.categoryID, "默认甲：早餐、午餐、午餐不一样，留待选")
+        let sameCategory = try await decision(backend, noon, .sameCategory)
+        XCTAssertNil(sameCategory)
+        let anyMeal = try await decision(backend, noon, .anyMeal)
+        XCTAssertEqual(anyMeal, "ex.food.lunch", "乙：都是三餐，在午饭时间归午餐")
+        let evening = try await screenshot(backend, at: "测试面馆", hour: 19)
+        let dinner = try await decision(backend, evening, .anyMeal)
+        XCTAssertEqual(dinner, "ex.food.dinner")
+        let afternoon = try await screenshot(backend, at: "测试面馆", hour: 15)
+        let none = try await decision(backend, afternoon, .anyMeal)
+        XCTAssertNil(none, "乙也是不在饭点不归")
+    }
+
+    func testMealsMixedWithOtherCategoriesStayPending() async throws {
+        let backend = try await makeBackend()
+        try await importEntries(backend, [
+            old("测试便利店", "食品酒水", "午餐", day: 1, hour: 12), old("测试便利店", "食品酒水", "午餐", day: 2, hour: 12),
+            old("测试便利店", day: 3),
+        ])
+        let noon = try await screenshot(backend, at: "测试便利店", hour: 12)
+        XCTAssertNil(noon.record.categoryID)
+        for rule in ImportedMealRule.allCases {
+            let filed = try await decision(backend, noon, rule)
+            XCTAssertNil(filed, "\(rule)：三餐混着别的分类，都留待选")
+        }
+    }
 }

@@ -1,6 +1,6 @@
 # 项目画像
 
-核对日期：2026-12-20。每条后面括号里是出处。跟代码对不上时以代码为准，顺手改这里，并更新核对日期。
+核对日期：2026-12-21。每条后面括号里是出处。跟代码对不上时以代码为准，顺手改这里，并更新核对日期。
 
 规矩写在 [AGENTS.md](../../AGENTS.md)，这里只记项目是什么样的。
 
@@ -30,7 +30,7 @@
 | `ios-swift/Shared/` | App 和 `CategoryActivity` 都编译的文件：实时活动的内容、岛上按钮的动作 | — |
 | `ios-swift/Packages/BKCore/` | 纯 Swift 业务核心（ADR 0006–0009）；`DemoFixture` 只给截图生成演示账本，不进 App | `BKModel` / `BKDatabase` / `BKBackend` |
 | `ios-swift/BookkeepingUITests/` | 首页、统计截图的 UI 测试，只在 CI 的模拟器上跑 | `BookkeepingUITests` |
-| `ios-swift/ci/` | GitHub Actions 调用的测试、构建、打包、校验、写中文摘要的脚本，还有本机总检查 `check-local.sh` | — |
+| `ios-swift/ci/` | GitHub Actions 调用的测试、构建、打包、校验、写中文摘要的脚本，还有 Windows 本机总检查 `check-local.sh` | — |
 | `ios-swift/Localization/` | 界面文字的翻译表，生成 `Bookkeeping/Localizable.xcstrings`（ADR 0022） | — |
 | `docs/` | 文档，各文件夹放什么见下面「文件放哪」 | — |
 
@@ -38,13 +38,14 @@
 
 ## 命令
 
-在仓库根目录运行。
+在仓库根目录运行。Mac 和 Windows 各跑对应的本机检查。真机测试只在 Windows 上跑。
 
 | 做什么 | 命令 |
 |---|---|
-| 本机总检查（说完成之前跑） | `bash ios-swift/ci/check-local.sh` |
+| Mac 本机检查（[安装和真实样本](../guides/mac-setup.md)） | `bash ios-swift/ci/source-checks.sh && swift test --package-path ios-swift/Packages/BKCore` |
+| Windows 本机检查 | `bash ios-swift/ci/check-local.sh` |
 | 只跑依赖方向和「不联网」两项检查 | `bash ios-swift/ci/source-checks.sh` |
-| 只跑 BKCore 测试（Docker，镜像构建方法见 `ios-swift/README.md`） | `docker run --rm -v "<仓库>/ios-swift/Packages/BKCore:/pkg" -w /pkg bk-swift swift test` |
+| Windows 只跑 BKCore 测试（Docker，镜像构建方法见 `ios-swift/README.md`） | `docker run --rm -v "<仓库>/ios-swift/Packages/BKCore:/pkg" -w /pkg bk-swift swift test` |
 | 改了界面文字后生成翻译目录；`--check` 列出还没翻译的中文 | `python ios-swift/Localization/build_catalog.py` |
 | 看手机连没连（几秒） | `.\ios-swift\ci\device-test.ps1 -Check` |
 | 在用户的 iPhone 上跑 UI 测试（PowerShell；测 GitHub 上的 `ios-swift`，CI 要编的话约 10 分钟，编过的约 3 分钟；另加页用 `-Pages '我的>分类'`） | `.\ios-swift\ci\device-test.ps1`，见[指南](../guides/ios-swift-device-tests.md) |
@@ -54,7 +55,7 @@ App 和两个扩展的编译、IPA 打包只在 GitHub Actions 上跑，这台 W
 
 ## 验证基线
 
-- BKCore 有 461 个测试：`BKDatabaseTests` 20 个、`BKBackendTests` 441 个（2026-12-14 CI 打包第 246 次的 `swift-test.xml`）。在 Docker（Linux）里全部通过，`check-local.sh` 整个跑完约 41 秒（2026-12-03 跑了一次）。
+- 2026-12-14 的 BKCore 有 461 个测试：`BKDatabaseTests` 20 个、`BKBackendTests` 441 个（2026-12-14 CI 打包第 246 次的 `swift-test.xml`）。在 Docker（Linux）里全部通过，`check-local.sh` 整个跑完约 41 秒（2026-12-03 跑了一次）。
 - 推到 `ios-swift`（或旧的 `review/**`）、开 PR 或往 PR 的分支推，而且改了 `ios-swift/**` 或工作流文件时，CI 依次跑：看改了什么 → 依赖方向和「不联网」检查 → macOS 上的 `swift test`（只改了界面时跳过）→ 编译 Release → 打包并校验 IPA → 检查 App 图标、出预览图。（`ios-swift-build.yml`、`ci/test.sh`、`ci/changes.sh`）
 - 模拟器测试默认不跑，只在手动运行工作流时勾选才跑。（`ci/test.sh`）
 - 用户说「检查」时（一般一天开发完），对话手动跑另一个工作流，在模拟器上截首页、统计 24 张图，查出屏幕、叠字、金额被截断等，有问题就标红；推送不触发（用户 12-18 定）。整个 job 15–21 分钟。（`ios-swift-ui-snapshots.yml`、`ci/ui-snapshots.sh`、`ci/ui-snapshots-summary.py`）

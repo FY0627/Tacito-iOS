@@ -83,7 +83,7 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
   - **在 worktree 里做**：Claude App 在 `app/` 里开对话、选 worktree，再把它的分支改成上面的名字（`git branch -m`）；在主文件夹里开的对话，用 `git worktree add .claude/worktrees/<短名> -b <分支> origin/ios-swift` 建一个，在里面做。主文件夹留在 `ios-swift` 上，只看资料、改文档。
   - **只做这一件**：只动这件事要改的文件；顺手发现的问题记进 [docs/progress/TODO.md](docs/progress/TODO.md)，另开一件，不在这条分支上改。这条分支上的 STATUS、文档改动也提交在这条分支上。
   - **推**：`git push -u origin <分支>`，不问。第一次推上去就开 PR：`gh pr create --base ios-swift`，标题带「计划名 R0x」（fix 写做了什么），正文写做了哪几条、检查了什么、没验证什么，后面推的跟着更新正文。开 PR 会触发「iOS Swift Build」打包。
-  - **检查都过了才合**（用户 12-20 定；那天 PR #3 合并时打包还没跑完，没等）：几条 R 都做完、`check-local.sh` 过了，再跑一次 `gh pr checks <号>`（只看一次，不轮询）。
+  - **检查都过了才合**（用户 12-20 定；那天 PR #3 合并时打包还没跑完，没等）：几条 R 都做完、当前电脑的本机检查过了（见「验证」），再跑一次 `gh pr checks <号>`（只看一次，不轮询）。
     - 全是 pass：问用户合不合（见下一条）。
     - 还有 pending：跟用户说「PR #xx 的打包还在跑（大约 6 分钟），跑完才能合」，然后停。用户之后说合并，先再看一次。
     - 有 fail：不问合并，去看失败的日志，在这条分支上修好、推上去，等新的检查。
@@ -98,28 +98,30 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 - **worktree 用完怎么删**：用 git 删，不在文件管理器里删。先看 `ios-swift\Packages\BKCore\.build` 里有没有 `debug`、`release`（在 Docker 里跑过测试就有，是指向 Linux 路径的链接），有就用 `cmd /c rmdir` 删掉（只删链接，不删它指的目录）；再 `git worktree remove <路径>`、`git branch -d <分支>`。不先删链接，`git worktree remove` 会报 `Function not implemented`，删了一半，这个 worktree 也不在 `git worktree list` 里了，剩下的文件夹用 Git Bash 的 `rm -rf` 删（PowerShell 的 `Remove-Item` 删不掉长路径），再 `git worktree prune`（12-21 试过；这个仓库已设 `core.longpaths=true`）。放了一周以上的分支，删之前先查有没有 `origin/ios-swift` 里没有的提交，有就报给用户，用户定。
 - **推完就停**：不盯 CI，不轮询、不汇报 CI 进度，有问题用户会说。只有合并 PR 之前要看一次检查结果（见上面「检查都过了才合」）。改了界面也一样，截图检查推送不跑，等用户说「检查」（见「验证」）；只有用户叫你在手机上测的，推之前先在手机上测过（见「验证」），推完照样停。
 - **`review/` 分支不再用**：改代码的分支都要用户同意才合进 `ios-swift`，不另开 `review/`（12-19 起）。
-- 模拟器测试不用开，macOS 上的 `swift test` 就够了。
 
 ## 两台电脑（用户 12-21 定）
 
 主力是 Windows，另有一台 Mac。在 Mac 上开的对话（系统是 macOS）照这几条做：
 
-- **只做 app**：Mac 上只克隆这个仓库，放在 `~/Developer/Tacito/app`，不克隆工作区仓库。官网、宣传片、工作区根目录的文档只在 Windows 上改，发完 TestFlight 要改的官网更新日志也算。用户在 Mac 上叫你做这些，告诉用户回 Windows 做，不在 Mac 上克隆或新建。
+- **只做 app**：Mac 上只克隆这个仓库，默认放在 `~/Developer/Tacito/app`，已有副本用实际的 `app/` 目录，不克隆工作区仓库。官网、宣传片、工作区根目录的文档只在 Windows 上改，发完 TestFlight 要改的官网更新日志也算。用户在 Mac 上叫你做这些，告诉用户回 Windows 做，不在 Mac 上克隆或新建。
 - **以 GitHub 为准**：另一台电脑上没推的改动，这边看不到。动手前先 `git fetch origin`，在主文件夹里再 `git pull --ff-only`；做完马上推。推不上去就告诉用户，另一台电脑先别动这几个文件。
 - **开工前看有没有人在做**：建 `plan/`、`fix/` 分支之前，先看 `git branch -r` 里有没有同一件事的分支（同一份计划、同一个 bug）。有就停下来问用户，可能是另一台电脑在做。
 - **分工照「先后顺序」**：两台电脑各从 [TODO](docs/progress/TODO.md)「可以同时做」里领一件。改同一个文件的事，两台不同时做。
+- **本机检查分工**（用户 12-21 定）：Mac 用原生 Swift 跑 BKCore，Windows 用 Docker 跑。两台都查依赖方向和「不联网」，命令见「验证」。这台 Mac 不支持 Docker Desktop 所需的虚拟化，原来要求 Mac 也装 Docker、跑 `check-local.sh` 的规定由这条取代。
 - **Mac 不碰手机**：手机插在 Windows 上，真机测试（`device-test.ps1`）只在 Windows 上跑。在 Mac 上被叫「在手机上测」，先把分支推上去，告诉用户回 Windows 跑 `device-test.ps1 -Ref <分支>`，不加「[真机测过]」。Mac 上可以用 Xcode 模拟器看界面。
-- **只适合 Windows 的步骤，Mac 上这样做**：PowerShell 脚本不跑。删 worktree 直接 `git worktree remove`、`git branch -d`，`cmd /c rmdir` 和 Git Bash 那几步只有 Windows 要。`check-local.sh` 照常跑：先装 Docker Desktop，照 [ios-swift/README.md](ios-swift/README.md) 建好 `bk-swift` 镜像。
-- **真实样本可以拷到 Mac**（用户 12-21 同意）：`screenshot-samples/`、`import-samples/` 用隔空投送或 U 盘拷到 `~/Developer/Tacito/` 下面，跟 `app/` 并排，`check-local.sh` 就会带上；不经过网盘、聊天软件，不进任何仓库。Mac 上没拷的，`check-local.sh` 自己跳过，说完成时说一句没带真样本。
+- **只适合 Windows 的步骤，Mac 上这样做**：PowerShell 脚本不跑。删 worktree 直接 `git worktree remove`、`git branch -d`，`cmd /c rmdir` 和 Git Bash 那几步只有 Windows 要。
+- **真实样本可以拷到 Mac**（用户 12-21 同意）：`screenshot-samples/`、`import-samples/` 用隔空投送或 U 盘拷到仓库外，不经过网盘、聊天软件。Mac 上按[安装指南第 5 步](docs/guides/mac-setup.md)给 `swift test` 指定已有的样本目录。没带真样本时说一声。
 - Mac 第一次怎么装，见 [docs/guides/mac-setup.md](docs/guides/mac-setup.md)。
 
 工作区根目录的 AGENTS.md 有一条「另一台 Mac 只做 app」指到这里；改的时候两边一起看。
 
 ## 验证
 
-- 说完成之前，在仓库根目录跑 `bash ios-swift/ci/check-local.sh`。它跑依赖方向和「不联网」两项检查（跟 CI 同一段脚本），再在 Docker 里跑 BKCore 测试。只改了 `.md` 文件就不用跑，说完成时说一句没跑。
-- 它不覆盖：App 和扩展的编译、打包（推送后 CI 才跑），界面和性能（要在真机上看）。说完成时，说出这次没查的，包括[质量标准](docs/quality/standard.md)里没查的那几件。
-- **用户叫了才在手机上跑**（真机测试，[指南](docs/guides/ios-swift-device-tests.md)；用户 12-16 晚上定）。平时改了界面也不跑：照常推完就停，不加「[真机测过]」。用户叫你在手机上跑、测、看（比如「在我手机上跑一下 UI 测试」「改完在手机上测一下」），先在仓库根目录用 PowerShell 跑 `.\ios-swift\ci\device-test.ps1 -Check`：
+- 说完成之前，在仓库根目录按当前电脑跑本机检查。只改了 `.md` 文件就不用跑，说完成时说一句没跑。
+  - **Mac**：`bash ios-swift/ci/source-checks.sh && swift test --package-path ios-swift/Packages/BKCore`。两步都通过才算过，不用启动模拟器。
+  - **Windows**：`bash ios-swift/ci/check-local.sh`。它先跑同一份源码检查，再用 Docker 的 `bk-swift` 镜像跑 BKCore 测试。
+- 两台电脑的本机检查都不覆盖：App 和扩展的编译、打包（推送后 CI 才跑），界面和性能（要在真机上看）。说完成时，说出这次没查的，包括[质量标准](docs/quality/standard.md)里没查的那几件。
+- **用户叫了才在手机上跑**（真机测试，[指南](docs/guides/ios-swift-device-tests.md)；用户 12-16 晚上定）。平时改了界面也不跑：照常推完就停，不加「[真机测过]」。用户叫你在手机上跑、测、看（比如「在我手机上跑一下 UI 测试」「改完在手机上测一下」），Mac 按「两台电脑」交给 Windows 测。在 Windows 上先在仓库根目录用 PowerShell 跑 `.\ios-swift\ci\device-test.ps1 -Check`：
   - 连着：直接用，不再问用户，也不让用户选（插着的时候用户不用它）。在后台运行，要看哪页就加 `-Pages`，先写标签再写要点的名字（比如 `-Pages '我的>分类'`；左滑、长按出来的写 `'资产>管理账户>左滑:现金>删除'`）。没改东西：`.\ios-swift\ci\device-test.ps1`，测 GitHub 上的 `ios-swift`（`plan/`、`fix/` 分支加 `-Ref <分支>`），跑完说出报告的结论和截图文件夹。编过约 3 分钟，要编约 10 分钟。
   - 手机只有一台，同一时间只给一个对话用：脚本自己占锁，另一个对话在用时不跑、不排队，打出「另一个对话在用手机（PowerShell 进程 …）…这次没跑」就退出（`-Check` 也会说）。看到这句就停下来告诉用户手机被占着、什么时候开始跑的，等用户说再跑；不要停掉别的对话的脚本，也不自己隔一会儿重试（用户 12-20 定）。
   - 叫你改界面、再在手机上测的，照这五步走：

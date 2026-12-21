@@ -24,7 +24,7 @@ GitHub Actions 在苹果电脑上跑两条检查（叫「工作流」）：一�
 
 1. **看这次改了什么**（`ci/changes.sh`）：只改了 App 界面，就不跑逻辑测试（BKCore 没变，结果不会变）；图标、预览脚本、这条工作流都没改，就不画图标预览。手动跑、开 PR、新分支第一次推送时看不出改了什么，全都跑。
 2. **查工具版本**：记下 macOS、Xcode、Swift 的版本，摘要最后能点开看。
-3. **源码检查**（`ci/source-checks.sh`，本机的 `check-local.sh` 也跑同一段），两项：
+3. **源码检查**（`ci/source-checks.sh`，Mac 直接跑，Windows 的 `check-local.sh` 也跑同一段），两项：
    - 依赖方向：App 和两个扩展不能直接用数据库层（`import BKDatabase`），只能通过业务层；
    - 不联网（[质量标准](standard.md) Q3）：App、扩展、BKCore 的源码里不能有网络请求。查不到用 `Data(contentsOf:)` 读网址这种写法。
 4. **逻辑测试**：在苹果电脑上跑 BKCore 的全部测试（见下面「逻辑测试」）。模拟器上再跑一遍要在手动运行时勾选，平时不跑（慢）。
@@ -83,7 +83,8 @@ BKCore 的测试，2026-12-14 第 246 次是 461 个：数据库层 20 个、业
 在哪跑：
 
 - CI：苹果电脑上（macOS），每次改了 BKCore 都跑；
-- 本机：`bash ios-swift/ci/check-local.sh` 在 Docker（Linux）里跑同一套，本机有真实截图样本时一起跑（样本不进仓库）；
+- Mac 在仓库根目录用 `swift test --package-path ios-swift/Packages/BKCore` 跑，带真实样本见 [Mac 安装指南](../guides/mac-setup.md)。
+- Windows 用 `bash ios-swift/ci/check-local.sh` 在 Docker（Linux）里跑同一套，有本机截图和导入样本时自动带上。
 - 模拟器（iOS）上：手动运行打包工作流时勾选才跑。
 
 ## 真机测试
@@ -115,7 +116,7 @@ BKCore 的测试，2026-12-14 第 246 次是 461 个：数据库层 20 个、业
 | 短信、通知样本测试（`ParserSampleTests`、`RealSampleTests`） | 同上 | 不跑 | 同上 |
 | 编的截图样本几笔直接记对 | 同上 | 不跑 | 同上 |
 | 截图检查标红几样、只数的几处 | 不截图 | 量 | 写这个提交以前最近一次截图检查过没过 |
-| 真实截图样本 | 不进仓库，只在本机算：`check-local.sh` 写进工作区根目录的 `screenshot-samples/last-run.txt`，只有几档的笔数 | | |
+| 真实截图样本 | 不进仓库，只在本机算。Windows 的 `check-local.sh` 写进工作区根目录的 `screenshot-samples/last-run.txt`，只有几档的笔数 | | |
 
 只放数字，不放样本内容。没有的项写一句「没跑：……」「没量：……」。
 

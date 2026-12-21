@@ -217,3 +217,37 @@ extension ScreenshotTests {
         XCTAssertEqual(try backend.database.readSync { try $0.scalarInt("SELECT COUNT(*) FROM interest_readings") }, 0)
     }
 }
+
+extension ScreenshotTests {
+    func testInterestNoteDatesAndEditing() async throws {
+        let backend = try makeBackend()
+        try await addAlipay(backend)
+        func shot(_ digits: String, _ year: Int, _ month: Int, _ day: Int, _ hour: Int = 9) async throws -> IngestResult {
+            let date = calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+            return try await backend.ingestScreenshot(lines: incomePage(digits), capturedAt: date, activeCapture: true)
+        }
+        _ = try await shot("10.00", 2026, 12, 1)
+        _ = try await shot("10.00", 2026, 12, 3)
+        let first = try await shot("12.30", 2026, 12, 5)
+        let firstRecord = try await backend.records()[0].record
+        XCTAssertEqual(firstRecord.note, "余额宝 12/1–12/5")
+        try await backend.updateNote(recordID: XCTUnwrap(first.items.first?.recordID), note: "自定义")
+        let second = try await shot("12.80", 2026, 12, 5, 10)
+        XCTAssertEqual(second.items.first?.amountMinor, 50)
+        _ = try await shot("13.00", 2027, 1, 1)
+        let rows = try await backend.records()
+        XCTAssertEqual(rows.map(\.record.note), ["余额宝 2026/12/5–2027/1/1", "余额宝 12/5", "自定义"])
+    }
+
+    func testInterestNoteProductNames() async throws {
+        let backend = try makeBackend()
+        try await addWechat(backend)
+        try await addCard(backend)
+        for product in [InterestProduct.bank, .wechat] {
+            try await capture(backend, "1.00", 0, product)
+            try await capture(backend, "1.01", 1, product)
+        }
+        let rows = try await backend.records()
+        XCTAssertEqual(Set(rows.map(\.record.note)), ["零钱通 10/24", "活期收益 10/24"])
+    }
+}

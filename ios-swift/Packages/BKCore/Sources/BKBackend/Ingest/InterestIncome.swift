@@ -5,6 +5,16 @@ import BKModel
 extension InterestProduct {
     var choiceKey: String { "interest:" + rawValue }
 
+    func note(from start: Date, to end: Date, calendar: Calendar) -> String {
+        let crossYear = !calendar.isDate(start, equalTo: end, toGranularity: .year)
+        func label(_ date: Date) -> String {
+            let year = crossYear ? "\(calendar.component(.year, from: date))/" : ""
+            return "\(year)\(calendar.component(.month, from: date))/\(calendar.component(.day, from: date))"
+        }
+        let dates = calendar.isDate(start, inSameDayAs: end) ? label(end) : "\(label(start))–\(label(end))"
+        return "\(self == .bank ? "活期收益" : rawValue) \(dates)"
+    }
+
     func draft(total: Int64) -> EventDraft {
         let digits = String(format: "%lld.%02lld", total / 100, total % 100)
         var draft = EventDraft(
@@ -80,7 +90,8 @@ extension IngestEngine {
             id: newID(), accountID: account.id, amountMinor: total - last.totalMinor, currency: .cny, direction: .inflow,
             kind: .interestIncome, status: .posted, counterparty: product.rawValue, transactionTime: nil,
             receivedAt: date, processedAt: meta.processedAt, source: .screenshot, ingestID: meta.ingestID, partIndex: 0,
-            bankReference: nil, balanceAfterMinor: nil, includedFeeMinor: nil, note: "", transferGroupID: nil, relatedRecordID: nil
+            bankReference: nil, balanceAfterMinor: nil, includedFeeMinor: nil,
+            note: product.note(from: last.capturedAt, to: date, calendar: calendar), transferGroupID: nil, relatedRecordID: nil
         )
         guard try RecordDAO.insertIfAbsent(db, record, dedupeKey: "interest|" + meta.ingestID, now: now) else {
             throw BackendError.alreadyResolved

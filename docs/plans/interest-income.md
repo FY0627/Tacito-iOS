@@ -1,6 +1,6 @@
 # 截累计收益页，只记上次以来多出来的钱
 
-状态：**已确认**（2026-12-21 用户确认 interest-income R01–R04，[实施文档](tasks/interest-income.md)）。[理解文档](../intent/missed-records-and-interest.md)问题 4–7、9。漏记账和对余额另议。
+状态：**已完成**（分支实现和本机测试，真机验收未做。2026-12-21 用户确认 interest-income R01–R04，[实施文档](tasks/interest-income.md)）。[理解文档](../intent/missed-records-and-interest.md)问题 4–7、9。漏记账和对余额另议。
 
 ## 用户会看到什么
 
@@ -63,7 +63,7 @@
 
 ### R03 在流水备注里看上次记到哪天
 
-12-21 用户建议只放备注，取代旧稿拟在账户余额下加一行的做法。用短标题「余额宝 12/1–12/5」「零钱通 12/1–12/5」「活期收益 12/1–12/5」。同一天只写一个日期，跨年写两端年份。金额放现有金额栏。备注可改，改备注不影响以后怎么算。只在真正入账时写备注，账户详情不加一行。
+12-21 用户确认只放备注，取代旧稿拟在账户余额下加一行的做法。用短标题「余额宝 12/1–12/5」「零钱通 12/1–12/5」「活期收益 12/1–12/5」。同一天只写一个日期，跨年写两端年份。金额放现有金额栏。备注可改，改备注不影响以后怎么算。只在真正入账时写备注，账户详情不加一行。
 
 ### R04 存起来，恢复备份后接着算
 
@@ -77,8 +77,8 @@
 |---|---|---|---|---|---|---|---|
 | R01 | 已完成 | 无 | 新建 `BKBackend/Parsing/InterestPage.swift`、`BKBackendTests/InterestIncomeTests.swift`（扩展 ScreenshotTests） | 先验证读数和账户候选，R02 再接入账 | 三个版式各取对一项，无尾号时该行唯一储蓄卡自动匹配，多张无选择才询问，缺数不读付款金额 | ScreenshotTests 正反例 | 可与摘要设计和验证并行 |
 | R04 | 已完成 | 无，排在识别验证后 | `BKDatabase/Migrations.swift`、`DAO.swift`、`BKBackend/BackupImport.swift`、`BKDatabaseTests/DatabaseTests.swift`、`BKBackendTests/BackupImportTests.swift` | 保存累计数、日期和选卡结果 | 旧账本迁移无损，恢复后读数和账户对应 | DatabaseTests、BackupImportTests | 可与摘要设计和验证并行 |
-| R02 | 已完成 | R01、R04 | `IngestEngine.swift`、新建 `BKBackend/Ingest/InterestIncome.swift`、`BKBackend/LedgerBackend.swift`、`Bookkeeping/Intents/RecordPaymentScreenshotIntent.swift`、`Bookkeeping/App/AppDiagnostics.swift`、`ScreenshotInbox.swift`、`ScreenshotReader.swift`、`UI/Pending/PendingView.swift`、`BKModel/Ingest.swift`、`BKBackendTests/InterestIncomeTests.swift` | 限定主动截图、保存账户选择、差额入账 | 例表只有两笔，合计 2.80 元，失败再试只记一次 | ScreenshotTests、快捷指令实测 | 与摘要 R01、R03–R05 涉及同一入口或后端，错开改 |
-| R03 | 未开始 | R02 | `IngestEngine.swift`、`BKBackendTests/ScreenshotTests.swift` | 写产品和日期，不改账户详情 | 日期与两次读数相符，编辑备注不改变下笔金额 | ScreenshotTests、流水列表和详情 | 同一分支接着做 |
+| R02 | 已完成 | R01、R04 | `IngestEngine.swift`、新建 `BKBackend/Ingest/InterestIncome.swift`、`BKBackend/LedgerBackend.swift`、`Bookkeeping/Intents/RecordPaymentScreenshotIntent.swift`、`Bookkeeping/App/AppDiagnostics.swift`、`ScreenshotInbox.swift`、`UI/Pending/PendingView.swift`、`BKModel/Ingest.swift`、`BKBackendTests/InterestIncomeTests.swift` | 限定主动截图、保存账户选择、差额入账 | 例表只有两笔，合计 2.80 元，失败再试只记一次 | ScreenshotTests、快捷指令实测 | 与摘要 R01、R03–R05 涉及同一入口或后端，错开改 |
+| R03 | 已完成 | R02 | `BKBackend/Ingest/InterestIncome.swift`、`BKBackendTests/InterestIncomeTests.swift` | 写产品和日期，不改账户详情 | 日期与两次读数相符，编辑备注不改变下笔金额 | ScreenshotTests、流水列表和详情 | 同一分支接着做 |
 
 ## 验收
 
@@ -97,5 +97,7 @@
 | 大额、长日期、大号字、深浅色 | 标题和金额不重叠，金额完整 | 简繁英各两档字号，列表和详情逐一看 |
 
 ## 执行和验证
+
+R01 `96ab5e5`、R04 `901b97c`、R02 `4646cfe`，R03 与本次完结记录同提交。四步的本机结果见[实施文档](tasks/interest-income.md)。
 
 每步先写失败测试。Mac 跑 `bash ios-swift/ci/source-checks.sh && swift test --package-path ios-swift/Packages/BKCore`，Windows 跑 `bash ios-swift/ci/check-local.sh`。打包看 PR，界面和快捷指令另验。

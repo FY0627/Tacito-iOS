@@ -970,4 +970,52 @@ final class ImportedMerchantCategoryTests: XCTestCase {
         let late = try await backend.categorySuggestions(recordID: afternoon.id)
         XCTAssertEqual(late.categories.first?.id, "ex.food.lunch", "不在饭点保持原样")
     }
+
+    // MARK: R05 归类以后
+
+    func testAutoFiledFromImportedHistoryCanBeChanged() async throws {
+        let backend = try await makeBackend()
+        let book = try await category(backend, "书")
+        try await importFile(backend, try qianwanFile())
+        let row = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertEqual(row.record.categoryID, "ex.daily")
+        XCTAssertTrue(row.record.categoryAuto, "标成自动归类")
+        let suggestions = try await backend.categorySuggestions(recordID: row.id)
+        XCTAssertEqual(suggestions.autoCategory?.id, "ex.daily", "自动归的可以改：面板上有候选")
+
+        try await backend.setCategory(recordID: row.id, categoryID: book.id)
+        let changed = try await backend.recordDetail(id: row.id).row
+        XCTAssertEqual(changed.record.categoryID, book.id)
+        XCTAssertFalse(changed.record.categoryAuto)
+        let learned = try await picks(backend, "expense|测试杂货铺")
+        XCTAssertEqual(learned.first?.categoryID, book.id, "用户改了，这家店从此只看 Tacito")
+        let next = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertNil(next.record.categoryID)
+    }
+
+    func testNoExtraMergesOrPairsWithImportedRecords() async throws {
+        let backend = try await makeBackend()
+        // 旧账：同一家店三笔，最后一笔跟要截的图同一天、同金额；另有一笔转进微信零钱同金额的
+        var entries = (1...2).map { old("测试杂货铺", day: $0) }
+        var same = old("测试杂货铺", day: 3)
+        same.time = date(day: 20, 15, 30)
+        same.amountMinor = 1_100
+        entries.append(same)
+        entries.append(ForeignEntry(originalID: "t1", kind: .transfer, time: date(day: 20, 15, 30), amountMinor: 1_100, account: "测试储蓄卡", toAccount: "微信零钱"))
+        try await importEntries(backend, entries)
+        let before = try await backend.records(limit: 100)
+
+        sequence = 0  // 截图金额是 10 + 1 = 11.00 元，跟旧账那笔一样
+        let row = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertEqual(row.record.amountMinor, 1_100)
+        XCTAssertEqual(row.record.categoryID, "ex.daily", "照旧账归类")
+        XCTAssertEqual(row.record.source, .screenshot, "记成新的一笔，不合进旧账")
+        XCTAssertNil(row.record.transferGroupID, "不跟旧账的转账配成一对")
+        XCTAssertNil(row.record.relatedRecordID, "不当退款、不配旧账")
+        let after = try await backend.records(limit: 100)
+        XCTAssertEqual(after.count, before.count + 1, "只多了这一笔")
+        XCTAssertEqual(after.filter { $0.record.source == .imported }, before, "旧账原样不变")
+        let pending = try await backend.pendingCount()
+        XCTAssertEqual(pending, 0, "也不问是不是同一笔")
+    }
 }

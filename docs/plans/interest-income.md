@@ -1,6 +1,6 @@
 # 截累计收益页，只记上次以来多出来的钱
 
-状态：**提议中**（2026-12-06 起草，2026-12-21 按三种页面和流水备注建议更新，等用户审核 interest-income R01–R04）。[理解文档](../intent/missed-records-and-interest.md)问题 4–7、9。漏记账和对余额另议。
+状态：**已确认**（2026-12-21 用户确认 interest-income R01–R04，[实施文档](tasks/interest-income.md)）。[理解文档](../intent/missed-records-and-interest.md)问题 4–7、9。漏记账和对余额另议。
 
 ## 用户会看到什么
 
@@ -42,7 +42,7 @@
 | 零钱通 | 右侧「累计收益」正下方的金额，跳过再下一行「昨日」和左侧年化率 | 微信钱包 |
 | 银行活期理财 | 左侧「累计收益（元）」正上方的金额，跳过右侧综合年化率和上方总资产 | 按产品名认银行。只有一张该行储蓄卡时直接用，多张才需选卡 |
 
-用 `ScreenTextLine` 的位置找同列相邻行。钱包要求产品标题在累计收益标签上方且单独成行，银行版式见下文。标签去掉空格、括号里的元和箭头后须为「累计收益」。候选金额的水平范围与标签重叠，去掉币种符号、加号和合法千分位后应为非负数字，带两位小数。同行多个候选、百分数、遮挡、识别不到数字都不改账、不更新累计数。不能把余额、广告或昨日收益拿来补。银行页面要求上方独立标题完整匹配已支持的产品名，并且「累计收益」「综合7日年化」「从他行转入」和金额位置符合上表版式。用产品名确定所属银行。只有广告提及产品、标题没读出或只有相似布局时，不自动指定银行或更新收益。只在标题为余额宝、零钱通或符合该银行版式时走收益流程。识别到收益页却缺数时不回退到付款金额。
+用 `ScreenTextLine` 的位置找同列相邻行。钱包要求产品标题在累计收益标签上方且独占居中的文字框，银行版式见下文。标签去掉空格、括号里的元和箭头后须为「累计收益」。候选金额的水平范围与标签重叠，去掉币种符号、加号和合法千分位后应为非负数字，带两位小数。同行多个候选、百分数、遮挡、识别不到数字都不改账、不更新累计数。不能把余额、广告或昨日收益拿来补。银行页面要求上方独立标题完整匹配已支持的产品名，并且「累计收益」「综合7日年化」「从他行转入」和金额位置符合上表版式。用产品名确定所属银行。只有广告提及产品、标题没读出或只有相似布局时，不自动指定银行或更新收益。只在标题为余额宝、零钱通或符合该银行版式时走收益流程。识别到收益页却缺数时不回退到付款金额。
 
 钱包不存在或有多个候选时进待处理。银行截图没有尾号时，按以下规则处理（12-21 修订，取代旧稿每个人第一次都要选卡的建议）。
 
@@ -57,13 +57,13 @@
 - 第一次只存累计数和截图时间，不动账户余额。
 - 增加时，记一笔「本次累计数减上次累计数」的利息收入。流水和新读数一起保存，失败一起撤回。按已有记账通知设置提示一次，不要求再选分类。
 - 数字相同不新增流水，不移动起始日期。同一天数字又增长，只记新增加的部分。
-- **防止截图读错（待审核）**：这次读出的数比上次小时，保留上次的金额和日期，不记收支。例如漏读一位，把 12.30 读成 2.30，若用它替换起点，下次读对就会多记 10 元。这是假设的识别错误。三张样本每个产品只有一张，无法据此断定累计收益会下降或转出后清零。如果页面真实数值下降，这条规则会跳过未超过原数的部分。
+- **防止截图读错**：这次读出的数比上次小时，保留上次的金额和日期，不记收支。例如漏读一位，把 12.30 读成 2.30，若用它替换起点，下次读对就会多记 10 元。这是假设的识别错误。三张样本每个产品只有一张，无法据此断定累计收益会下降或转出后清零。如果页面真实数值下降，这条规则会跳过未超过原数的部分。
 
 快捷指令和相册共用 `AppDiagnostics.ingestImage`，由快捷指令入口明确传入是否允许更新收益，默认不允许。首次、同数和变小属于已读到结果，不能当成识别失败或成功入账。没选账户时不写起点。收益不与同额付款、转账合并。
 
 ### R03 在流水备注里看上次记到哪天
 
-12-21 用户建议只放备注，取代旧稿拟在账户余额下加一行的做法，待审核。用短标题「余额宝 12/1–12/5」「零钱通 12/1–12/5」「活期收益 12/1–12/5」。同一天只写一个日期，跨年写两端年份。金额放现有金额栏。备注可改，改备注不影响以后怎么算。只在真正入账时写备注，账户详情不加一行。
+12-21 用户建议只放备注，取代旧稿拟在账户余额下加一行的做法。用短标题「余额宝 12/1–12/5」「零钱通 12/1–12/5」「活期收益 12/1–12/5」。同一天只写一个日期，跨年写两端年份。金额放现有金额栏。备注可改，改备注不影响以后怎么算。只在真正入账时写备注，账户详情不加一行。
 
 ### R04 存起来，恢复备份后接着算
 
@@ -71,14 +71,14 @@
 
 ## 每一步的七问
 
-建议先验证三种页面，读数对了再存储、入账、核对展示。路径省略 BKCore 的 Sources、Tests。确认后再写实施文档。
+建议先验证三种页面，读数对了再存储、入账、核对展示。路径省略 BKCore 的 Sources、Tests。实施步骤见文首链接。
 
 | R | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能不能同时做 |
 |---|---|---|---|---|---|---|---|
-| R01 | 未开始 | 用户审核选卡和入口 | `BKBackend/Parsing/ScreenKind.swift`、`ScreenshotParser.swift`、`BKBackend/Ingest/IngestEngine.swift`、`BKBackendTests/ScreenshotTests.swift` | 先验证读数和账户候选，R02 再接入账 | 三个版式各取对一项，无尾号时该行唯一储蓄卡自动匹配，多张无选择才询问，缺数不读付款金额 | ScreenshotTests 正反例 | 可与摘要设计和验证并行 |
+| R01 | 已完成 | 无 | 新建 `BKBackend/Parsing/InterestPage.swift`、`BKBackendTests/InterestIncomeTests.swift`（扩展 ScreenshotTests） | 先验证读数和账户候选，R02 再接入账 | 三个版式各取对一项，无尾号时该行唯一储蓄卡自动匹配，多张无选择才询问，缺数不读付款金额 | ScreenshotTests 正反例 | 可与摘要设计和验证并行 |
 | R04 | 未开始 | 无，排在识别验证后 | `BKDatabase/Migrations.swift`、`DAO.swift`、`BKBackend/BackupImport.swift`、`BKDatabaseTests/DatabaseTests.swift`、`BKBackendTests/BackupImportTests.swift` | 保存累计数、日期和选卡结果 | 旧账本迁移无损，恢复后读数和账户对应 | DatabaseTests、BackupImportTests | 可与摘要设计和验证并行 |
-| R02 | 未开始 | R01、R04、审核变小规则 | `IngestEngine.swift`、`BKBackend/LedgerBackend.swift`、`Bookkeeping/Intents/RecordPaymentScreenshotIntent.swift`、`Bookkeeping/App/AppDiagnostics.swift`、`ScreenshotInbox.swift`、`BKModel/Ingest.swift`、`BKBackendTests/ScreenshotTests.swift` | 限定主动截图、保存账户选择、差额入账 | 例表只有两笔，合计 2.80 元，失败再试只记一次 | ScreenshotTests、快捷指令实测 | 与摘要 R01、R03–R05 涉及同一入口或后端，错开改 |
-| R03 | 未开始 | R02、审核备注 | `IngestEngine.swift`、`BKBackendTests/ScreenshotTests.swift` | 写产品和日期，不改账户详情 | 日期与两次读数相符，编辑备注不改变下笔金额 | ScreenshotTests、流水列表和详情 | 同一分支接着做 |
+| R02 | 未开始 | R01、R04 | `IngestEngine.swift`、`BKBackend/LedgerBackend.swift`、`Bookkeeping/Intents/RecordPaymentScreenshotIntent.swift`、`Bookkeeping/App/AppDiagnostics.swift`、`ScreenshotInbox.swift`、`BKModel/Ingest.swift`、`BKBackendTests/ScreenshotTests.swift` | 限定主动截图、保存账户选择、差额入账 | 例表只有两笔，合计 2.80 元，失败再试只记一次 | ScreenshotTests、快捷指令实测 | 与摘要 R01、R03–R05 涉及同一入口或后端，错开改 |
+| R03 | 未开始 | R02 | `IngestEngine.swift`、`BKBackendTests/ScreenshotTests.swift` | 写产品和日期，不改账户详情 | 日期与两次读数相符，编辑备注不改变下笔金额 | ScreenshotTests、流水列表和详情 | 同一分支接着做 |
 
 ## 验收
 
@@ -98,4 +98,4 @@
 
 ## 执行和验证
 
-审核后明确确认编号才开工。每步先写失败测试。Mac 跑 `bash ios-swift/ci/source-checks.sh && swift test --package-path ios-swift/Packages/BKCore`，Windows 跑 `bash ios-swift/ci/check-local.sh`。打包看 PR，界面和快捷指令另验。
+每步先写失败测试。Mac 跑 `bash ios-swift/ci/source-checks.sh && swift test --package-path ios-swift/Packages/BKCore`，Windows 跑 `bash ios-swift/ci/check-local.sh`。打包看 PR，界面和快捷指令另验。

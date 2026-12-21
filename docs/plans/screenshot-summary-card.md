@@ -42,6 +42,8 @@
 
 ### R01 验证付款页能不能直接出卡片
 
+12-21 用户确认界面与交互通过，指定由模拟器完成剩余测试。下文和验收表中要求再次在真机完成改选、保存和文字输出才能继续的条件，被本次验收方式取代。用户侧载截图已证明付款页原地显示。用模拟器系统快捷指令核对入账、改选、完成写回、取消和返回文字，记录模拟器与真机的区别。未在手机验证的仍列在真机清单。
+
 用现有「截屏 → 记录付款截图」试[交互式摘要](https://developer.apple.com/documentation/appintents/displaying-static-and-interactive-snippets)。先在 Mac 模拟器从「快捷指令」运行，看弹出、选分类、保存、收起和文字输出。再在手机付款页实际触发，确认留在原页面、上半屏出卡片、原动作文字输出不变。设置页演示不能代替这一步。可参考 `c0257a3` 的 `CategorySnippet.swift`、`CategorySnippetIntent.swift`。
 
 结果记在 `docs/evidence/`。没有真机结论就标未验证。系统做不到时记下限制，保留现有流程，停下交用户决定，不继续 R02–R05。
@@ -95,12 +97,12 @@ S10-A1 选择一种提示方式，S10-A2 在下方试用。三选一常驻，不
 
 ## 每一步的七问
 
-共 7 步，都服务于同一笔截图如何提示、选分类和保存，演示和真实卡片共用布局，保留一份计划。R07 已获认可，R01 技术验证中。下表省略 `ios-swift/`、`Bookkeeping/` 和 `Packages/BKCore/Sources/` 等目录。
+共 7 步，都服务于同一笔截图如何提示、选分类和保存，演示和真实卡片共用布局，保留一份计划。R07 已获认可，R01 按用户指定的模拟器验证通过。下表省略 `ios-swift/`、`Bookkeeping/` 和 `Packages/BKCore/Sources/` 等目录。
 
 | R | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能不能同时做 |
 |---|---|---|---|---|---|---|---|
 | R07 | 已完成 | 无 | [第一稿](../product/screenshot-summary-card.md)及同名目录下的示意图，用户已认可 | 设置演示和真实卡片两处设计 | 用户认可选择、试用、收起和重试流程 | 用户审稿 | 可先画，R02、R03 等认可 |
-| R01 | 进行中 | R07 审核通过 | `Intents/RecordPaymentScreenshotIntent.swift`、新建 `docs/evidence/` 记录 | 试交互式摘要 | 写明显示、保存、收起、原文字输出四项结果和失败步骤 | 模拟器后再验真机付款页 | 技术验证排第一，未通过不继续开发 |
+| R01 | 已完成 | R07 审核通过 | `Intents/RecordPaymentScreenshotIntent.swift`、新建 `docs/evidence/` 记录 | 试交互式摘要 | 写明显示、保存、收起、原文字输出四项结果和失败步骤 | 模拟器后再验真机付款页 | 技术验证排第一，未通过不继续开发 |
 | R02 | 未开始 | R01 通过、R07 认可 | `UI/Profile/NotificationSettingsView.swift`、`IslandPreview.swift`、`App/IngestNotifier.swift`、`App/AppSettingsBackup.swift`、`Localizable.xcstrings`、`BKModel/LiveCategoryPicker.swift`、`LiveCategoryPickerTests.swift` | 单选、旧值迁移、备份、岛和横幅演示 | 两类机型主菜单各三项，岛内两种演示对应所选模式，升级与恢复符合 R02 表 | LiveCategoryPickerTests、设置页切换、备份往返 | 与 R03、R04 顺序做 |
 | R03 | 未开始 | R02、R07、已完成的导入余额 R02 | `RecordPaymentScreenshotIntent.swift`、`NotificationSettingsView.swift`、新建 `UI/Snippet/CategorySnippetView.swift`、`BKBackend/LedgerBackend.swift` | 共用卡片、分开保存 | 真实选分类只改原流水，示例不改账，未知余额显示「—」 | BKBackend 余额用例、L11、示例前后查账 | 排在 R02 后 |
 | R04 | 未开始 | R03 | `App/IngestNotifier.swift`、`App/LiveCategoryActivity.swift`、`RecordPaymentScreenshotIntent.swift` | 按来源和选择只提示一次 | 符合 R04 表，失败不串到另一种提示 | 验收 1、3、4，LiveCategoryPickerTests | 同一分支顺序做 |

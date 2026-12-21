@@ -54,7 +54,8 @@ public struct OtherAppImportSummary: Hashable, Sendable {
 ///
 /// - 每笔建一条来源，指纹「import|哪家|原编号」：再导时导过的跳过（问题 13）。没有原编号的不记，每次都进。
 /// - 账户按名字找，同名的记到同一个；没有的新建：旧 App 写明了类型的照类型，没写的按名字猜；没选账户的记进「未选账户」。
-///   新建的账户初始余额是 0，从这份账最早一笔之前算起：卡片上的余额先是导入流水的合计，导完在「整理账户」里改（问题 11）。
+///   新建的账户初始余额是 0，从这份账最早一笔（和导入那一刻）之前算起：卡片上的余额先是导入流水的合计，导完在「整理账户」里改（问题 11）。
+///   千万记账算得出余额的，同一个事务里存成导入那一刻的校准余额（跟「卡片信息」里填余额一样），晚于导入的流水从它往上加（计划 import-balance R03）。
 /// - 分类照 `OtherAppCategories` 的对照表；转帐不存分类。
 /// - 转帐两边各一笔配成一对，转进信用卡算还款；手续费是转出那边另一笔「手续费」，转入那边收到原金额（问题 16）。
 /// - 来源记成「导入」：不学分类，新来的消息不和它合、不和它配转帐（`RecordDAO.candidates` 这些查的时候排除）
@@ -69,7 +70,7 @@ enum OtherAppImport {
         var categories = try ImportCategoryResolver(db: db, app: ledger.app, now: now, newID: newID)
         var accounts = ImportAccountResolver(
             db: db, ledger: ledger, currency: defaultCurrency,
-            openingAt: (ledger.entries.map(\.time).min() ?? now).addingTimeInterval(-1), now: now, newID: newID
+            openingAt: min(ledger.entries.map(\.time).min() ?? now, now).addingTimeInterval(-1), now: now, newID: newID
         )
         let feeCategory = categories.all.first { $0.autoKey == CategoryKey.fee && $0.type == .expense }?.id
         var imported = 0
@@ -196,7 +197,8 @@ struct ImportAccountResolver {
         self.newID = newID
     }
 
-    /// 这个名字的账户：Tacito 里有同名的（没删的，不在卡包里的也算）就用它，没有就建，带上这份账里它用到的币种，都从 0 起算
+    /// 这个名字的账户：Tacito 里有同名的（没删的，不在卡包里的也算）就用它，不动它的余额；没有就建，带上这份账里它用到的币种，都从 0 起算，
+    /// 算得出导入那一刻余额的存成校准余额
     mutating func account(named rawName: String) throws -> Account {
         let name = rawName.isEmpty ? OtherAppImport.unselectedAccount : rawName
         if let cached = cache[name] { return cached }
@@ -219,9 +221,14 @@ struct ImportAccountResolver {
             sortOrder: try AccountDAO.nextSortOrder(db), createdAt: now, openingBalances: used.map { OpeningBalance(currency: $0, amountMinor: 0, at: openingAt) }
         )
         try AccountDAO.insert(db, account)
+        let balance = balances[rawName.isEmpty ? "" : name]
+        if let balance {
+            // 导入那一刻的余额：只算一次，比这一刻晚的流水（到达时间是原时间）照常往上加（import-balance R03）
+            _ = try AccountDAO.setOpeningBalance(db, id: account.id, currency: account.currency, amountMinor: balance, at: now)
+        }
         cache[name] = account
         created.append(ImportedAccount(
-            id: account.id, name: name, cardType: account.cardType, balanceMinor: balances[rawName.isEmpty ? "" : name],
+            id: account.id, name: name, cardType: account.cardType, balanceMinor: balance,
             last4: account.isCard ? ImportedAccount.tail(of: name) : nil
         ))
         return account

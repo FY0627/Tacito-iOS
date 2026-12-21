@@ -55,8 +55,11 @@ final class OtherAppSampleTests: XCTestCase {
             XCTAssertEqual(summary.imported, 12)
             XCTAssertEqual(ledger.entries.filter { $0.kind == .transfer }.count, 2)
             XCTAssertEqual(summary.skipped.map(\.type), Array(repeating: "余额变更", count: 4))
-            let balances = Dictionary(uniqueKeysWithValues: summary.newAccounts.map { ($0.name, $0.balanceMinor) })
+            // 卡上的余额（导入时存的校准余额，加上比导入晚的那笔现金 0.01）和千万记账显示的一样（import-balance R03）
+            let summaries = try await backend.balanceSummaries()
+            let balances = Dictionary(uniqueKeysWithValues: summary.newAccounts.map { ($0.name, summaries[$0.id]?.primary?.ledgerDerivedMinor) })
             XCTAssertEqual(balances, ["现金": 47_750, "微信": 76_266, "支付宝": 96_500, "测试储蓄卡0001": 504_321, "测试信用卡0002": -16_000])
+            XCTAssertEqual(summary.newAccounts.first { $0.name == "现金" }?.balanceMinor, 47_751, "存的是导入那一刻的：2027 年那笔还没算")
             XCTAssertEqual(summary.newAccounts.first { $0.name == "测试储蓄卡0001" }?.last4, "0001")
             let after = try await backend.categories().filter(\.isTopLevel).count
             XCTAssertEqual(after - before, 1)

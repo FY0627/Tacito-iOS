@@ -911,4 +911,63 @@ final class ImportedMerchantCategoryTests: XCTestCase {
             XCTAssertNil(filed, "\(rule)：三餐混着别的分类，都留待选")
         }
     }
+
+    // MARK: R08 旧账用过的分类进候选
+
+    func testImportedCategoriesComeAfterTacitoPicks() async throws {
+        let backend = try await makeBackend()
+        let book = try await category(backend, "书")
+        try await importEntries(backend, [old("测试杂货铺", day: 1)])
+        let first = try await screenshot(backend, at: "测试杂货铺")
+        try await backend.setCategory(recordID: first.id, categoryID: book.id)
+        let next = try await screenshot(backend, at: "测试杂货铺")
+        let suggestions = try await backend.categorySuggestions(recordID: next.id)
+        XCTAssertEqual(Array(suggestions.categories.map(\.id).prefix(2)), [book.id, "ex.daily"], "Tacito 选过的在前，旧账用过的接在后面")
+        XCTAssertEqual(suggestions.preferredID, book.id)
+        XCTAssertTrue(suggestions.learnedIDs.contains("ex.daily"))
+    }
+
+    func testImportedCategoryAloneIsFirstAndPreselected() async throws {
+        // 对照：没有旧账时，小词库从店名猜出书
+        let control = try await makeBackend()
+        let book = try await category(control, "书")
+        let guess = try await screenshot(control, at: "测试书店")
+        let guessed = try await control.categorySuggestions(recordID: guess.id)
+        XCTAssertEqual(guessed.categories.first?.id, book.id)
+        XCTAssertNil(guessed.preferredID)
+
+        let backend = try await makeBackend()
+        try await importEntries(backend, [old("测试书店", day: 1), old("测试书店", day: 2), old("测试书店", "其他杂项", "其他", day: 3)])
+        let row = try await screenshot(backend, at: "测试书店")
+        XCTAssertNil(row.record.categoryID, "最近 3 笔有分歧：不自动归")
+        let suggestions = try await backend.categorySuggestions(recordID: row.id)
+        let ids = suggestions.categories.map(\.id)
+        let all = try await backend.categories()
+        let other = try XCTUnwrap(all.first { $0.name == "其他" && $0.type == .expense && $0.parentID == nil }).id
+        XCTAssertEqual(Array(ids.prefix(2)), [other, "ex.daily"], "旧账用过的，最近用的在前")
+        XCTAssertEqual(suggestions.preferredID, other, "排第一：预先选好")
+        XCTAssertFalse(ids.contains(book.id), "旧账用过就不出小词库猜的")
+    }
+
+    func testHiddenImportedCategoryIsNotSuggested() async throws {
+        let backend = try await makeBackend()
+        try await importEntries(backend, [old("测试杂货铺", day: 1)])
+        try await backend.setCategoryHidden(id: "ex.daily", hidden: true)
+        let row = try await screenshot(backend, at: "测试杂货铺")
+        let suggestions = try await backend.categorySuggestions(recordID: row.id)
+        XCTAssertFalse(suggestions.categories.contains { $0.id == "ex.daily" })
+        XCTAssertNotEqual(suggestions.preferredID, "ex.daily")
+    }
+
+    func testImportedMealFollowsTheScreenshotTime() async throws {
+        let backend = try await makeBackend()
+        try await importEntries(backend, [old("测试面馆", "食品酒水", "午餐", day: 1, hour: 12)])
+        let morning = try await screenshot(backend, at: "测试面馆", hour: 8)
+        let early = try await backend.categorySuggestions(recordID: morning.id)
+        XCTAssertEqual(early.categories.first?.id, "ex.food.breakfast", "旧账的午餐早上截图：换成早餐")
+        XCTAssertEqual(early.preferredID, "ex.food.breakfast")
+        let afternoon = try await screenshot(backend, at: "测试面馆", hour: 15)
+        let late = try await backend.categorySuggestions(recordID: afternoon.id)
+        XCTAssertEqual(late.categories.first?.id, "ex.food.lunch", "不在饭点保持原样")
+    }
 }

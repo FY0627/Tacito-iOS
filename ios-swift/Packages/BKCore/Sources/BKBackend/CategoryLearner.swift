@@ -179,7 +179,8 @@ struct CategoryLearner {
         slot.mealKey.flatMap { tree.category(autoKey: $0) }.flatMap { usable($0.id, type: type, tree: tree) }
     }
 
-    /// 这笔的候选：这个商户这个时段选过的、不分时段选过的（三餐换成这个时段的那一餐），没选过时小词库猜的，
+    /// 这笔的候选：这个商户这个时段选过的、不分时段选过的（三餐换成这个时段的那一餐），旧账里这家店用过的（`importedCategories`），
+    /// 这两样都没有时小词库猜的，
     /// 再用常用分类补齐（这个时段常用的在前），再不够按分类的顺序。
     /// 不用选的（转帐、已经有分类的）没有候选；自动归的可以改，面板的候选里去掉现在这个分类。
     /// 通知上的大类（`groups`，ADR 0020）用同一个顺序：全部能选的大类都在，选过、常用的在前；每个大类的小类也是选过、常用的在前，其余按分类顺序
@@ -188,7 +189,10 @@ struct CategoryLearner {
         guard record.status == .posted, type != .transfer, record.categoryID == nil || record.categoryAuto else { return CategorySuggestions() }
         let times = try self.times ?? MealTimes.load(db, tree: tree, calendar: calendar)
         let slot = times.slot(minute: MealTimes.minuteOfDay(record, calendar: calendar))
-        let learned = try learnedCategories(for: record, slot: slot, tree: tree)
+        let chosen = try learnedCategories(for: record, slot: slot, tree: tree)
+        var seen = Set(chosen)
+        // 旧账用过的接在 Tacito 选过的后面，挤不掉它们；跟选过的一样算「这个商户选过的」（预先选好、`learnedIDs`）
+        let learned = chosen + (try importedCategories(for: record, slot: slot, tree: tree)).filter { seen.insert($0).inserted }
         let guessed = learned.isEmpty ? CategoryLexicon.guess(record.counterparty, type: type, slot: slot, tree: tree).map { [$0.id] } ?? [] : []
         let frequent = try frequentCategories(type: type, slot: slot, times: times)
         let ordered = learned + guessed + frequent + tree.nodes(type).map(\.id)
@@ -232,6 +236,18 @@ struct CategoryLearner {
         }
         var seen = Set<String>()
         return (inSlot + overall).filter { seen.insert($0).inserted }
+    }
+
+    /// 旧账里这家店用过的分类（计划 imported-merchant-category R08）：认店照 `ImportedHistory`，按分类去重，最近用的在前；
+    /// 三餐之一在饭点换成这个饭点的那一餐，不在饭点保持原样。隐藏、删掉、锁住的由 `suggestions` 跳过
+    private func importedCategories(for record: LedgerRecord, slot: MealSlot, tree: CategoryTree) throws -> [String] {
+        guard let merchant = merchant(of: record) else { return [] }
+        let meal = mealCategory(for: slot, type: CategoryType(record.entryType), tree: tree)?.id
+        var seen = Set<String>()
+        return try importedHistory().uses(merchant).compactMap(\.categoryID).map { id -> String in
+            guard let meal, let category = tree.category(id), MealSlot.meal(of: category) != nil else { return id }
+            return meal
+        }.filter { seen.insert($0).inserted }
     }
 
     /// 最近用得多的分类：饭点时这个饭点用得多的在前，再按全天用得多的，一样多时最近用的在前。

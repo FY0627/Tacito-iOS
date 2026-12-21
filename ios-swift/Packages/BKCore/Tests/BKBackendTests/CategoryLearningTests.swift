@@ -647,4 +647,58 @@ final class ImportedMerchantCategoryTests: XCTestCase {
         XCTAssertEqual(row.record.categoryID, try XCTUnwrap(imported.first), "旧账最近 3 笔一样：新截图直接归类")
         XCTAssertTrue(row.record.categoryAuto)
     }
+
+    // MARK: R02 哪些旧账能当依据
+
+    /// 学到的规律里没有旧账：旧账只在截图时从账本里读
+    func picks(_ backend: LedgerBackend, _ merchant: String) async throws -> [MerchantCategoryDAO.Pick] {
+        try await backend.database.read { db in try MerchantCategoryDAO.picks(db, merchant: merchant) }
+    }
+
+    func testImportedBeforeUpgradeAndNewImportBothCount() async throws {
+        // 升级前已导入：导入时还没有这条规则，流水已经在账本里，什么都不用重做
+        let before = try await makeBackend()
+        try await importFile(before, try qianwanFile())
+        let early = try await screenshot(before, at: "测试杂货铺")
+        XCTAssertEqual(early.record.categoryID, "ex.daily")
+        // 这次新导入：Tacito 里已经记过别的店，再导一份
+        let after = try await makeBackend()
+        _ = try await screenshot(after, at: "测试面馆")
+        try await importFile(after, qianjiFile())
+        let late = try await screenshot(after, at: "测试杂货铺")
+        XCTAssertEqual(late.record.categoryID, "ex.daily")
+        XCTAssertTrue(late.record.categoryAuto)
+        let learned = try await picks(after, "expense|测试杂货铺")
+        XCTAssertTrue(learned.isEmpty, "旧账不写进学到的规律")
+    }
+
+    func testUndoneImportNoLongerCounts() async throws {
+        let backend = try await makeBackend()
+        let copy = folder.appendingPathComponent("before.sqlite")
+        try await backend.saveDatabaseCopy(to: copy)
+        try await importFile(backend, try qianwanFile())
+        _ = try await backend.importDatabase(at: copy, mode: .replace, keepFaceImage: { _ in true })
+        let row = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertNil(row.record.categoryID, "撤销导入以后那批不算")
+    }
+
+    func testDeletedImportedRecordNoLongerCounts() async throws {
+        let backend = try await makeBackend()
+        try await importFile(backend, try qianwanFile())
+        let oldest = try await backend.records(limit: 100).filter { $0.record.source == .imported }.min { $0.record.effectiveAt < $1.record.effectiveAt }
+        try await backend.deleteRecord(id: try XCTUnwrap(oldest?.id))
+        let row = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertNil(row.record.categoryID, "删掉一笔只剩两笔，不够 3 笔")
+    }
+
+    func testImportedRecordsAreStillNotLearned() async throws {
+        let backend = try await makeBackend()
+        try await importFile(backend, try qianwanFile())
+        let imported = try await backend.records(limit: 100).filter { $0.record.source == .imported }
+        try await backend.setCategory(recordID: try XCTUnwrap(imported.first?.id), categoryID: "ex.food.lunch")
+        let learned = try await picks(backend, "expense|测试杂货铺")
+        XCTAssertTrue(learned.isEmpty, "在 Tacito 里改旧账的分类也不学（learn 照旧）")
+        let row = try await screenshot(backend, at: "测试杂货铺")
+        XCTAssertNil(row.record.categoryID, "改过的那笔按改后的分类算：最近 3 笔不一样了")
+    }
 }

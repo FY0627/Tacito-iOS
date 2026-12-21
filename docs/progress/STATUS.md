@@ -2,6 +2,13 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-21：旧账熟店分类合并，计划标已完成
+
+- 用户说「合并」。`gh pr checks 5` 全过（打包 4m1s），PR #5 合进 `ios-swift`（cff74fe），远端分支删了。计划和实施文档标已完成。
+- `gh pr merge --delete-branch` 顺手去删 worktree，碰上 Docker 的 `debug` 链接报 `Function not implemented`，删了一半。之后照 AGENTS.md 删掉链接、`git worktree prune`、`git branch -d`。空文件夹 `.claude/worktrees/imported-merchant-category-915c45` 还被那个对话占着，删不掉，归档那个对话以后再删。
+- 没验证：手机上的 P1–P6、体检页「旧账熟店」那段长什么样、每次截图读全部旧账要多久（没量）。只改文档，没跑 `check-local.sh`。
+- 下一步：下次发 TestFlight 后照常用，留意熟店有没有自动归。
+
 ## 2026-12-21：旧账熟店分类 R03 照现在
 
 - 用户回「R03 照现在」：Tacito 里选过一次的店留待选，用户选的排第一、预先选好，连续 3 次才自动归。代码不改，计划七问表和实施文档里「归到用户选的」改成跟正文一样。只改文档，没跑 `check-local.sh`。

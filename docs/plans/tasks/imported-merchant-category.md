@@ -1,6 +1,6 @@
 # 旧账熟店分类实施文档
 
-状态：**进行中**（R01–R08 做完，在 `plan/imported-merchant-category`，PR #5，等合并）。用户 2026-12-21 已确认 [imported-merchant-category R01–R08](../imported-merchant-category.md)，连同 R07 的判定线和 R08 的预先选好。
+状态：**已完成**（2026-12-21 PR #5 合进 `ios-swift`，合并提交 `cff74fe`）。用户 2026-12-21 已确认 [imported-merchant-category R01–R08](../imported-merchant-category.md)，连同 R07 的判定线和 R08 的预先选好。
 
 ## 结果
 

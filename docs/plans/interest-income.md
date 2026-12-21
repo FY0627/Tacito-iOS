@@ -98,6 +98,6 @@
 
 ## 执行和验证
 
-R01 `96ab5e5`、R04 `901b97c`、R02 `4646cfe`，R03 与本次完结记录同提交。四步的本机结果见[实施文档](tasks/interest-income.md)。
+R01 `96ab5e5`、R04 `901b97c`、R02 `4646cfe`，R03 `2868b1c`。四步的本机结果见[实施文档](tasks/interest-income.md)。
 
 每步先写失败测试。Mac 跑 `bash ios-swift/ci/source-checks.sh && swift test --package-path ios-swift/Packages/BKCore`，Windows 跑 `bash ios-swift/ci/check-local.sh`。打包看 PR，界面和快捷指令另验。

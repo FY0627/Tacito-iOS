@@ -1,0 +1,38 @@
+# 截图摘要卡片 R01–R07 实施文档
+
+状态：**已确认，R07 第一稿待审核**（2026-12-21）。[计划](../screenshot-summary-card.md) R01–R07 已确认。先交设计稿，等用户认可后再开始技术验证。
+
+## 结果
+
+「我的 › 通知」可在关闭、灵动岛（无岛为实时活动提醒）、摘要卡片中选一种并试用。主动付款截图已记账但还要分类时，选用卡片的人可留在付款页给原流水选分类，普通通知独立控制。
+
+## 输入
+
+- 读[计划](../screenshot-summary-card.md)的 R02 迁移表、R04 触发表、验收和状态表，[理解文档](../../intent/import-and-screenshot.md) F6–F10、L11，[ADR 0024](../../decisions/0024-ios-swift-dynamic-island-category-picker.md)、[ADR 0027](../../decisions/0027-ios-swift-snippet-category-picker.md)。R01 参考 `c0257a3` 的 `CategorySnippet.swift`、`CategorySnippetIntent.swift`，布局以用户认可的 R07 为准。
+- 以下 App 路径相对 `ios-swift/Bookkeeping/`。读 `Intents/RecordPaymentScreenshotIntent.swift` 的 `perform()`、`App/IngestNotifier.swift` 的 `post` 和 `islandMode`、`App/LiveCategoryActivity.swift` 的 `show` 和 `reconcile`。核对系统动作原有的文字输出、按笔通知和已有活动。
+- 设置读 `UI/Profile/NotificationSettingsView.swift`、`UI/Profile/IslandPreview.swift`、`App/AppSettingsBackup.swift`。核心包读 `ios-swift/Packages/BKCore/Sources/` 下的 `BKModel/Categories.swift`、`BKModel/LiveCategoryPicker.swift`、`BKBackend/LedgerBackend.swift` 和 `Tests/BKBackendTests/LiveCategoryPickerTests.swift`（测试相对 BKCore 根目录）。
+
+## 成功标准
+
+1. **R07** 先交设置和卡片两处的稿。用户能看见不同机型和模式的演示、分类路径及点按次数、保存和收起、失败重试。用户认可设计稿才算过。
+2. **R01** 用原截图快捷指令，先在 Mac 模拟器验证弹出、分类写回、收起、文字输出，再由手机在付款页验证原地显示、上半屏可点、分类存入原流水、原输出不变。逐项记下结果，模拟演示不能代替真实动作。
+3. **R02** 先读合法新值，否则按计划 R02 逐行迁移，缺键不能取旧默认值。分别测 `notify.islandMode` 的 `reminder/all/off`、老布尔键、缺键和非法值。普通通知三档各走一遍。验新装默认关、关闭时仍保留岛内模式、切换收起旧活动、旧备份不覆盖、新备份往返、撤销及换机。试用岛和横幅不改账。
+4. **R03** 按认可稿让 S10 示例和 S11 使用相同布局，示例只改临时状态。真实卡片点分类保存，完成收起，未选仍待分类。对照卡包查余额，只有 `openingBalances` 为空且有 `source == .imported` 流水显示「—」，填过 0 就显示 0。对照六组语言和字号、深浅色、长店名、大金额。
+5. **R04** 按计划表逐格查提示次数。主动截图独立于普通通知，后台不出卡片。按合并后最终流水判断，重复、转账、退款、失败、已归类不额外弹卡。卡片调用报错小于 1 秒按未显示处理，其余按关闭处理，R01 记录误判。未显示只允许退到获准的普通通知，已显示不再发成功通知。
+6. **R05** 用 BKBackend 测试核对删除、已分类、合并后的旧卡片均不能写回，失败可重试。连截两笔、重复刷新、重复点击、未选关闭时核对流水编号、笔数、余额、分类。示例不改分类学习。
+7. **R06** 对照计划验收 1–4、L11 和真机清单核对实现与文档。未测项单列，不能凭设置演示判定系统能弹。
+
+## 约束
+
+- R07 仅交设计文档和虚构示例。代码阶段从最新 `origin/ios-swift` 在独立 worktree 建 `plan/screenshot-summary-card`，先查远端是否已有人做。限计划七问表列出的文件及对应测试、文档。与利息收入 R02 错开 `RecordPaymentScreenshotIntent.swift`、`LedgerBackend.swift`。同一时间只一个对话用手机。
+- 不改数据库结构，不重新入账，不加网络请求或锁屏余额、备注。示例不调真实保存和活动入口。数据库访问在后端串行队列，App 不直接依赖 BKDatabase。
+- Mac 跑 `bash ios-swift/ci/source-checks.sh && swift test --package-path ios-swift/Packages/BKCore`，Windows 跑 `bash ios-swift/ci/check-local.sh`。实际手机验证按用户要求在 Windows 做。模拟器由用户在 Mac 看。
+
+## 输出
+
+- 先交[设计稿](../../product/screenshot-summary-card.md)。R01 的结论放 `docs/evidence/`。R02–R05 按计划交设置、演示、交互式摘要、按笔通知、写回保护、三语文案和对应测试。
+- R06 同步 ADR 0024、0027、`docs/features/ios-swift-auto-bookkeeping/notifications.md`、`docs/product/screens.md`、`docs/guides/ios-swift-device-checklist.md`、索引、进度、待办。代码阶段逐条检查提交，首次推分支就开 PR，记明哪些未验。
+
+## 停止条件
+
+先停在 R07 审稿。认可后才开始 R01。R01 无真机结论写未验证，系统做不到就记录限制、保留现状并停下，不做 R02–R05。若须改数据库、改已定流程或加计划外要求，先问用户。全部验收、检查和 PR 按仓库规矩完成后，计划与本文标已完成，补提交号。

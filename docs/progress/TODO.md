@@ -2,17 +2,17 @@
 
 ## 先后顺序（2026-12-21 排）
 
-按课程第 7 课排：先看要等谁、改哪些文件，再定 P0、P1。P0 是做完能让别的事开工的。导入余额 12-21 做完合并（PR #6），旧账熟店分类 12-21 做完合并（PR #5），英文短信余额 12-21 修好合并（PR #7），都从表里去掉；利息收入 R01–R04 分支实现已完成，待 PR 合并。做完一件或计划改了依赖，回来改这张表。
+按课程第 7 课排：先看要等谁、改哪些文件，再定 P0、P1。P0 是做完能让别的事开工的。导入余额 12-21 做完合并（PR #6），旧账熟店分类 12-21 做完合并（PR #5），英文短信余额 12-21 修好合并（PR #7），都从表里去掉；截图摘要卡片 R01–R07 已确认，先审 R07 设计稿。利息收入 R01–R04 分支已实现，待 PR 合并。做完一件或计划改了依赖，回来改这张表。
 
 **可以同时做**（一件一个对话，各用自己的分支和 worktree）
 
-本分支没有其他可直接开工的任务。
+现在没有：下面几件都在等用户回答。
 
 **要等别的做完**
 
 | 优先 | 事 | 等什么 |
 |---|---|---|
-| P1 | [截图摘要卡片](../plans/screenshot-summary-card.md) R01–R07 | 保留「仅提醒」，普通通知独立。等用户审核岛内模式的摆放和其余升级规则、确认编号，再写实施文档，先画 R07。Mac 模拟器过后再看手机，R01 不过就停 |
+| P1 | [截图摘要卡片](../plans/screenshot-summary-card.md) R01–R07 | 已确认，实施文档已写，等用户审核 [R07 第一稿](../product/screenshot-summary-card.md)。认可后 R01 在 Mac 验证 `RecordPaymentScreenshotIntent.swift`，再看手机，不过就停。利息收入 R02 已改完共用入口，注意同步分支 |
 
 ## 2026-12-20　iOS 模拟器上的英文短信余额
 
@@ -20,7 +20,7 @@
 
 ## 2026-12-18　导入旧账和截图记账
 
-以下三项已答完，见[理解文档](../intent/import-and-screenshot.md)和三份提议中的计划：[导入余额](../plans/import-balance.md)、[截图摘要卡片](../plans/screenshot-summary-card.md)、[旧账熟店分类](../plans/imported-merchant-category.md)。尚未改代码或真机验证。
+以下三项已答完，见[理解文档](../intent/import-and-screenshot.md)和三份计划：[导入余额](../plans/import-balance.md)、[截图摘要卡片](../plans/screenshot-summary-card.md)、[旧账熟店分类](../plans/imported-merchant-category.md)。前后两项已合并，摘要卡片待审设计稿。
 
 ### 1. 导入余额
 

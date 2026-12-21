@@ -77,6 +77,7 @@ struct BookkeepingApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        _ = IngestNotifier.prompt
         AppLanguage.prepare()
         DiagnosticFiles.cleanPreviousSessions()
     }

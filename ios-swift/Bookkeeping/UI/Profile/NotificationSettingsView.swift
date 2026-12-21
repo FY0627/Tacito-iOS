@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import BKModel
 
-/// R01 侧载体验。摘要卡片只在用户主动选用后参与截图记账。
+/// 摘要卡片只在用户主动选用后参与截图记账。
 /// 打开的那一种下面显示一条演示，看得出会收到什么样的；关了演示就收起来。记账结果选「全部」时演示的通知可以长按，走一遍真的长按选分类。
 /// 演示的文字和真的通知是同一套写法（`IngestNotifier.message`、导入汇率的标题和正文），卡号、金额是假的。
 /// 打开通知时要通知权限，被拒绝就关回去，提示去系统设置。
@@ -10,8 +10,8 @@ struct NotificationSettingsView: View {
     @Environment(ExchangeRateStore.self) private var rates
     @AppStorage(IngestNotifier.modeKey) private var notifyMode = IngestNotifier.Mode.off.rawValue
     @AppStorage(ImportExchangeRatesIntent.notifyKey) private var notifyRates = true
-    /// 没选过时照以前的开关算（`IngestNotifier.islandMode`）
-    @AppStorage(IngestNotifier.islandModeKey) private var islandMode = IngestNotifier.islandMode.rawValue
+    @AppStorage(IngestNotifier.deliveryKey) private var delivery = IngestNotifier.prompt.delivery
+    @AppStorage(IngestNotifier.islandModeKey) private var islandMode = IngestNotifier.prompt.islandMode
     @AppStorage(ThemeColor.key) private var themeColor = ThemeColor.defaultValue
     @State private var notifyDenied = false
     /// 长按的那条演示通知在屏幕上的位置：有值就弹出长按演示，选项在它那里弹出来。
@@ -28,7 +28,7 @@ struct NotificationSettingsView: View {
         Form {
             ratesSections
             ingestSections
-            SummaryExampleSection(hasIsland: hasIsland, islandMode: $islandMode)
+            SummaryExampleSection(hasIsland: hasIsland, mode: $delivery, islandMode: $islandMode)
         }
         .animation(.smooth(duration: 0.3), value: notifyMode)
         .animation(.smooth(duration: 0.3), value: notifyRates)
@@ -39,6 +39,7 @@ struct NotificationSettingsView: View {
             guard mode != IngestNotifier.Mode.off.rawValue else { return }
             askPermission { notifyMode = IngestNotifier.Mode.off.rawValue }
         }
+        .onChange(of: delivery) { Task { await LiveCategoryActivity.endAll() } }
         .onChange(of: islandMode) {
             // 岛上正在显示的收起，留在待分类：换成别的样子以后，下一笔按新的来
             Task { await LiveCategoryActivity.endAll() }

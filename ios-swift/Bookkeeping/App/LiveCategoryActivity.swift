@@ -87,7 +87,7 @@ enum LiveCategoryActivity {
     @MainActor
     static func show(recordID: String, suggestions: CategorySuggestions, header: Header) async -> DiagnosticReason {
         // 岛上放按钮：有灵动岛、通知设置里选的是「全部」。选「仅提醒」的和没有灵动岛的一样只放提醒
-        let buttons = DynamicIsland.isPresent(model: modelIdentifier) && IngestNotifier.islandMode == .all
+        let buttons = DynamicIsland.isPresent(model: modelIdentifier) && IngestNotifier.prompt.islandMode == .all
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             note(L("实时活动已关闭"))
             return .activityDisabled

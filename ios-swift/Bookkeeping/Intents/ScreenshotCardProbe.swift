@@ -3,25 +3,12 @@ import BKBackend
 import BKModel
 import SwiftUI
 
-/// R01 体验开关。单独保存，不把它写入正式设置备份。
+/// 设置页只读取分类建议，所有选项操作均在示例内完成。
 struct SummaryExampleSection: View {
-    nonisolated static let enabledKey = "probe.screenshotSummary"
+    typealias Delivery = PendingPrompt.Delivery
     let hasIsland: Bool
-    @Binding var islandMode: String
-    @AppStorage(SummaryExampleSection.enabledKey) private var enabled = false
-    private var island: IngestNotifier.IslandMode {
-        IngestNotifier.IslandMode(rawValue: islandMode) ?? .off
-    }
-    private enum Delivery { case off, island, summary }
-    private var mode: Delivery {
-        if enabled { return .summary }
-        if UserDefaults.standard.object(forKey: IngestNotifier.islandModeKey) == nil
-            && UserDefaults.standard.object(forKey: "notify.island") == nil
-        {
-            return .off
-        }
-        return island == .off ? .off : .island
-    }
+    @Binding var mode: Delivery
+    @Binding var islandMode: PendingPrompt.IslandMode
     @Environment(LedgerStore.self) private var store
     @State private var preview: LiveCategoryPicker?
     @State private var sample = LedgerRecord(
@@ -32,20 +19,7 @@ struct SummaryExampleSection: View {
         includedFeeMinor: nil, note: "", transferGroupID: nil, relatedRecordID: nil)
     var body: some View {
         Section {
-            Picker(
-                selection: Binding(
-                    get: { mode },
-                    set: { next in
-                        var transaction = Transaction(animation: nil)
-                        transaction.disablesAnimations = true
-                        withTransaction(transaction) {
-                            enabled = next == .summary
-                            islandMode =
-                                (next == .island ? (island == .reminder ? IngestNotifier.IslandMode.reminder : .all) : .off)
-                                .rawValue
-                        }
-                    })
-            ) {
+            Picker(selection: $mode) {
                 Text("关闭").tag(Delivery.off)
                 Text(hasIsland ? "灵动岛" : "实时活动提醒").tag(Delivery.island)
                 Text("摘要卡片").tag(Delivery.summary)
@@ -65,8 +39,8 @@ struct SummaryExampleSection: View {
             }
             if mode == .island && hasIsland {
                 Picker(selection: $islandMode) {
-                    Text("仅提醒").tag(IngestNotifier.IslandMode.reminder.rawValue)
-                    Text("选分类").tag(IngestNotifier.IslandMode.all.rawValue)
+                    Text("仅提醒").tag(PendingPrompt.IslandMode.reminder)
+                    Text("选分类").tag(PendingPrompt.IslandMode.all)
                 } label: {
                     Label("灵动岛模式", systemImage: "iphone.gen3")
                 }
@@ -74,8 +48,8 @@ struct SummaryExampleSection: View {
         }
         if mode == .island {
             Section("效果演示") {
-                IslandPreview(hasIsland: hasIsland, reminderOnly: island == .reminder, previewPicker: preview)
-                    .id(island)
+                IslandPreview(hasIsland: hasIsland, reminderOnly: islandMode == .reminder, previewPicker: preview)
+                    .id(islandMode)
             }
         } else if mode == .summary {
             Section("效果演示") {

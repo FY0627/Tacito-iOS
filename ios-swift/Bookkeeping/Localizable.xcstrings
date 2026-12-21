@@ -10107,6 +10107,28 @@
         }
       }
     },
+    "待分类提示方式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Categorization Prompt"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "待分类提示方式"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "待分類提示方式"
+          }
+        }
+      }
+    },
     "待处理" : {
       "localizations" : {
         "en" : {
@@ -11799,6 +11821,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "搜尋明細"
+          }
+        }
+      }
+    },
+    "摘要卡片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summary Card"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "摘要卡片"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "摘要卡片"
           }
         }
       }
@@ -15739,6 +15783,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "動態島換頁"
+          }
+        }
+      }
+    },
+    "灵动岛模式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dynamic Island Mode"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "灵动岛模式"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動態島模式"
           }
         }
       }

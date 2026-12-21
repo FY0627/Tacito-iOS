@@ -33,33 +33,27 @@ enum IngestNotifier {
         }
     }
 
-    /// 灵动岛（ADR 0024）：「我的 › 通知 › 灵动岛」，记账结果选「全部」时才有。
-    /// 全部：先提醒、再在岛上选分类；仅提醒：岛上只有「刚刚记了一笔 / 待分类」和笔数，单点打开 App 选（和没有灵动岛的手机一样）；
-    /// 关闭：不开实时活动，在通知上长按选
-    enum IslandMode: String, CaseIterable, Identifiable {
-        case all
-        case reminder
-        case off
+    static let modeKey = "notify.ingestResult"
+    static let deliveryKey = "notify.pendingDelivery"
+    static let islandModeKey = "notify.pendingIslandMode"
 
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .all: L("全部")
-            case .reminder: L("仅提醒")
-            case .off: L("关闭（通知）")
-            }
+    // 在通知偏好改变前迁移一次。快捷指令也可能先于首页启动。
+    static var prompt: PendingPrompt {
+        let d = UserDefaults.standard
+        if let delivery = d.string(forKey: deliveryKey).flatMap(PendingPrompt.Delivery.init(rawValue:)) {
+            let mode = d.string(forKey: islandModeKey).flatMap(PendingPrompt.IslandMode.init(rawValue:))
+            return PendingPrompt(delivery: delivery, islandMode: mode ?? .all)
         }
+        let value = PendingPrompt(ordinary: d.string(forKey: modeKey), oldMode: d.string(forKey: "notify.islandMode"),
+                                  legacy: d.object(forKey: "notify.island") as? Bool)
+        savePrompt(value)
+        return value
     }
 
-    static let modeKey = "notify.ingestResult"
-    static let islandModeKey = "notify.islandMode"
-    /// 以前只有开和关（默认开）：没选过新的时候照它算，关了的是「关闭」
-    private static let oldIslandKey = "notify.island"
-
-    static var islandMode: IslandMode {
-        let defaults = UserDefaults.standard
-        if let stored = defaults.string(forKey: islandModeKey).flatMap(IslandMode.init) { return stored }
-        return defaults.object(forKey: oldIslandKey) as? Bool == false ? .off : .all
+    static func savePrompt(_ value: PendingPrompt) {
+        let d = UserDefaults.standard
+        d.set(value.islandMode.rawValue, forKey: islandModeKey)
+        d.set(value.delivery.rawValue, forKey: deliveryKey)
     }
 
     static var mode: Mode {
@@ -98,7 +92,7 @@ enum IngestNotifier {
             let id = "ingest-\(result.ingestID ?? UUID().uuidString)-\(index)"
             var steps: [DiagnosticReason] = []
             if let reason = DiagnosticDelivery.skipActivity(
-                failuresOnly: mode == .failures, islandOff: islandMode == .off,
+                failuresOnly: mode == .failures, islandOff: prompt.delivery != .island,
                 item: item, suggestions: options, screenshot: screenshot
             ) {
                 steps.append(reason)

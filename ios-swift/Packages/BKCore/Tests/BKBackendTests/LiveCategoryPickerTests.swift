@@ -234,3 +234,27 @@ final class LiveCategoryPickerTests: XCTestCase {
         }
     }
 }
+
+extension LiveCategoryPickerTests {
+    func testPendingPromptUpgrade() throws {
+        for notifications in [nil, "off", "failures", "all", "invalid"] as [String?] {
+            for (mode, legacy, wasOn) in [(nil, nil, false), (nil, false, false), (nil, true, true),
+                                          ("all", false, true), ("off", true, false),
+                                          ("reminder", nil, true), ("bad", true, false)] as [(String?, Bool?, Bool)] {
+                let prefs = PendingPrompt(ordinary: notifications, oldMode: mode, legacy: legacy)
+                XCTAssertEqual(prefs.delivery, notifications == "all" && wasOn ? .island : .off)
+                XCTAssertEqual(prefs.islandMode, mode == "reminder" ? .reminder : .all)
+            }
+        }
+    }
+
+    func testPendingPromptBackupPreservesModeAndIgnoresMissingValues() throws {
+        var prefs = PendingPrompt(ordinary: "all", oldMode: "reminder", legacy: nil)
+        prefs.delivery = .summary
+        let restored = try JSONDecoder().decode(PendingPrompt.self, from: JSONEncoder().encode(prefs))
+        XCTAssertEqual(restored, prefs)
+        XCTAssertEqual(restored.islandMode, .reminder)
+        XCTAssertEqual(restored.delivery, .summary)
+        XCTAssertEqual(PendingPrompt(delivery: .off, islandMode: .reminder).islandMode, .reminder)
+    }
+}

@@ -26,7 +26,6 @@ struct DataImportView: View {
     @State private var preview: OtherAppPreview?
     @State private var otherResult: OtherAppImportSummary?
     @State private var tidying: ImportTidyRequest?
-    @State private var tidied = false
     /// 开始用 Tacito 以后的几笔里勾上的（R10，`LaterEntry.id`）
     @State private var checked: Set<Int> = []
 
@@ -140,7 +139,7 @@ struct DataImportView: View {
             Task { await load(url) }
         }
         .sheet(item: $tidying) { request in
-            ImportTidyView(request: request) { tidied = true }
+            ImportTidyView(request: request)
         }
         .task { canUndo = store.canUndoImport }
     }
@@ -215,7 +214,6 @@ struct DataImportView: View {
         do {
             let summary = try await store.importOtherApp(preview.ledgerToImport(checked: checked))
             otherResult = summary
-            tidied = false
             canUndo = store.canUndoImport
             undone = false
             errorText = nil
@@ -226,7 +224,7 @@ struct DataImportView: View {
     }
 
     private func openTidy(_ summary: OtherAppImportSummary) {
-        tidying = ImportTidyRequest(imported: summary.imported, accounts: summary.newAccounts, prefillBalances: !tidied)
+        tidying = ImportTidyRequest(imported: summary.imported, accounts: summary.newAccounts)
     }
 
     private func undo() async {

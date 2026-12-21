@@ -311,7 +311,8 @@ final class OtherAppImportTests: XCTestCase {
     func testFailureLeavesLedgerUntouched() async throws {
         let backend = try makeBackend()
         struct Stop: Error {}
-        let ledger = ForeignLedger(app: .qianwan, entries: [expense("1", 100, "测试账户", "测试大类"), transfer("2", 100, from: "测试账户", to: "现金")])
+        let ledger = ForeignLedger(app: .qianwan, entries: [expense("1", 100, "测试账户", "测试大类"), transfer("2", 100, from: "测试账户", to: "现金")],
+                                   accounts: [ForeignAccount(name: "测试账户", cardType: nil, flows: [ForeignAccount.Flow(time: day(1), amountMinor: 5_000)])])
         let categories = try await backend.categories().count
         do {
             try await backend.database.write { db in
@@ -324,6 +325,8 @@ final class OtherAppImportTests: XCTestCase {
         XCTAssertEqual(records, 0)
         let accounts = try await backend.accounts().count
         XCTAssertEqual(accounts, 0)
+        let openings = try await backend.database.read { try $0.scalarInt("SELECT COUNT(*) FROM opening_balances", []) }
+        XCTAssertEqual(openings, 0, "导入时存的余额也撤回了（import-balance R03）")
         let after = try await backend.categories().count
         XCTAssertEqual(after, categories)
         let summary = try await backend.importOtherApp(ledger, currency: .cny)
@@ -349,6 +352,180 @@ final class OtherAppImportTests: XCTestCase {
 
         let again = try await backend.importOtherApp(ledger, currency: .cny)
         XCTAssertEqual(again.imported, 2, "撤销以后能重新导")
+    }
+
+    // MARK: 导入时存余额（计划 import-balance）
+
+    /// 能往后拨的时间：导入、整理、再记一笔各在不同的时刻
+    final class Clock: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: Date
+        init(_ value: Date) { self.value = value }
+        var now: Date {
+            get { lock.withLock { value } }
+            set { lock.withLock { value = newValue } }
+        }
+    }
+
+    func makeBackend(_ clock: Clock) throws -> LedgerBackend {
+        try LedgerBackend.inMemory(calendar: ParserSampleTests.calendar, clock: { clock.now })
+    }
+
+    /// 千万记账的一个账户：每笔流水（第几天、带正负的金额，nil 是认不出的）
+    func qianwan(_ name: String, type: CardType? = nil, flows: [(Int, Int64?)]) -> ForeignAccount {
+        ForeignAccount(name: name, cardType: type, flows: flows.map { ForeignAccount.Flow(time: day($0.0), amountMinor: $0.1) })
+    }
+
+    /// 甲：期初 100（余额变更，不导），2 日收入 20
+    var jia: ForeignLedger {
+        ForeignLedger(app: .qianwan, entries: [income("1", 2_000, "甲", "职业收入", "工资", day: 2)], accounts: [qianwan("甲", flows: [(1, 10_000), (2, 2_000)])])
+    }
+
+    func tidy(_ backend: LedgerBackend, _ name: String, balance: Int64?) async throws {
+        let account = try await account(backend, name)
+        try await backend.tidyImportedAccount(id: account.id, ImportedAccountTidy(name: name, cardType: account.cardType, last4: "", balanceMinor: balance))
+    }
+
+    /// R03 验收 1：不开整理页就是千万记账的数；整理时没改的不动它；之后记的一笔照常加减
+    func testBalanceIsSavedWhenImported() async throws {
+        let clock = Clock(day(20))
+        let backend = try makeBackend(clock)
+        let summary = try await backend.importOtherApp(jia, currency: .cny)
+        XCTAssertEqual(summary.newAccounts.first?.balanceMinor, 12_000)
+        let imported = try await balance(backend, "甲")
+        XCTAssertEqual(imported, 12_000, "直接退出、跳过整理页也在")
+
+        clock.now = day(21)
+        try await tidy(backend, "甲", balance: nil)
+        let tidied = try await balance(backend, "甲")
+        XCTAssertEqual(tidied, 12_000, "整理页没改余额：不另写")
+
+        clock.now = day(22)
+        let id = try await account(backend, "甲").id
+        try await backend.addRecord(ManualEntry(type: .expense, accountID: id, amountMinor: 500, currency: .cny, time: day(22)))
+        let spent = try await balance(backend, "甲")
+        XCTAssertEqual(spent, 11_500)
+    }
+
+    /// R02、R03 验收 2：合计 0 存 0、负数存负数；认不出的一笔、钱迹的账户不存，同一次导入的别的账户照样存
+    func testOnlyTheTwoUnknownCasesStayEmpty() async throws {
+        let backend = try makeBackend(Clock(day(20)))
+        let ledger = ForeignLedger(app: .qianwan, entries: [
+            expense("1", 3_000, "乙", "食品酒水", day: 2),
+            expense("2", 100, "丙", "食品酒水", day: 3),
+            expense("3", 100, "戊", "食品酒水", day: 3),
+        ], accounts: [
+            qianwan("乙", flows: [(1, 3_000), (2, -3_000)]),
+            qianwan("丙", type: .credit, flows: [(1, -4_900), (3, -100)]),
+            qianwan("戊", flows: [(1, 1_000), (2, nil), (3, -100)]),
+        ])
+        let summary = try await backend.importOtherApp(ledger, currency: .cny)
+        let saved = Dictionary(uniqueKeysWithValues: summary.newAccounts.map { ($0.name, $0.balanceMinor) })
+        let expected: [String: Int64?] = ["乙": 0, "丙": -5_000, "戊": nil]
+        XCTAssertEqual(saved, expected)
+        let zero = try await balance(backend, "乙")
+        XCTAssertEqual(zero, 0)
+        let debt = try await balance(backend, "丙")
+        XCTAssertEqual(debt, -5_000)
+        let unknown = try await account(backend, "戊")
+        XCTAssertLessThan(try XCTUnwrap(unknown.openingBalance(.cny)).at, day(20), "没存校准余额：照旧从这份账最早一笔前起算")
+
+        let qianji = ForeignLedger(app: .qianji, entries: [expense("1", 100, "丁", "三餐", day: 3)])
+        let other = try await backend.importOtherApp(qianji, currency: .cny)
+        XCTAssertEqual(other.newAccounts.map(\.name), ["丁"])
+        XCTAssertNil(other.newAccounts.first?.balanceMinor, "钱迹没有期初余额")
+        let ding = try await account(backend, "丁")
+        XCTAssertLessThan(try XCTUnwrap(ding.openingBalance(.cny)).at, day(20))
+    }
+
+    /// R03 验收 3：手填过的，重复导入不覆盖
+    func testReimportKeepsTheBalanceFilledByHand() async throws {
+        let clock = Clock(day(20))
+        let backend = try makeBackend(clock)
+        _ = try await backend.importOtherApp(jia, currency: .cny)
+        clock.now = day(21)
+        try await tidy(backend, "甲", balance: 9_999)
+        clock.now = day(22)
+        let again = try await backend.importOtherApp(jia, currency: .cny)
+        XCTAssertTrue(again.newAccounts.isEmpty)
+        let kept = try await balance(backend, "甲")
+        XCTAssertEqual(kept, 9_999)
+    }
+
+    /// R03 验收 4：比导入晚的一笔只减一次
+    func testRecordLaterThanTheImportCountsOnce() async throws {
+        let backend = try makeBackend(Clock(day(20)))
+        let ledger = ForeignLedger(app: .qianwan, entries: [expense("1", 700, "甲", "食品酒水", day: 25)], accounts: [qianwan("甲", flows: [(1, 10_000), (25, -700)])])
+        let summary = try await backend.importOtherApp(ledger, currency: .cny)
+        XCTAssertEqual(summary.newAccounts.first?.balanceMinor, 10_000, "导入那一刻还没到 25 日")
+        let after = try await balance(backend, "甲")
+        XCTAssertEqual(after, 9_300)
+    }
+
+    /// R03 验收 5：没导的（余额变更、配不上的转账、开始用 Tacito 以后没勾的）照样算进余额
+    func testRowsNotImportedStillCountInTheBalance() async throws {
+        let backend = try makeBackend(Clock(day(20)))
+        let full = ForeignLedger(app: .qianwan, entries: [
+            income("1", 2_000, "甲", "职业收入", "工资", day: 2),
+            expense("3", 800, "甲", "食品酒水", day: 4),
+        ], accounts: [qianwan("甲", flows: [(1, 10_000), (2, 2_000), (3, -3_000), (4, -800)])])
+        let preview = OtherAppPreview(ledger: full, summary: OtherAppImportSummary(app: .qianwan, imported: 0, alreadyImported: 0, skipped: [], newAccounts: [], newCategories: 0),
+                                      startedAt: day(3), later: [LaterEntry(id: 1, entry: full.entries[1])])
+        _ = try await backend.importOtherApp(preview.ledgerToImport(checked: []), currency: .cny)
+        let rows = try await backend.records(limit: 10).count
+        XCTAssertEqual(rows, 1, "4 日那笔没勾")
+        let saved = try await balance(backend, "甲")
+        XCTAssertEqual(saved, 8_200, "千万记账显示的数")
+    }
+
+    /// R03 验收 6：撤销后再导、导出再导入，金额和笔数都对
+    func testUndoAndBackupKeepTheSavedBalance() async throws {
+        let backend = try makeBackend(Clock(day(20)))
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: copy) }
+        try await backend.saveDatabaseCopy(to: copy)
+        _ = try await backend.importOtherApp(jia, currency: .cny)
+        _ = try await backend.importDatabase(at: copy, mode: .replace, keepFaceImage: { _ in true })
+        let none = try await backend.accounts()
+        XCTAssertTrue(none.isEmpty)
+        _ = try await backend.importOtherApp(jia, currency: .cny)
+        let again = try await balance(backend, "甲")
+        XCTAssertEqual(again, 12_000)
+
+        let zip = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).zip")
+        defer { try? FileManager.default.removeItem(at: zip) }
+        _ = try await backend.exportData(to: zip)
+        let target = try makeBackend(Clock(day(23)))
+        _ = try await target.importBackup(archive: try Data(contentsOf: zip), mode: .replace, keepFaceImage: { _ in true })
+        let restored = try await balance(target, "甲")
+        XCTAssertEqual(restored, 12_000)
+        let count = try await target.records(limit: 10).count
+        XCTAssertEqual(count, 1)
+    }
+
+    /// R04：整理页存了的显示现在的余额，没存的空着；后来填了就有
+    func testTidyPageShowsTheSavedBalance() async throws {
+        let clock = Clock(day(20))
+        let backend = try makeBackend(clock)
+        _ = try await backend.importOtherApp(jia, currency: .cny)
+        _ = try await backend.importOtherApp(ForeignLedger(app: .qianji, entries: [expense("1", 100, "丁", "三餐", day: 3)]), currency: .cny)
+        func shown(_ name: String) async throws -> Int64? {
+            let account = try await account(backend, name)
+            return ImportedAccount.savedBalance(of: account, balances: try await backend.balanceSummaries()[account.id])
+        }
+        let jia = try await shown("甲")
+        XCTAssertEqual(jia, 12_000)
+        let ding = try await shown("丁")
+        XCTAssertNil(ding, "钱迹的：卡上是导入流水的合计（-100），不当余额显示")
+
+        clock.now = day(21)
+        let id = try await account(backend, "甲").id
+        try await backend.addRecord(ManualEntry(type: .expense, accountID: id, amountMinor: 500, currency: .cny, time: day(21)))
+        let spent = try await shown("甲")
+        XCTAssertEqual(spent, 11_500, "再打开读最新的，不是导入时的数")
+        try await tidy(backend, "丁", balance: 3_000)
+        let filled = try await shown("丁")
+        XCTAssertEqual(filled, 3_000)
     }
 
     // MARK: 只给人看

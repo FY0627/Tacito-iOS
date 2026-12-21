@@ -13,7 +13,7 @@ enum AppDiagnostics {
     }
 
     /// `ledger`：入口选中的账本，没认出的截图存到它那里（`ScreenshotInbox.directory(for:)`）
-    static func ingestImage(_ data: Data, backend: LedgerBackend, ledger: URL, input: DiagnosticLog.Input) async throws -> IngestResult {
+    static func ingestImage(_ data: Data, backend: LedgerBackend, ledger: URL, input: DiagnosticLog.Input, activeCapture: Bool = false) async throws -> IngestResult {
         let reading: ScreenshotReader.Reading
         do {
             reading = try await ScreenshotReader.read(data)
@@ -22,7 +22,7 @@ enum AppDiagnostics {
             throw error
         }
         let result = try await input.record {
-            try await backend.ingestScreenshot(lines: reading.lines, capturedAt: reading.capturedAt ?? Date(), iconApp: reading.iconApp)
+            try await backend.ingestScreenshot(lines: reading.lines, capturedAt: reading.capturedAt ?? Date(), iconApp: reading.iconApp, activeCapture: activeCapture)
         }
         if ScreenshotInbox.shouldKeep(result) { await ScreenshotInbox.save(image: data, reading: reading, ingestID: result.ingestID, ledger: ledger) }
         return result

@@ -130,3 +130,30 @@ final class BackupImportTests: XCTestCase {
         XCTAssertEqual(count, 0, "导入失败什么也不改")
     }
 }
+
+extension BackupImportTests {
+    func testInterestBackupRemapsAccountAndKeepsNewerReading() async throws {
+        let (source, account) = try await makeBackend()
+        let when = ParserSampleTests.reference
+        try source.database.writeSync { db in
+            try db.run("INSERT INTO interest_readings VALUES (?, 'fund', 1230, ?)", [account.id, when])
+            try ScreenChoiceDAO.pick(db, pageKey: "interest:fund", field: .account, value: account.id, rich: true, at: when)
+        }
+        let zip = try await archive(source)
+        for mode in [ImportMode.replace, .merge] {
+            let (target, local) = try await makeBackend()
+            let id = mode == .merge ? local.id : account.id
+            _ = try await target.importBackup(archive: zip, mode: mode, keepFaceImage: { _ in false })
+            try target.database.readSync { db in
+                XCTAssertEqual(try db.scalarInt("SELECT total_minor FROM interest_readings WHERE account_id = ?", [id]), 1230)
+                XCTAssertEqual(try db.queryOne("SELECT captured_at FROM interest_readings") { $0.date(0) }, when)
+                XCTAssertEqual(try ScreenChoiceDAO.find(db, pageKey: "interest:fund", field: .account)?.value, id)
+            }
+            try target.database.writeSync { db in
+                _ = try db.run("UPDATE interest_readings SET total_minor = 1290, captured_at = captured_at + 1")
+            }
+            _ = try await target.importBackup(archive: zip, mode: .merge, keepFaceImage: { _ in false })
+            XCTAssertEqual(try target.database.readSync { try InterestReadingDAO.latest($0, accountID: id, product: "fund")?.totalMinor }, 1290)
+        }
+    }
+}

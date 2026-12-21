@@ -480,7 +480,9 @@ private struct PendingItemCard: View {
                 Text("\(item.source.displayName.loc) · \(Fmt.dateTime(item.receivedAt ?? item.createdAt))").font(.caption).foregroundStyle(.secondary)
             }
             if let draft = item.draft {
-                Text(draftSummary(draft)).font(.footnote)
+                if draft.interestTotalMinor == nil {
+                    Text(draftSummary(draft)).font(.footnote)
+                }
                 Text(draft.evidenceSnippet).font(.caption).foregroundStyle(.secondary).lineLimit(4)
             } else if let raw = item.rawText {
                 Text(raw).font(.caption).foregroundStyle(.secondary).lineLimit(5)
@@ -500,7 +502,7 @@ private struct PendingItemCard: View {
             if item.reason == .ambiguousAmount {
                 Text("这条通知里认出了几个金额，每个是一条。记入正确的那一条，其余的会自动忽略。").font(.caption2).foregroundStyle(.secondary)
             }
-            if item.reason.allowsConfirmation, item.draft != nil, candidates.isEmpty, !accounts.isEmpty {
+            if item.reason.allowsConfirmation, item.draft != nil, item.draft?.interestTotalMinor == nil, candidates.isEmpty, !accounts.isEmpty {
                 // 通知里没认出尾号，或尾号对不上任何卡：选一张卡记入
                 Menu {
                     ForEach(accounts) { account in

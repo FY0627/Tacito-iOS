@@ -2,7 +2,7 @@
 
 ## 先后顺序（2026-12-21 排）
 
-按课程第 7 课排：先看要等谁、改哪些文件，再定 P0、P1。P0 是做完能让别的事开工的。导入余额 12-21 做完合并（PR #6），旧账熟店分类 12-21 做完合并（PR #5），英文短信余额 12-21 修好合并（PR #7），都从表里去掉；截图摘要卡片 R01–R07 已确认，R07 已认可，R01 等用户体验和真机验证。利息收入仍为提议中。做完一件或计划改了依赖，回来改这张表。
+按课程第 7 课排：先看要等谁、改哪些文件，再定 P0、P1。P0 是做完能让别的事开工的。导入余额 12-21 做完合并（PR #6），旧账熟店分类 12-21 做完合并（PR #5），英文短信余额 12-21 修好合并（PR #7），都从表里去掉；截图摘要卡片 R01–R07 已确认，R07 已认可，R01 等用户体验和真机验证。利息收入 R01–R04 已实现，见 PR #8。做完一件或计划改了依赖，回来改这张表。
 
 **可以同时做**（一件一个对话，各用自己的分支和 worktree）
 
@@ -12,8 +12,7 @@
 
 | 优先 | 事 | 等什么 |
 |---|---|---|
-| P1 | [截图摘要卡片](../plans/screenshot-summary-card.md) R01–R07 | [R07 第一稿](../product/screenshot-summary-card.md)已认可。[R01 模拟器探针](../evidence/2026-12-21-probe-screenshot-summary-card.md)已演示，等用户体验、真机付款页验证。后续 `RecordPaymentScreenshotIntent.swift` 与利息收入 R02 错开，R01 未过不做 R02–R05 |
-| P2 | [利息收入](../plans/interest-income.md) R01–R04 | 三种样本已核对，等审核流水备注、按产品认银行、同一银行多张储蓄卡时的选择和防误读规则、确认编号。确认后 R01 识别、R04 存储可与摘要设计并行；R02 改 `RecordPaymentScreenshotIntent.swift`、`LedgerBackend.swift`，与摘要 R01、R03–R05 错开；R03 写备注等 R02 |
+| P1 | [截图摘要卡片](../plans/screenshot-summary-card.md) R01–R07 | [R07 第一稿](../product/screenshot-summary-card.md)已认可。[R01 模拟器探针](../evidence/2026-12-21-probe-screenshot-summary-card.md)已演示，等用户体验、真机付款页验证。后续改 `RecordPaymentScreenshotIntent.swift` 时保留利息收入 R02 的主动截图标记，R01 未过不做 R02–R05 |
 
 ## 2026-12-20　iOS 模拟器上的英文短信余额
 

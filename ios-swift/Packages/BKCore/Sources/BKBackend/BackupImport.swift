@@ -65,7 +65,7 @@ enum BackupImport {
 
     /// 有外键的排在它引用的表后面：按这个顺序加，倒过来删
     static let tables = [
-        "accounts", "opening_balances", "ingests", "records", "record_evidence", "balance_observations", "pending_items",
+        "accounts", "opening_balances", "interest_readings", "ingests", "records", "record_evidence", "balance_observations", "pending_items",
         "categories", "merchant_categories", "message_templates", "screen_templates", "screen_choices", "message_account_choices",
         "exchange_rate_days", "exchange_rates", "settings",
     ]
@@ -153,6 +153,13 @@ enum BackupImport {
         }
         try copy(source, "opening_balances", into: db) { row in
             row["account_id"] = remap(row["account_id"], accountMap)
+            return true
+        }
+
+        // 同账户、同产品、同截图时间算同一个读数。增量保留本地行，下一次截图从最新读数接着算。
+        try copy(source, "interest_readings", into: db) { row in
+            guard let id = accountMap[row.text("account_id")] else { return false }
+            row["account_id"] = .text(id)
             return true
         }
 

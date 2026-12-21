@@ -76,10 +76,12 @@ public final class LedgerBackend: Sendable {
     /// 付款页截图（ADR 0021）：App 在手机上识别出的文字行和位置，`capturedAt` 是截图的时间（没有就是现在）。
     /// `iconApp` 是成功页对勾的颜色认出的 App（`ScreenshotIcon`）
     /// 截图上识别出的每段字和位置：排成行当原文，位置跟原文一起存（截图计划 R03），按版面读用它
-    public func ingestScreenshot(lines: [ScreenTextLine], capturedAt: Date?, iconApp: String? = nil) async throws -> IngestResult {
-        try await ingest(IngestRequest(
+    public func ingestScreenshot(lines: [ScreenTextLine], capturedAt: Date?, iconApp: String? = nil, activeCapture: Bool = false) async throws -> IngestResult {
+        var request = IngestRequest(
             text: ScreenLayout.text(lines), source: .screenshot, sender: WalletDirectory.profile(id: iconApp)?.name, receivedAt: capturedAt ?? clock(), lines: lines
-        ))
+        )
+        request.activeCapture = activeCapture
+        return try await ingest(request)
     }
 
     /// 付款页截图的文字：快捷指令「从图像中提取文本」交过来的也一样，一行一行。
@@ -1203,6 +1205,10 @@ public final class LedgerBackend: Sendable {
             guard allowed else { throw BackendError.accountNotACandidate }
             guard let meta = try IngestDAO.meta(db, id: item.ingestID) else { throw BackendError.notFound }
             let engine = IngestEngine(db: db, now: now, calendar: calendar, newID: newID)
+            if draft.interestTotalMinor != nil {
+                try engine.resolveInterest(item, accounts: accounts, selected: account)
+                return
+            }
             // 银行 App 的换汇页：两笔写着同一个交易编号，按单号去重时分开卖出、买入两边（和直接记的一样）
             let exchange = try meta.source == .screenshot && IngestEngine.accountReasons.contains(item.reason) && engine.exchangePage(ingestID: item.ingestID)
             let outcome = try engine.commit(
@@ -1314,7 +1320,13 @@ public final class LedgerBackend: Sendable {
     /// 新添加了账户：因为「没有匹配账户」（认出了银行或钱包的是「没写尾号」）待处理的通知，现在能唯一匹配就入账
     static func rematchOpenPending(_ db: SQLiteConnection, engine: IngestEngine) throws {
         let accounts = try AccountDAO.all(db)
-        for item in try PendingDAO.open(db) {
+        let open = try PendingDAO.open(db)
+        // 同一账户积压了多张收益截图时，从最早一张开始算。
+        let readings = open.filter { $0.draft?.interestTotalMinor != nil }
+        for item in readings.sorted(by: { ($0.receivedAt ?? $0.createdAt) < ($1.receivedAt ?? $1.createdAt) }) {
+            try engine.resolveInterest(item, accounts: accounts)
+        }
+        for item in open where item.draft?.interestTotalMinor == nil {
             // 截图记到的钱包还没添加（ADR 0021）：按截图重新找账户，找到一个就记
             if item.reason == .noWalletAccount, let draft = item.draft, let raw = item.rawText, let meta = try IngestDAO.meta(db, id: item.ingestID) {
                 let reading = ScreenshotParser.parse(

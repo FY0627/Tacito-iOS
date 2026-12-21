@@ -1533,3 +1533,19 @@ public enum WallClockCodec {
         return WallClock(year: year, month: month, day: day, hour: hour, minute: minute, second: second, yearInferred: yearInferred)
     }
 }
+
+/// 增量导入可能留下多个时间点。下次正常推进时，只保留新的起点。
+public enum InterestReadingDAO {
+    public static func latest(_ db: SQLiteConnection, accountID: String, product: String) throws -> (totalMinor: Int64, capturedAt: Date)? {
+        try db.queryOne("""
+            SELECT total_minor, captured_at FROM interest_readings
+            WHERE account_id = ? AND product = ? ORDER BY captured_at DESC LIMIT 1
+            """, [accountID, product]) { ($0.int(0), $0.date(1)) }
+    }
+
+    public static func save(_ db: SQLiteConnection, accountID: String, product: String, totalMinor: Int64, capturedAt: Date) throws {
+        try db.run("DELETE FROM interest_readings WHERE account_id = ? AND product = ? AND captured_at < ?", [accountID, product, capturedAt])
+        try db.run("INSERT INTO interest_readings (account_id, product, total_minor, captured_at) VALUES (?, ?, ?, ?)",
+                   [accountID, product, totalMinor, capturedAt])
+    }
+}

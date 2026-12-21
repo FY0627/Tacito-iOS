@@ -1,6 +1,6 @@
 # 旧账熟店分类实施文档
 
-状态：**未开始**。用户 2026-12-21 已确认 [imported-merchant-category R01–R08](../imported-merchant-category.md)，连同 R07 的判定线和 R08 的预先选好。
+状态：**进行中**（R01–R08 做完，在 `plan/imported-merchant-category`，PR #5，等合并）。用户 2026-12-21 已确认 [imported-merchant-category R01–R08](../imported-merchant-category.md)，连同 R07 的判定线和 R08 的预先选好。
 
 ## 结果
 
@@ -43,7 +43,7 @@
 ## 输出
 
 - 代码和测试：R01–R05、R07、R08，每条一个提交，说明带「imported-merchant-category R0x」，比如 `feat(ios-swift): imported-merchant-category R08 旧账用过的分类进候选`。
-- R07 的数：用户在自己手机上看体检页，把笔数报回来，照 [evidence/README.md](../../evidence/README.md) 新建一份 `docs/evidence/` 记录。照计划的判定线定甲或乙：两种加起来自动归的不到 20 笔，把数给用户，用户定；不然乙的归错率不超过甲加 2 个百分点用乙，超过用甲。定了以后在 R04 写明用哪种、依据哪份 evidence，另一种的自动归代码删掉，体检里的对比留着。
+- ~~R07 的数：用户在自己手机上看体检页，把笔数报回来，照 [evidence/README.md](../../evidence/README.md) 新建一份 `docs/evidence/` 记录。照计划的判定线定甲或乙：两种加起来自动归的不到 20 笔，把数给用户，用户定；不然乙的归错率不超过甲加 2 个百分点用乙，超过用甲。~~ **被取代**（用户 12-21）：三餐基本没记过，不看手机上的数，直接用乙，不写 evidence（见计划 R04「12-21 改」）。甲的自动归代码删了，体检里的对比留着。
 - R06 文档：ADR 0032 加修订（只改「旧账不参与截图分类」这一部分）、[分类学习](../../features/ios-swift-auto-bookkeeping/categories.md)的自动归、候选、体检三段、`docs/product/screens.md` 加 L10、真机清单加行、`docs/INDEX.md`、`docs/progress/STATUS.md`、本文件和计划的状态。
 - 第一次推送就开 PR：`gh pr create --base ios-swift`，标题带「imported-merchant-category」，正文写做了哪几条、检查了什么、没验证什么（界面、真机、R07 的真实数据）。
 
@@ -51,6 +51,6 @@
 
 - R01 的新用例改代码前就通过了：说明现状跟 F4、F5 不一样，停下来告诉用户。
 - 规则在代码里对不上，比如导入的流水没有交易对方、备注字段跟计划写的不一样，或者撤销导入后流水还在账本里：停下来问，不自己改规则。
-- R07 测试过了、PR 推上去以后，停下来请用户在手机上打开「分类建议体检」看数。用户叫了才跑真机测试。等数的时候可以先做 R05。
-- 数回来了，照判定线定。落在「不到 20 笔」就问用户。
+- ~~R07 测试过了、PR 推上去以后，停下来请用户在手机上打开「分类建议体检」看数。用户叫了才跑真机测试。等数的时候可以先做 R05。~~
+- ~~数回来了，照判定线定。落在「不到 20 笔」就问用户。~~（这两条被用户 12-21 的决定取代：直接用乙）
 - 全部做完、`check-local.sh` 过了：照 AGENTS.md 看一次 `gh pr checks`，再问用户合不合并。合并后把本文件和计划都标「已完成」，写上提交号。

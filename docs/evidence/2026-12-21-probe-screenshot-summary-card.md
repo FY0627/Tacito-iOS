@@ -16,6 +16,10 @@
 - 假设：[确认型卡片](https://developer.apple.com/documentation/appintents/displaying-static-and-interactive-snippets)能在同一张卡上改选，点「完成」后原动作恢复执行，只提交最后的选择。旧结果型卡片的 Done 只负责关闭。
 - 用独立模拟器重放虚构的待分类流水。读回原流水和总笔数，分别看选中、改选、取消、未选完成、确认后的结果，观察是否又出现一张卡。最多 5 次系统触发，30 分钟。确认前写账、取消仍写账、无法改选或重复弹卡都视为不通过，记录限制。通过也仍需真机验证。
 
+### 首屏推荐和设置演示尺寸补测
+
+- 用相同的虚构商户和时段在独立模拟器对照首屏，核对是否复用灵动岛的推荐入口，观察小类、补位大类和「全部」的行为。展开、改选、收起时检查右上角、卡片边界和底部按钮的位置。最多三次系统触发，30 分钟。仍固定显示前四个大类、选中后重复显示名称或外框随点击变化就继续修正。
+
 ## 结果
 
 Mac，Xcode 26.6，独立 iPhone 16 Pro 模拟器，iOS 26.5。仓库外用 `772ac59` 的临时副本构建。按 [Apple 摘要卡片规范](https://developer.apple.com/design/human-interface-guidelines/snippets)使用结果型卡片，系统负责外框和单个完成按钮，自定义区域上限 400 pt。按[交互式摘要接口](https://developer.apple.com/documentation/appintents/displaying-static-and-interactive-snippets)使用 `ReturnsValue<String> & ShowsSnippetIntent`，返回原来的 `result.summary` 和一个 `SnippetIntent`。分类按钮单独执行 App Intent，重绘不入账。
@@ -52,6 +56,13 @@ Mac，Xcode 26.6，独立 iPhone 16 Pro 模拟器，iOS 26.5。仓库外用 `772
 4. 用本地虚构付款图走 OCR，新入账 36.80 元。点「全部 → 饮食 → 午餐」停在卡片供试用，账本新增的一笔分类仍为空。未在这笔上点完成。
 
 另在设置演示点「饮食 → 早餐 → 晚餐 → 完成」，可改选，完成后直接重置。测试流水和金额没变。
+
+### 12-21 首屏改用灵动岛推荐，设置与系统卡片同尺寸
+
+原临时版把按账本排序的前四个大类当成推荐。现从原流水的 `categorySuggestions(recordID:)` 取候选，复用 `LiveCategoryActivity.makePicker` 和 `Quick.opens`。设置中以临时支出调用同一个 `CategoryLearner.suggestions`，只读账本。两处共用卡片内容视图。
+
+- 独立 iPhone 16 Pro 模拟器、默认字号。系统触发一次，用本地虚构付款图识别「山间小店」28.50 元。系统卡片和设置演示的首屏依次为午餐、早餐、晚餐、饮食和全部。点午餐直接高亮，点饮食展开。展开全部并点饮食后，右上角只有「收起」。取消后测试流水仍待分类。
+- 设置演示依次点午餐、全部、饮食、晚餐、收起、完成。收起时晚餐仍高亮，完成后回到未选。对比模拟器原尺寸截图，首屏与展开三行的外框上沿均在 436 pt，下沿均在 805 pt，按钮上沿均在 736 pt。两处卡片约 386 × 369 pt，内容区高 270 pt，按钮距顶 300 pt、高 54 pt。设置沿用 App 按钮配色，系统按钮由 iOS 绘制。
 
 ## 没测的
 

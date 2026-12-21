@@ -1,7 +1,11 @@
 # 0027 iOS Swift 版：摘要卡片上选分类（和灵动岛对比）
 
-- 状态：已放弃（2026-11-14）。c0257a3 做出来给用户对比，用户试了觉得难用，代码已删掉，留在 [ADR 0024](0024-ios-swift-dynamic-island-category-picker.md) 的灵动岛
+- 状态：旧版已放弃（2026-11-14）。主动截图不再使用卡片的决定被[截图摘要卡片 R01–R07](../plans/screenshot-summary-card.md)取代，仍需验证。c0257a3 做出来给用户对比，用户试了觉得难用，代码已删掉，留在 [ADR 0024](0024-ios-swift-dynamic-island-category-picker.md) 的灵动岛
 - 日期：2026-11-14
+
+- why：旧版分类翻页和两个退出按钮操作繁琐。新版要让用户留在付款页直接选常用分类。
+- reject：不恢复后台输入弹卡片，也不恢复同时显示两种提示。
+- revisit when：R01 验证系统不展示、无法选分类、丢失原文字输出或离开付款页时，再审核方案。
 
 ## 背景
 
@@ -47,3 +51,7 @@
   `Bookkeeping/UI/Snippet/CategorySnippetView.swift`；`IngestNotifier.post` 返回要在卡片上选的几笔，`IngestNotifier.send` 拆出来发一笔的通知。
 - `package-ipa.sh` 检查三个动作在 App Intents 元数据里。
 - 对比完留下一种：用户选了灵动岛，这份的代码已删掉。
+
+## 修订（2026-12-21）
+
+用户认可[新设计稿](../product/screenshot-summary-card.md)，仅重新验证主动截图已入账且待分类时的结果卡片。用户从关闭、灵动岛（无岛为实时活动提醒）、摘要卡片中单选。旧版确认卡片的双按钮和后台输入弹卡片都不恢复。当前只是模拟器探针，正式版本仍是原有流程。

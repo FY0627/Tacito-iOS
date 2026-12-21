@@ -2,6 +2,12 @@
 
 最新的写在最上面。每条写四样：做了什么、哪几个提交、**没验证什么**、下一步。只写事实；计划写在 [plans/](../plans/)，选型写在 [decisions/](../decisions/)。
 
+## 2026-12-21：PR #7 英文短信余额合并
+
+- 用户说「合并」。`gh pr checks 7` 全过（打包 6m19s），PR #7 合进 `ios-swift`（2c0a273），远端分支删了。TODO 那项标合并，「先后顺序」去掉这一行。
+- 没验证：真机上没收过这种英文短信，只在模拟器、macOS、Linux 的测试里验过。只改文档，没跑 `check-local.sh`。
+- 下一步：没有。
+
 ## 2026-12-21：两台电脑的规矩（Mac 只做 app）
 
 - 用户要加一台 Mac 一起开发 app，审过草稿后定：Mac 只克隆这个仓库、只做 app；以 GitHub 为准，动手前拉、做完就推；开分支前看 `git branch -r` 有没有同一件事；Mac 不碰手机，真机测试回 Windows；真实样本可以拷到 Mac。写进 AGENTS.md「两台电脑」，新建 [Mac 第一次怎么装](../guides/mac-setup.md)，INDEX 加一行。工作区根目录的 AGENTS.md 加了一条指过来。

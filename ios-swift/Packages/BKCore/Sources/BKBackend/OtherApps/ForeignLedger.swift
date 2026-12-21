@@ -71,16 +71,42 @@ public struct ForeignSkip: Hashable, Sendable {
     }
 }
 
-/// 旧 App 里的账户：写明的类型（千万记账的 `credit`、`bank`，没写的按名字猜），能算出来的余额（千万记账，给「整理账户」页先填好）
+/// 旧 App 里的账户：写明的类型（千万记账的 `credit`、`bank`，没写的按名字猜），和算余额用的流水（千万记账，导入时存成余额，计划 import-balance）
 public struct ForeignAccount: Hashable, Sendable {
+    /// 这个账户的一笔流水：时间，带正负的金额（最小货币单位）
+    public struct Flow: Hashable, Sendable {
+        public var time: Date
+        /// 认不出该加还是减（类型认不出、金额空着）的是 nil
+        public var amountMinor: Int64?
+
+        public init(time: Date, amountMinor: Int64?) {
+            self.time = time
+            self.amountMinor = amountMinor
+        }
+    }
+
     public var name: String
     public var cardType: CardType?
-    public var balanceMinor: Int64?
+    /// 千万记账：这个账户没删的每一笔流水（连余额变更、配不上的转账、比今天晚的）。
+    /// nil 是这家导出的文件算不出余额（钱迹没有期初余额）
+    public var flows: [Flow]?
 
-    public init(name: String, cardType: CardType?, balanceMinor: Int64? = nil) {
+    public init(name: String, cardType: CardType?, flows: [Flow]? = nil) {
         self.name = name
         self.cardType = cardType
-        self.balanceMinor = balanceMinor
+        self.flows = flows
+    }
+
+    /// 到 `date` 为止（含）的余额：那之前的流水加起来。比这一刻晚的导进来以后照样算进卡上的余额，合起来就是旧 App 显示的余额（千万记账连比今天晚的也算）。
+    /// 算不出的是 nil，只有两种（计划 import-balance R02）：`flows` 是 nil（钱迹）；那之前有一笔认不出该加还是减
+    public func balance(at date: Date) -> Int64? {
+        guard let flows else { return nil }
+        var total: Int64 = 0
+        for flow in flows where flow.time <= date {
+            guard let amount = flow.amountMinor else { return nil }
+            total += amount
+        }
+        return total
     }
 }
 

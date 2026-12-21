@@ -20,6 +20,9 @@ final class QianwanReaderTests: XCTestCase {
     /// 2026-11-01 08:00（上海）起第几个小时，毫秒
     static func ms(_ hours: Int) -> Int64 { (1_793_491_200 + Int64(hours) * 3600) * 1000 }
 
+    /// 导入那一刻：2026-12-01 08:00（上海），在样本第 17 笔之后、第 18 笔（比今天晚的）之前
+    static let importedAt = Date(timeIntervalSince1970: Double(ms(24 * 30)) / 1000)
+
     static let categories = """
     INSERT INTO initialExpendCategory (name, levelOneName) VALUES ('餐饮', '食品酒水'), ('午餐', '食品酒水'), ('公共交通', '行车交通'), \
     ('日用品', '日常消费'), ('数码', '居家物业'), ('其他', '其他杂项'), ('余额变更', '金融理财'), ('转账', '金融理财'), \
@@ -118,20 +121,62 @@ final class QianwanReaderTests: XCTestCase {
         XCTAssertNil(accounts["现金"]?.cardType)
         XCTAssertEqual(accounts["测试储蓄卡1234"]?.cardType, .debit)
         XCTAssertEqual(accounts["测试信用卡5678"]?.cardType, .credit)
-        // 没删的流水全部加起来：余额变更、只剩一边的转账、比今天晚的都算；认不出的类型（股票）不知道是加是减，不算
-        XCTAssertEqual(accounts["现金"]?.balanceMinor, 30_000 - 1_250 + 10_000 - 999 - 5_000 - 800 - 1)
-        XCTAssertEqual(accounts["测试储蓄卡1234"]?.balanceMinor, 500_000 + 800_001 - 50_000 - 10_000)
-        XCTAssertEqual(accounts["测试信用卡5678"]?.balanceMinor, -9_990 + 50_000 + 3_990)
+        // 到导入那一刻为止没删的流水加起来：余额变更、只剩一边的转账都算
+        XCTAssertNil(accounts["现金"]?.balance(at: Self.importedAt), "导入以前有一笔认不出的类型（股票），不知道是加是减：算不出")
+        XCTAssertEqual(accounts["测试储蓄卡1234"]?.balance(at: Self.importedAt), 500_000 + 800_001 - 50_000 - 10_000)
+        XCTAssertEqual(accounts["测试信用卡5678"]?.balance(at: Self.importedAt), -9_990 + 50_000 + 3_990)
+    }
+
+    /// import-balance R01：只加到导入那一刻；比那一刻晚的（第 18 笔）到了那天才算
+    func testBalanceOnlyUpToTheImportMoment() throws {
+        let cash = try XCTUnwrap(try ledger().accounts.first { $0.name == "现金" })
+        let beforeStock = Date(timeIntervalSince1970: Double(Self.ms(11)) / 1000 - 1)
+        XCTAssertEqual(cash.balance(at: beforeStock), 30_000 - 1_250 + 10_000 - 999 - 5_000 - 800)
+        XCTAssertEqual(cash.balance(at: Date(timeIntervalSince1970: Double(Self.ms(2)) / 1000)), 30_000 - 1_250, "到了那一刻（含）就算上")
+        XCTAssertEqual(cash.balance(at: Date(timeIntervalSince1970: Double(Self.ms(2)) / 1000 - 1)), 30_000, "早餐之前只有余额变更")
+    }
+
+    /// import-balance R02：导入以前有一笔认不出的（类型不是 1、2、3，或者金额读不出）只空这一个账户；认不出的在导入以后不碍事
+    func testUnreadableRowLeavesOnlyThatAccountEmpty() throws {
+        let ledger = try ledger(Self.categories + Self.bills([
+            (1, "现金", "100", "", "余额变更", 3, 0, 1, "NULL", "NULL"),
+            (2, "现金", "50", "", "股票", 4, 0, 2, "NULL", "NULL"),
+            (3, "测试储蓄卡1234", "200", "", "余额变更", 3, 0, 1, "NULL", "NULL"),
+            (4, "测试储蓄卡1234", "30", "", "股票", 4, 0, 24 * 400, "NULL", "NULL"),
+        ]))
+        let accounts = Dictionary(uniqueKeysWithValues: ledger.accounts.map { ($0.name, $0) })
+        XCTAssertNil(accounts["现金"]?.balance(at: Self.importedAt))
+        XCTAssertEqual(accounts["测试储蓄卡1234"]?.balance(at: Self.importedAt), 20_000, "认不出的那笔比导入晚")
+
+        let yen = try self.ledger(Self.categories + Self.bills([
+            (1, "现金", "1200", "", "余额变更", 3, 0, 1, "NULL", "NULL"),
+            (2, "现金", "12.5", "", "餐饮", 1, 0, 2, "NULL", "NULL"),
+            (3, "测试储蓄卡1234", "5000", "", "余额变更", 3, 0, 1, "NULL", "NULL"),
+        ]), currency: .jpy)
+        let byName = Dictionary(uniqueKeysWithValues: yen.accounts.map { ($0.name, $0) })
+        XCTAssertNil(byName["现金"]?.balance(at: Self.importedAt), "日元的 12.5 读不成金额")
+        XCTAssertEqual(byName["测试储蓄卡1234"]?.balance(at: Self.importedAt), 5_000)
+    }
+
+    /// import-balance R01：合计正好是 0 的存 0，不当成算不出
+    func testBalanceThatAddsUpToZero() throws {
+        let ledger = try ledger(Self.categories + Self.bills([
+            (1, "测试储蓄卡1234", "100", "", "余额变更", 3, 0, 1, "NULL", "NULL"),
+            (2, "测试储蓄卡1234", "100", "", "日用品", 1, 0, 2, "NULL", "NULL"),
+        ]))
+        XCTAssertEqual(ledger.accounts.first?.balance(at: Self.importedAt), 0)
     }
 
     func testImportedIntoLedger() async throws {
-        let backend = try LedgerBackend.inMemory(calendar: ParserSampleTests.calendar, clock: { ParserSampleTests.reference })
+        let backend = try LedgerBackend.inMemory(calendar: ParserSampleTests.calendar, clock: { Self.importedAt })
         let summary = try await backend.importOtherApp(try ledger(), currency: .cny)
         XCTAssertEqual(summary.imported, 9)
         XCTAssertEqual(summary.skipped.count, 4)
         let byName = Dictionary(uniqueKeysWithValues: summary.newAccounts.map { ($0.name, $0) })
         XCTAssertEqual(byName["测试储蓄卡1234"]?.last4, "1234", "名字最后 4 位是数字：先填进尾号")
         XCTAssertEqual(byName["测试储蓄卡1234"]?.balanceMinor, 1_240_001)
+        XCTAssertEqual(byName["测试信用卡5678"]?.balanceMinor, -9_990 + 50_000 + 3_990)
+        XCTAssertNil(byName["现金"]?.balanceMinor, "现金有一笔认不出的：空着，别的账户照样有")
         XCTAssertNil(byName["现金"]?.last4, "现金没有尾号")
         let accounts = try await backend.accounts()
         XCTAssertEqual(accounts.first { $0.name == "测试信用卡5678" }?.cardType, .credit)

@@ -7,7 +7,8 @@ import BKDatabase
 /// - 转账：`relatedID` 写了另一行的先按它配；没写的，id 挨着、时间一样、金额相反的两行配上，负的那边转出，用它的编号。配不上的不导、列出来。
 /// - 分类：支出查 `initialExpendCategory`、收入查 `initialIncomeCategory`，`levelOneName` 是大类；表里没有的，名字当大类。
 /// - 金额是 REAL：按两位小数的文字取（`printf('%.2f')`），不经过浮点数相加。千万记账不写币种，按主要币种。
-/// - 账户：`AccountNames` 里写明是信用卡、银行卡的照写的；余额 = 这个账户没删的流水全部加起来（连余额变更、比今天晚的；认不出的类型不知道加减，不算），给「整理账户」页先填好
+/// - 账户：`AccountNames` 里写明是信用卡、银行卡的照写的；带上这个账户没删的流水（连余额变更、配不上的转账、比今天晚的），
+///   导入时加到导入那一刻，就是千万记账显示的余额（计划 import-balance R01）
 enum QianwanReader {
     static let balanceChange = "余额变更"
     static let transfer = "转账"
@@ -121,21 +122,20 @@ enum QianwanReader {
         return Dictionary(pairs.filter { !$0.0.isEmpty && !$0.1.isEmpty }) { first, _ in first }
     }
 
-    /// 写明了类型的账户，和每个账户的余额（没删的流水全部加起来）
+    /// 写明了类型的账户，和每个账户没删的流水（算导入那一刻的余额用，`ForeignAccount.balance(at:)`）
     static func accounts(_ db: SQLiteConnection, rows: [Row]) throws -> [ForeignAccount] {
-        var balances: [String: Int64] = [:]
+        var flows: [String: [ForeignAccount.Flow]] = [:]
         var order: [String] = []
         for row in rows {
-            guard let money = row.money else { continue }
-            let signed: Int64
+            let signed: Int64?
             switch row.type {
-            case 1: signed = -abs(money)
-            case 2: signed = abs(money)
-            case 3: signed = money
-            default: continue
+            case 1: signed = row.money.map { -abs($0) }
+            case 2: signed = row.money.map { abs($0) }
+            case 3: signed = row.money
+            default: signed = nil
             }
-            if balances[row.account] == nil { order.append(row.account) }
-            balances[row.account, default: 0] += signed
+            if flows[row.account] == nil { order.append(row.account) }
+            flows[row.account, default: []].append(ForeignAccount.Flow(time: row.time, amountMinor: signed))
         }
         let columns = Set(try db.query("PRAGMA table_info(AccountNames)", []) { $0.string(1) })
         var types: [String: CardType] = [:]
@@ -152,6 +152,6 @@ enum QianwanReader {
                 }
             }
         }
-        return order.map { ForeignAccount(name: $0, cardType: types[$0], balanceMinor: balances[$0]) }
+        return order.map { ForeignAccount(name: $0, cardType: types[$0], flows: flows[$0]) }
     }
 }

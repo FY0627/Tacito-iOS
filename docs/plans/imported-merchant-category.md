@@ -24,6 +24,8 @@
 
 这条只管**自动归类**。候选不一样：Tacito 选过的排前面，旧账用过的接在后面，照样给（R08）。
 
+用户 12-21 回「R03 照现在」：选过一次的店，下一笔不自动归、留待选，用户选的排第一、预先选好；在 Tacito 里连续选够 3 次才自动归。
+
 「选过」指 `MerchantCategoryDAO` 里有 `类型|店名键` 这个键（不分时段的那条）的记录。自动归的、用户没改的不写这张表（`CategoryLearner.learn` 只在用户选的时候调用），所以旧账自动归了、用户没改，下次照样看旧账；用户改了一笔，从此只看 Tacito。
 
 ### R04 怎么认是同一家店
@@ -96,7 +98,7 @@ Tacito 选过的不会被旧账挤掉：1 先排，2 只补在后面。
 |---|---|---|---|---|---|---|---|
 | R01 | 已完成（f39ffab） | 无 | `BKBackendTests/CategoryLearningTests.swift`（新加复现用例，用 `OtherAppFixtures.swift` 编的两家文件） | 复现 F4、F5 | 改代码前新用例是红的：导入同一家店三笔同类以后截图，还是待分类 | 新用例在 `check-local.sh` 里失败（预期） | 第一步 |
 | R02 | 已完成（09d960f） | R01 | `BKBackend/CategoryLearner.swift`（不再一律排除 `source == .imported`） | 旧账能当依据，只看还在账本里的 | 已导入和新导入的旧账都参与；撤销导入后那批不再参与 | CategoryLearningTests 新用例 | R03、R04 都改这个文件，按顺序做 |
-| R03 | 已完成（b36ea48） | R02 | `CategoryLearner.swift`（只读 `MerchantCategoryDAO`，不往里写旧账） | Tacito 选过就只看 Tacito | 用户在 Tacito 选过一次的店，旧账怎么样都不影响；没选过才看旧账 | 测试：选过一次 + 旧账三笔别的分类，归到用户选的 | 同上 |
+| R03 | 已完成（b36ea48） | R02 | `CategoryLearner.swift`（只读 `MerchantCategoryDAO`，不往里写旧账） | Tacito 选过就只看 Tacito | 用户在 Tacito 选过一次的店，旧账怎么样都不影响；没选过才看旧账 | 测试：选过一次 + 旧账三笔别的分类 → 不自动归、留待选，用户选的排第一、预先选好；连续选够 3 次才自动归到用户选的（用户 12-21「R03 照现在」定的，原来写的「归到用户选的」跟正文对不上）| 同上 |
 | R04 | 已完成（5e8a975；12-21 改用乙 32536d0） | R02 | `CategoryLearner.swift`（用现成的 `BKBackend/MerchantName.swift` 的 `key`，不改它） | 怎么认同一家店、取最近 3 笔；三餐甲、乙两种都写，默认甲 | 验收的「直接归类」和「留待选」各条，每条一个用例都对；「早餐、午餐、午餐」甲留待选、乙在饭点归这一餐，各一个用例 | CategoryLearningTests | 同上 |
 | R08 | 已完成（2149df8） | R04 | `CategoryLearner.swift`（`suggestions`、`learnedCategories` 后面接旧账） | 旧账里这家店用过的分类进候选，排在 Tacito 选过的后面 | 用例：Tacito 选过 A、旧账用过 B → 候选 A、B 在前；Tacito 没选过、旧账用过 B → B 第一、预先选好、不出小词库猜的；旧账的 B 隐藏了 → 不出现；旧账的午餐在早上截图 → 换成早餐 | CategoryLearningTests | 改同一个文件，排在 R04 后 |
 | R07 | 已完成（46a7b81；用户 12-21 不看手机上的数，判定线被取代） | R04、R08；做完要等用户在手机上看数 | `BKBackend/CategoryCheckupReplay.swift`、`BKModel/Categories.swift`（`CategoryCheckup` 加旧账那段的笔数）、`ios-swift/Bookkeeping/UI/Profile/CategoryCheckupView.swift`、`ios-swift/Bookkeeping/Localizable.xcstrings` 和 `ios-swift/Localization/translations.py`（新字）、`BKBackendTests/CategoryCheckupTests.swift`；用户看完数新建一份 `docs/evidence/` | 体检加「旧账熟店」，比甲、乙和加不加旧账的候选 | 测试：编的同一家店旧账「早餐、午餐、午餐、午餐」回放（第 4 笔在午饭时间），第 4 笔乙归午餐、甲不归，归错数对；0 点的不打分、算进跳过；体检前后账本和学到的规律不变。用户把手机上的笔数报回来，evidence 写好，R04 定下甲或乙 | CategoryCheckupTests、`check-local.sh`；手机上的数由用户自己看（用户叫了才跑真机测试） | 排在 R08 后；等用户看数时可以先做 R05 |

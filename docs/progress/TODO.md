@@ -13,7 +13,7 @@
 | 优先 | 事 | 等什么 |
 |---|---|---|
 | P1 | [截图摘要卡片](../plans/screenshot-summary-card.md) R01–R07 | 三选一和演示已定。等用户审核升级与触发规则、确认编号，再写实施文档，先画 R07。Mac 模拟器过后再看手机，R01 不过就停 |
-| P2 | [利息收入](../plans/interest-income.md) R01–R04 | 用户答 Q1、Q2、说「确认 R0x」 |
+| P2 | [利息收入](../plans/interest-income.md) R01–R04 | 三种样本已核对，等审核流水备注、无尾号选卡和累计数变小的处理、确认编号。确认后 R01 识别、R04 存储可与摘要设计并行；R02 改 `RecordPaymentScreenshotIntent.swift`、`LedgerBackend.swift`，与摘要 R01、R03–R05 错开；R03 写备注等 R02 |
 
 ## 2026-12-20　iOS 模拟器上的英文短信余额
 

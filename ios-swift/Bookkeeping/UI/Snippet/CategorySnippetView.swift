@@ -418,8 +418,11 @@ private struct ReceiptBody: View {
                         .font(.system(.largeTitle, design: .rounded).weight(.bold))
                         .monospacedDigit()
                         .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                    Text("支出").font(appFont(.subheadline)).foregroundStyle(.secondary).fixedSize()
+                        .minimumScaleFactor(0.3)
+                    Text("支出").font(appFont(.subheadline)).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.65)
+                        .frame(maxWidth: 56, alignment: .leading)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 8) {
@@ -435,7 +438,10 @@ private struct ReceiptBody: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("大类下一页，当前 \(parentPage.label)")
                     }
-                    actionButton("all", "all") { Text("收起").font(appFont(.subheadline)) }.buttonStyle(.plain)
+                    actionButton("all", "all") {
+                        Text("收起").font(appFont(.subheadline))
+                            .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: 62)
+                    }.buttonStyle(.plain)
                 }
                 .fixedSize()
                 .opacity(all ? 1 : 0)

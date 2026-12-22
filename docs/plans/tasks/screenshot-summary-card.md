@@ -1,6 +1,6 @@
 # 截图摘要卡片 R01–R07 实施文档
 
-状态：**已确认，R07、R01 已完成，R02–R06 实施中**（2026-12-21）。同日用户确认修改 R03，以下按「完成才保存」执行。[计划](../screenshot-summary-card.md) R01–R07 已确认。用户认可第一稿（`772ac59`），现按 [R01 探针](../../evidence/2026-12-21-probe-screenshot-summary-card.md)验证。
+状态：**已确认，R07、R01 已完成，R02–R06 已实施，待 PR #9 合并**（2026-12-21）。同日用户确认修改 R03，以下按「完成才保存」执行。[计划](../screenshot-summary-card.md) R01–R07 已确认。用户认可第一稿（`772ac59`），已按 [R01 探针](../../evidence/2026-12-21-probe-screenshot-summary-card.md)验证。
 
 ## 结果
 
@@ -29,6 +29,8 @@
 - Mac 跑 `bash ios-swift/ci/source-checks.sh && swift test --package-path ios-swift/Packages/BKCore`，Windows 跑 `bash ios-swift/ci/check-local.sh`。实际手机验证按用户要求在 Windows 做。模拟器由用户在 Mac 看。
 
 ## 输出
+
+R01 `ace2ebf`、R02 `d34f917`、R03 `0c82d75`、R04 `0ab42e8`、R05 `960cb93`。R06 和剩余真机验证项见 PR #9 与清单 Q。
 
 - 先交[设计稿](../../product/screenshot-summary-card.md)。R01 的结论放 `docs/evidence/`。R02–R05 按计划交设置、演示、交互式摘要、按笔通知、写回保护、三语文案和对应测试。
 - R06 同步 ADR 0024、0027、`docs/features/ios-swift-auto-bookkeeping/notifications.md`、`docs/product/screens.md`、`docs/guides/ios-swift-device-checklist.md`、索引、进度、待办。代码阶段逐条检查提交，首次推分支就开 PR，记明哪些未验。

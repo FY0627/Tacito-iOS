@@ -1,6 +1,6 @@
 # 截图摘要卡片与待分类提示方式
 
-状态：**已确认**（2026-12-18 起草，12-21 用户确认 R01–R07，先画设计稿让用户审核）。[实施文档](tasks/screenshot-summary-card.md)。原合并计划 `import-and-screenshot.md` 的 R02 拆到这里，旧编号的确认不沿用（见 `18daed4`）。依据[理解文档](../intent/import-and-screenshot.md)问题 2、F6–F10，界面 S10、S11，流程 L11。
+状态：**已确认，已实施，待 PR #9 合并**（2026-12-18 起草，12-21 用户确认 R01–R07，先画设计稿让用户审核）。[实施文档](tasks/screenshot-summary-card.md)。原合并计划 `import-and-screenshot.md` 的 R02 拆到这里，旧编号的确认不沿用（见 `18daed4`）。依据[理解文档](../intent/import-and-screenshot.md)问题 2、F6–F10，界面 S10、S11，流程 L11。
 
 ## 用户会看到什么
 
@@ -97,17 +97,17 @@ S10-A1 选择一种提示方式，S10-A2 在下方试用。三选一常驻，不
 
 ## 每一步的七问
 
-共 7 步，都服务于同一笔截图如何提示、选分类和保存，演示和真实卡片共用布局，保留一份计划。R07 已获认可，R01 按用户指定的模拟器验证通过。下表省略 `ios-swift/`、`Bookkeeping/` 和 `Packages/BKCore/Sources/` 等目录。
+共 7 步，都服务于同一笔截图如何提示、选分类和保存，演示和真实卡片共用布局，保留一份计划。R07 已获认可，R01 按用户指定的模拟器验证通过，R02–R06 已实施。下表省略 `ios-swift/`、`Bookkeeping/` 和 `Packages/BKCore/Sources/` 等目录。
 
 | R | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能不能同时做 |
 |---|---|---|---|---|---|---|---|
 | R07 | 已完成 | 无 | [第一稿](../product/screenshot-summary-card.md)及同名目录下的示意图，用户已认可 | 设置演示和真实卡片两处设计 | 用户认可选择、试用、收起和重试流程 | 用户审稿 | 可先画，R02、R03 等认可 |
 | R01 | 已完成 | R07 审核通过 | `Intents/RecordPaymentScreenshotIntent.swift`、新建 `docs/evidence/` 记录 | 试交互式摘要 | 写明显示、保存、收起、原文字输出四项结果和失败步骤 | 模拟器后再验真机付款页 | 技术验证排第一，未通过不继续开发 |
 | R02 | 已完成 | R01 通过、R07 认可 | `UI/Profile/NotificationSettingsView.swift`、`IslandPreview.swift`、`App/IngestNotifier.swift`、`App/AppSettingsBackup.swift`、`Localizable.xcstrings`、`BKModel/LiveCategoryPicker.swift`、`LiveCategoryPickerTests.swift` | 单选、旧值迁移、备份、岛和横幅演示 | 两类机型主菜单各三项，岛内两种演示对应所选模式，升级与恢复符合 R02 表 | LiveCategoryPickerTests、设置页切换、备份往返 | 与 R03、R04 顺序做 |
-| R03 | 已完成 | R02、R07、已完成的导入余额 R02 | `RecordPaymentScreenshotIntent.swift`、`NotificationSettingsView.swift`、新建 `UI/Snippet/CategorySnippetView.swift`、`BKBackend/LedgerBackend.swift` | 共用卡片、分开保存 | 真实选分类只改原流水，示例不改账，未知余额显示「—」 | BKBackend 余额用例、L11、示例前后查账 | 排在 R02 后 |
+| R03 | 已完成 | R02、R07、已完成的导入余额 R02 | `RecordPaymentScreenshotIntent.swift`、`NotificationSettingsView.swift`、`UI/Snippet/CategorySnippetView.swift`、`BKBackend/LedgerBackend+ScreenshotCard.swift` | 共用卡片、分开保存 | 真实选分类只改原流水，示例不改账，未知余额显示「—」 | BKBackend 余额用例、L11、示例前后查账 | 排在 R02 后 |
 | R04 | 已完成 | R03 | `App/IngestNotifier.swift`、`App/LiveCategoryActivity.swift`、`RecordPaymentScreenshotIntent.swift` | 按来源和选择只提示一次 | 符合 R04 表，失败不串到另一种提示 | 验收 1、3、4，LiveCategoryPickerTests | 同一分支顺序做 |
 | R05 | 已完成 | R03 | `LedgerBackend.swift`、`CategorySnippetView.swift` | 保存前核对原流水 | 删除、已分类、合并后三种旧卡均不写入，失败可重试 | BKBackend 三种旧卡用例和连续截图 | 排在 R04 后 |
-| R06 | 未开始 | R01–R05、R07 | ADR 0024、0027、`notifications.md`、`screens.md`、真机清单、STATUS、INDEX | 同步决定和验收 | S10、S11、L11 和实测一致 | 本机检查、PR 打包 | 最后做 |
+| R06 | 已完成 | R01–R05、R07 | ADR 0024、0027、`notifications.md`、`screens.md`、真机清单、STATUS、INDEX | 同步决定和验收 | S10、S11、L11 和实测一致 | 本机检查、PR 打包 | 最后做 |
 
 ## 验收
 

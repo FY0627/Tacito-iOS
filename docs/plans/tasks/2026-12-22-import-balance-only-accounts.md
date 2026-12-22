@@ -2,7 +2,7 @@
 
 状态：**已完成**（2026-12-22）。用户确认 [import-balance-only-accounts R01–R03](../2026-12-22-import-balance-only-accounts.md)，强调零余额有流水照常导入。
 
-R01 `6007d3c`，R02 `4570dbc`，R03 `1033abf`。分支实现和本机验证记录如下，尚未真机验收。
+R01 `6007d3c`，R02 `4570dbc`，R03 `1033abf`。同步主分支并更新旧测试（`a50d5cf`），[PR #13](https://github.com/FY0627/Tacito-iOS/pull/13) 打包通过，已合并（`5f6c286`）。尚未真机验收。
 
 ## 结果
 

@@ -4,7 +4,7 @@
 
 ## 想要的结果
 
-2026-12-22 用户改定：R03、R05 只按流水建账户和 R07 零笔禁用导入的限制，在没有流水但余额非零时被[导入只有余额的账户](../intent/import-balance-only-accounts.md)取代。原限制会漏掉资产和欠款。用户已定隐藏的不导、在 Tacito 删后重导就新建。见 [import-balance-only-accounts R01–R03](2026-12-22-import-balance-only-accounts.md)（提议中，尚未实施）。
+2026-12-22 用户改定：R03、R05 只按流水建账户和 R07 零笔禁用导入的限制，在没有流水但余额非零时被[导入只有余额的账户](../intent/import-balance-only-accounts.md)取代。原限制会漏掉资产和欠款。用户已定隐藏的不导、在 Tacito 删后重导就新建。见 [import-balance-only-accounts R01–R03](2026-12-22-import-balance-only-accounts.md)（已完成，PR #13 已合并）。
 
 新用户刚装 Tacito，在旧 App 里点导出，把导出的文件原样交给「我的 › 数据 › 导入数据」。App 认出是哪一家，告诉用户有几笔、从哪天到哪天、几个账户，点「导入」。导完列出没导的几笔，接着一页「整理账户」填尾号和现在的余额，可以跳过。导错了能撤销。
 

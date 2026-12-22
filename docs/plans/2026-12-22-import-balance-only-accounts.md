@@ -85,4 +85,4 @@
 
 ## 实施结果
 
-2026-12-22 分支完成 R01（`6007d3c`）、R02（`4570dbc`）和 R03（`1033abf`）。源码检查、BKCore 和三语目录编译通过。Xcode 26.6 原样编译限制及未测项见[实施文档](tasks/2026-12-22-import-balance-only-accounts.md)。尚未合并、发布。
+2026-12-22 分支完成 R01（`6007d3c`）、R02（`4570dbc`）和 R03（`1033abf`）。源码检查、BKCore 和三语目录编译通过。Xcode 26.6 原样编译限制及未测项见[实施文档](tasks/2026-12-22-import-balance-only-accounts.md)。同步 #11 和 #12 后的提交为 `a50d5cf`。[PR #13](https://github.com/FY0627/Tacito-iOS/pull/13) 打包通过，已合并（`5f6c286`），未发布。

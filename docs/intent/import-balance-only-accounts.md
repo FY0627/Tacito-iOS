@@ -1,6 +1,6 @@
 # 导入只有余额的账户
 
-状态：**已答完，写成了计划**（2026-12-22，[import-balance-only-accounts R01–R03](../plans/2026-12-22-import-balance-only-accounts.md)，提议中）。涉及[搬旧账 R03、R05、R07](../plans/other-apps-import-export.md)、[导入余额](../plans/import-balance.md)、[补回流水 R02、R03](../plans/2026-12-22-reimport-deleted-records.md)、[ADR 0032](../decisions/0032-ios-swift-other-apps-import-export.md)、[S5 和 L6](../product/screens.md)。
+状态：**已答完，写成了计划**（2026-12-22，[import-balance-only-accounts R01–R03](../plans/2026-12-22-import-balance-only-accounts.md)，已完成）。涉及[搬旧账 R03、R05、R07](../plans/other-apps-import-export.md)、[导入余额](../plans/import-balance.md)、[补回流水 R02、R03](../plans/2026-12-22-reimport-deleted-records.md)、[ADR 0032](../decisions/0032-ios-swift-other-apps-import-export.md)、[S5 和 L6](../product/screens.md)。
 
 ## 想要什么
 
@@ -12,7 +12,7 @@
 
 假设一张储蓄卡只有期初余额 500 元，另一张信用卡只有欠款 80 元。两张都略过会少算净资产 420 元。两张都建，收支统计仍应为零。
 
-2026-12-22 用户改定上述规则，取代搬旧账 R03、R05 的「只建流水里用到的账户」、R07 和补回流水 R02 的「零笔不能导」以及补回流水 R03 的「只有余额变更不建账户」中涉及非零余额账户的部分。旧计划保持已完成。现有代码仍按旧规则运行。
+2026-12-22 用户改定上述规则，取代搬旧账 R03、R05 的「只建流水里用到的账户」、R07 和补回流水 R02 的「零笔不能导」以及补回流水 R03 的「只有余额变更不建账户」中涉及非零余额账户的部分。旧计划保持已完成。构建 401 仍按旧规则运行，PR #13 已将新规则合入 ios-swift。
 
 ## 查到的事实
 

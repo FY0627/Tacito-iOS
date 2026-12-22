@@ -1,5 +1,9 @@
 # 进度
 
+## 2026-12-22：PR #11、#12、#13 已依次合并
+
+- [银行卡导入复现 #11](https://github.com/FY0627/Tacito-iOS/pull/11)（233c40a）、[11 条翻译 #12](https://github.com/FY0627/Tacito-iOS/pull/12)（cefdd01）、[import-balance-only-accounts R01–R03 #13](https://github.com/FY0627/Tacito-iOS/pull/13)（5f6c286）均在合并前检查通过，远端分支已删除。最终 Mac 源码检查通过，BKCore 697 项，690 通过、7 项缺样本跳过，翻译目录 1,013 条重新生成无差异。未发 TestFlight，未测真机、排版和性能。下一步等用户决定发版，再查 K11–K17。本次收尾仅改文档，未重跑测试。
+
 ## 2026-12-22：import-balance-only-accounts R01–R03 同步主分支，PR #12 已合并
 
 - [PR #12](https://github.com/FY0627/Tacito-iOS/pull/12) 检查通过、合并（cefdd01）并删分支。#13 合入 #11 和 #12，复用原测试文件区分只有账户资料的甲卡与余额 200 元的乙卡，保留千万记账、钱迹两组删后重导测试。源码检查通过，BKCore 697 项，7 项缺样本跳过，0 失败。翻译表重新生成 1,013 条完全一致，未测真机、排版和性能。下一步等 #13 检查通过后合并。

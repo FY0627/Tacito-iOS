@@ -25,13 +25,13 @@ R01 `6007d3c`，R02 `4570dbc`，R03 `1033abf`。分支实现和本机验证记�
 - BKBackendTests 下 QianwanReaderTests.swift、OtherAppImportTests.swift、OtherAppInspectTests.swift、OtherAppRecoveryTests.swift。
 - Bookkeeping/UI/Profile 下 DataImportView.swift、OtherAppImportViews.swift，Localization/translations.py 和 Bookkeeping/Localizable.xcstrings。
 - docs 下 INDEX.md、product/screens.md、guides/ios-swift-device-checklist.md、decisions/0032-ios-swift-other-apps-import-export.md、progress/STATUS.md、progress/TODO.md、本计划和本实施文档。
-- 保持钱迹、正常流水和旧账勾选规则。只用虚构数据。PR #11 和 #12 未合并，独立覆盖乙卡的新预期，保留目录中的原译文。
+- 保持钱迹、正常流水和旧账勾选规则。只用虚构数据。已同步 PR #11 和 #12。保留两家的重导测试，乙卡只有 200 元余额变更时按新规则建卡。
 
 ## 输出
 
 每步先写断言再改代码，核对后分别提交，补齐验收记录。Mac 跑源码检查与原生 BKCore，三语目录另核对键和占位符。推分支开 PR。
 
-**2026-12-22 实测**：源码检查通过。BKCore 695 项，688 通过，7 项缺外部样本跳过，0 失败。输入为虚构的千万记账数据库，收入和支出各 20 元，两笔均在且结余为零。原 1,011 条译文逐键不变，新增 2 条，三语目录编译通过。两份源表在临时目录合并后重生成的文件与当前目录逐字节一致。
+**2026-12-22 实测**：源码检查通过。合入主分支后 BKCore 697 项，690 通过，7 项缺外部样本跳过，0 失败。输入为虚构的千万记账数据库，收入和支出各 20 元，两笔均在且结余为零。原 1,011 条译文逐键不变，新增 2 条，三语目录编译通过。合入 #12 后，直接从源表重新生成的 1,013 条与目录逐字节一致。
 
 Xcode 26.6 原样编译在已有的 ScreenshotReader.swift:53 报错。仓库外的副本仅明确 Self.iconApp 并拆开 ScreenTemplateEditorView 的截图框表达式后，未签名 Debug App 和两个扩展编译通过，导入相关文件与本分支逐字节一致。两处临时修改未提交。未验证签名打包、真机 K15–K17、排版和性能。
 

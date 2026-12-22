@@ -139,6 +139,99 @@ final class OtherAppInspectTests: XCTestCase {
         }
     }
 
+    // 同一份千万记账账本。甲卡只有收入，乙卡只接收微信转账，银行卡都没有消费。
+    private func cardFile(withCardEntries: Bool, extraPayment: Bool = false) throws -> Data {
+        var sql = """
+        INSERT INTO AccountNames (account, type, money) VALUES ('微信', NULL, 0), ('甲卡', 'bank', 100), ('乙卡', 'bank', 200);
+        INSERT INTO BillRecord (id, account, money, categoryName, type, isDelete, transactionTimestamp) VALUES
+        (1, '微信', 10, '餐饮', 1, 0, \(QianwanReaderTests.ms(1))),
+        (2, '乙卡', 200, '余额变更', 3, 0, \(QianwanReaderTests.ms(2)));
+        """
+        if withCardEntries {
+            sql += QianwanReaderTests.bills([
+                (3, "甲卡", "100", "", "工资", 2, 0, 3, "NULL", "NULL"),
+                (4, "微信", "-20", "", "转账", 3, 0, 4, "NULL", "NULL"),
+                (5, "乙卡", "20", "", "转账", 3, 0, 4, "NULL", "NULL"),
+            ])
+        }
+        if extraPayment {
+            sql += QianwanReaderTests.bills([(6, "微信", "8", "", "餐饮", 1, 0, 5, "NULL", "NULL")])
+        }
+        return try OtherAppFixtures.qianwan(folder.appendingPathComponent("cards.db"), sql)
+    }
+
+    func testOnlyBalanceOrOnlyAccountDetailsAlongsideWeChat() async throws {
+        let backend = try LedgerBackend.inMemory(clock: { QianwanReaderTests.importedAt })
+        let file = try cardFile(withCardEntries: false)
+        let preview = try otherApp(try await backend.inspectImport(file, currency: .cny))
+        XCTAssertEqual(preview.summary.newAccounts.map(\.name), ["微信", "乙卡"])
+        XCTAssertEqual(preview.accounts, 2)
+        let result = try await backend.importSelection(preview, checked: [], recovering: [], currency: .cny)
+        XCTAssertEqual(result.newAccounts.map(\.name), ["微信", "乙卡"])
+        XCTAssertEqual(result.newAccounts.map(\.balanceMinor), [-1000, 20_000])
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertTrue(result.skipped.isEmpty)
+        let accounts = try await backend.accounts()
+        XCTAssertEqual(Set(accounts.map(\.name)), ["微信", "乙卡"], "甲卡只有账户资料，乙卡有非零余额变更")
+    }
+
+    func testQianwanReimportAfterDeletingCardsAndRecords() async throws {
+        try await checkCardReimport(file: cardFile(withCardEntries: true),
+                                    later: cardFile(withCardEntries: true, extraPayment: true),
+                                    incomeBalance: 10_000, transferBalance: 22_000)
+    }
+
+    func testQianjiReimportAfterDeletingCardsAndRecords() async throws {
+        func file(extraPayment: Bool) -> Data {
+            var rows = [
+                ["ID": "1", "时间": "2026-11-01 09:00:00", "类型": "支出", "金额": "10", "账户1": "微信"],
+                ["ID": "3", "时间": "2026-11-01 11:00:00", "类型": "收入", "金额": "100", "账户1": "甲卡"],
+                ["ID": "4", "时间": "2026-11-01 12:00:00", "类型": "转账", "金额": "20", "账户1": "微信", "账户2": "乙卡"],
+            ]
+            if extraPayment {
+                rows.append(["ID": "6", "时间": "2026-11-01 13:00:00", "类型": "支出", "金额": "8", "账户1": "微信"])
+            }
+            let sheet = [OtherAppFixtures.qianjiExportHeader] + rows.map { OtherAppFixtures.qianjiRow($0) }
+            return OtherAppFixtures.xlsx([(name: "账单", rows: sheet)])
+        }
+        try await checkCardReimport(file: file(extraPayment: false), later: file(extraPayment: true),
+                                    incomeBalance: nil, transferBalance: nil)
+    }
+
+    private func checkCardReimport(file: Data, later: Data, incomeBalance: Int64?, transferBalance: Int64?) async throws {
+        let backend = try LedgerBackend.inMemory(clock: { QianwanReaderTests.importedAt })
+        let first = try otherApp(try await backend.inspectImport(file, currency: .cny))
+        let original = try await backend.importSelection(first, checked: [], recovering: [], currency: .cny)
+        XCTAssertEqual(Set(original.newAccounts.map(\.name)), ["微信", "甲卡", "乙卡"])
+        XCTAssertEqual(original.newAccounts.first { $0.name == "甲卡" }?.balanceMinor, incomeBalance)
+        XCTAssertEqual(original.newAccounts.first { $0.name == "乙卡" }?.balanceMinor, transferBalance)
+        for account in original.newAccounts { try await backend.deleteAccount(id: account.id) }
+        for row in try await backend.records() { try await backend.deleteRecord(id: row.record.id) }
+
+        let same = try otherApp(try await backend.inspectImport(file, currency: .cny))
+        XCTAssertEqual(same.summary.imported, 0)
+        XCTAssertTrue(same.summary.newAccounts.isEmpty)
+        XCTAssertEqual(same.recoverable.count, 3)
+
+        let preview = try otherApp(try await backend.inspectImport(later, currency: .cny))
+        XCTAssertEqual(preview.summary.newAccounts.map(\.name), ["微信"])
+        let added = try await backend.importSelection(preview, checked: [], recovering: [], currency: .cny)
+        XCTAssertEqual(added.imported, 1)
+        let accounts = try await backend.accounts()
+        XCTAssertEqual(accounts.map(\.name), ["微信"])
+
+        let again = try otherApp(try await backend.inspectImport(later, currency: .cny))
+        let restored = try await backend.importSelection(again, checked: [], recovering: again.selectableRecovery, currency: .cny)
+        XCTAssertEqual(restored.recovered, 3)
+        XCTAssertEqual(Set(restored.newAccounts.map(\.name)), ["甲卡", "乙卡"])
+        XCTAssertEqual(restored.newAccounts.first { $0.name == "甲卡" }?.balanceMinor, incomeBalance)
+        XCTAssertEqual(restored.newAccounts.first { $0.name == "乙卡" }?.balanceMinor, transferBalance)
+        let active = try await backend.accounts()
+        XCTAssertEqual(active.count, 3)
+        let rows = try await backend.records()
+        XCTAssertEqual(rows.count, 5, "两笔微信消费、一笔收入、转账两边各一笔")
+    }
+
     func testSameBankCardsWithoutTailAreBothCreated() async throws {
         let backend = try makeBackend()
         let entries = ["招商银行储蓄卡", "招商银行工资卡"].enumerated().map { index, name in
@@ -165,24 +258,6 @@ extension OtherAppInspectTests {
         ('未来', 10, '余额变更', 3, 0, 4102444800000), ('储蓄', 7, '余额变更', 3, 0, 4102444800000);
         \(extra)
         """)
-    }
-
-    func testOnlyBalanceOrOnlyAccountDetailsAlongsideWeChat() async throws {
-        let backend = try makeBackend()
-        let url = folder.appendingPathComponent("cards.db")
-        let sql = """
-        INSERT INTO AccountNames (account, type, money) VALUES ('甲卡', 'bank', 100), ('乙卡', 'bank', 200);
-        INSERT INTO BillRecord (account, money, categoryName, type, isDelete, transactionTimestamp) VALUES
-        ('微信', 10, '餐饮', 1, 0, 1), ('乙卡', 200, '余额变更', 3, 0, 2);
-        """
-        let file = try OtherAppFixtures.qianwan(url, sql)
-        let preview = try otherApp(try await backend.inspectImport(file, currency: .cny))
-        XCTAssertEqual(preview.accounts, 2)
-        let result = try await backend.importSelection(preview, checked: [], recovering: [], currency: .cny)
-        XCTAssertEqual(result.newAccounts.map(\.name), ["微信", "乙卡"])
-        XCTAssertEqual(result.newAccounts.map(\.balanceMinor), [-1000, 20_000])
-        XCTAssertEqual(result.imported, 1)
-        XCTAssertTrue(result.skipped.isEmpty)
     }
 
     func testBalanceOnlyPreviewImportAndBackup() async throws {

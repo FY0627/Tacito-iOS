@@ -788,6 +788,20 @@ t("按%@扣约 %@", "以%@扣約 %@", "Charged in %@: ≈ %@")
 t("按%@扣（还没有汇率）", "以%@扣（還沒有匯率）", "Charged in %@ (no rate yet)")
 t("%@余额不足，%@", "%@餘額不足，%@", "Not enough %@, %@")
 
+# MARK: 待分类提示和截图摘要卡片
+
+t("待分类提示方式", "待分類提示方式", "Categorization Prompt")
+t("灵动岛模式", "動態島模式", "Dynamic Island Mode")
+t("摘要卡片", "摘要卡片", "Summary Card")
+t("付款摘要", "付款摘要", "Payment Summary")
+t("账户余额", "帳戶餘額", "Balance")
+t("选择付款分类", "選擇付款分類", "Choose Payment Category")
+t("本次选择", "本次選擇", "Current Selection")
+t("选项", "選項", "Option")
+t("收起", "收起", "Collapse")
+t("大类下一页，当前 %@", "下一頁大類，目前 %@", "Next category page, currently %@")
+t("小类下一页，当前 %@", "下一頁小類，目前 %@", "Next subcategory page, currently %@")
+
 # MARK: 灵动岛选分类（ADR 0024）
 
 t("灵动岛", "動態島", "Dynamic Island")

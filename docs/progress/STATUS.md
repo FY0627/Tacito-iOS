@@ -1,5 +1,10 @@
 # 进度
 
+## 2026-12-22：发 TestFlight 构建 401
+
+- 用户叫发的，[工作流 #40](https://github.com/FY0627/Tacito-iOS/actions/runs/50964745725)成功，`testflight/401` 指向 `a24d66a`，用户已装上。本次提交补 [CHANGELOG](../../CHANGELOG.md)、清单构建号和待办。
+- 发的这个提交在 Windows 上跑过本机检查：652 项 0 失败，1 项没给通知重放数据而跳过；真实截图样本 94 笔直接记对 88。没跑截图检查，真机 P、Q、U 没查。下一步用户测利息收入和旧账熟店，官网更新日志等用户说了再改。
+
 ## 2026-12-22：截图摘要卡片 PR #9 合并
 
 - 用户同意后合并 [PR #9](https://github.com/FY0627/Tacito-iOS/pull/9)（`3abec33`），合并前复查打包检查通过，远端分支已删。同步[待办](TODO.md)、计划、实施文档和索引的状态，待办补上「发 TestFlight」，[真机清单](../guides/ios-swift-device-checklist.md)补上利息收入 U1–U4。

@@ -1,5 +1,9 @@
 # 进度
 
+## 2026-12-22：补回流水 PR #10 已合并，更新待办
+
+- [PR #10](https://github.com/FY0627/Tacito-iOS/pull/10) 已合进 ios-swift（`a03b9c4`）。[待办](TODO.md)里补齐 11 条翻译表文案和构建 401 真机复核可以同时做。401 不含补回流水，K11–K14 等用户决定发新版并装上后再测。本次只改文档，未跑本机检查。
+
 ## 2026-12-22：reimport-deleted-records R01–R04 分支实现完成
 
 - [计划](../plans/2026-12-22-reimport-deleted-records.md)、[实施文档](../plans/tasks/2026-12-22-reimport-deleted-records.md)。`5ecbe31` 识别来源和备份兼容，`6f2d26b` 预览，`36259d1` 补回与撤销，`7ea93be` 原入口勾选。Mac 源码检查通过，BKCore 679 项通过、7 项缺本机样本跳过。Xcode 26.6 编译限制见下条，未查签名打包、真机 K11–K14、排版及性能。下一步 PR 检查通过后等用户决定是否合并。

@@ -2,19 +2,21 @@
 
 ## 先后顺序（2026-12-22 核对）
 
-按课程第 7 课排：先看要等谁、改哪些文件，再定 P0、P1。P0 是做完能让别的事开工的。导入余额 12-21 做完合并（PR #6），旧账熟店分类 12-21 做完合并（PR #5），英文短信余额 12-21 修好合并（PR #7），利息收入 12-21 做完合并（PR #8），截图摘要卡片 12-22 做完合并（PR #9），都从表里去掉。构建 401 12-22 已发。做完一件或计划改了依赖，回来改这张表。
+按课程第 7 课排：先看要等谁、改哪些文件，再定 P0、P1。P0 是做完能让别的事开工的。导入余额 12-21 做完合并（PR #6），旧账熟店分类 12-21 做完合并（PR #5），英文短信余额 12-21 修好合并（PR #7），利息收入 12-21 做完合并（PR #8），截图摘要卡片 12-22 做完合并（PR #9）。构建 401 发布后，补回流水也已合并（[PR #10](https://github.com/FY0627/Tacito-iOS/pull/10)）。做完一件或计划改了依赖，回来改这张表。
 
 **可以同时做**（一件一个对话，各用自己的分支和 worktree）
 
-暂无。
+| 优先 | 事 | 主要文件 | 等什么 |
+|---|---|---|---|
+| P1 | 补齐翻译表里漏掉的 11 条已有文案 | `Localization/translations.py`、`Bookkeeping/Localizable.xcstrings` | 无。PR #10 已合并。按目录现有译文补表，重新生成后核对「付款摘要」「本次选择」等 11 条都还在，译文不变。 |
+| P1 | 构建 401 真机复核 | [真机清单](../guides/ios-swift-device-checklist.md) | 已装好，用户自己测。利息收入 U1–U4、旧账熟店 P1–P6、摘要卡片 Q1–Q4 的真机部分、关于页版本显示和开发入口 I4。 |
 
-**要等别的做完**（合并、验收和待定事项）
+**要等别的做完**（发布、验收和待定事项）
 
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
-| P1 | 补齐翻译表里漏掉的 11 条已有文案 | `Localization/translations.py`、`Bookkeeping/Localizable.xcstrings` | 等补回流水分支合并，同改这两个文件。直接重新生成目录会漏掉「付款摘要」「本次选择」等。本次保留目录原值，未改这些文案。 |
-| P1 | [reimport-deleted-records](../plans/2026-12-22-reimport-deleted-records.md) 合并和真机验收 | [真机清单 K11–K14](../guides/ios-swift-device-checklist.md) | 分支实现 R01–R04，等 PR 检查和用户同意合并。含改动的构建再查界面，与其他手机复核错开。 |
-| P1 | 真机复核 | [真机清单](../guides/ios-swift-device-checklist.md) | 用户自己测（12-22 定），构建 401 已装上。旧账熟店 P1–P6、摘要卡片 Q1–Q4 的真机部分、利息收入 U1–U4，还有旧清单里没测的 I4。 |
+| P1 | 发含补回流水的 TestFlight 构建 | [CHANGELOG](../../CHANGELOG.md)、[真机清单](../guides/ios-swift-device-checklist.md) | 等用户决定发布时间。构建 401 不含 PR #10。 |
+| P1 | [补回流水](../plans/2026-12-22-reimport-deleted-records.md)真机验收 | [真机清单 K11–K14](../guides/ios-swift-device-checklist.md) | 等装上含 PR #10 的构建，与其他手机复核错开。核对勾选、去重、撤销和三语排版。 |
 | 暂缓 | [无岛机型取消实时活动提醒](../decisions/0024-ios-swift-dynamic-island-category-picker.md#无岛机型取消实时活动提醒2026-12-22) | `CategorySnippetView.swift`、`IngestNotifier.swift`、`LiveCategoryActivity.swift` | 12-22 用户只要求记录，暂不改代码。实施前确认已选实时活动的旧设置如何迁移。 |
 | 待定 | 漏记账 | [理解文档](../intent/missed-records-and-interest.md)问题 10、11 | 等用户决定是否先按余额差额补一笔、余额手填还是截图、微信和支付宝表格补漏是否后做。可独立讨论。 |
 

@@ -22,13 +22,18 @@ extension LedgerBackend {
     }
 
     /// 只接受单笔待分类消费。在同一写事务内复核，过期卡片不能覆盖新选择。
-    public func confirmCardCategory(for original: LedgerRecord, categoryID: String) async throws -> Bool {
+    public func confirmCardCategory(for snapshot: RecordDetail, categoryID: String) async throws -> Bool {
+        let original = snapshot.row.record
+        let sources = Set(snapshot.evidence.map(\.ingestID))
         let now = clock()
         return try await database.write { db in
             guard let current = try RecordDAO.find(db, id: original.id), current == original,
                   current.categoryID == nil, current.orderGroupID == nil, current.transferGroupID == nil,
                   current.status == .posted, current.kind == .purchase, current.direction == .outflow
             else { return false }
+            // 合并有时只追加证据，流水字段完全没变。读写在同一个事务内。
+            let latest = try RecordDAO.evidence(db, recordID: current.id)
+            guard Set(latest.map(\.ingestID)) == sources else { return false }
             let tree = CategoryTree(try CategoryDAO.all(db))
             guard tree.nodes(.expense).contains(where: { node in
                 !node.category.locked && (node.id == categoryID || node.children.contains { $0.id == categoryID && !$0.locked })

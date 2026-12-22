@@ -43,26 +43,38 @@ struct RecordPaymentScreenshotIntent: LiveActivityIntent {
     init() {}
 
     /// 仅在真实截图动作完成入账后调用。每次确认使用独立选择，不在刷新时重复识别或写账。
-    @MainActor private func presentCard(_ row: RecordRow, picker: LiveCategoryPicker, balance: String?,
+    @MainActor private func presentCard(_ snapshot: RecordDetail, picker: LiveCategoryPicker, balance: String?,
                                         backend: LedgerBackend) async throws -> Bool {
         let token = UUID().uuidString
-        let draft = ReceiptDraft(row: row, picker: picker, balance: balance)
+        let draft = ReceiptDraft(row: snapshot.row, picker: picker, balance: balance)
         ReceiptDraft.sessions[token] = draft
         defer { ReceiptDraft.sessions.removeValue(forKey: token) }
-        let start = ContinuousClock.now
-        do {
-            try await requestConfirmation(
-                actionName: .custom(acceptLabel: "完成", acceptAlternatives: [], denyLabel: "取消", denyAlternatives: []),
-                showDialogAsPrompt: false,
-                snippetIntent: ReceiptSnippet(token)
-            )
-        } catch {
-            return DiagnosticDelivery.cardWasShown(elapsed: start.duration(to: .now))
+        var retry = false
+        while true {
+            let start = ContinuousClock.now
+            do {
+                try await requestConfirmation(
+                    actionName: retry
+                        ? .custom(acceptLabel: "重试", acceptAlternatives: [], denyLabel: "取消", denyAlternatives: [])
+                        : .custom(acceptLabel: "完成", acceptAlternatives: [], denyLabel: "取消", denyAlternatives: []),
+                    showDialogAsPrompt: false,
+                    snippetIntent: ReceiptSnippet(token)
+                )
+            } catch {
+                return retry || DiagnosticDelivery.cardWasShown(elapsed: start.duration(to: .now))
+            }
+            guard let option = draft.choice else { return true }
+            do {
+                if try await backend.confirmCardCategory(for: snapshot, categoryID: option) {
+                    NotificationCenter.default.post(name: .ledgerDidChange, object: nil)
+                }
+                return true
+            } catch {
+                // 仅在写事务失败时再次请求确认，不重新识别、不重新入账。过期卡片直接收起。
+                if Task.isCancelled { return true }
+                retry = true
+            }
         }
-        if let option = draft.choice, try await backend.confirmCardCategory(for: row.record, categoryID: option) {
-            NotificationCenter.default.post(name: .ledgerDidChange, object: nil)
-        }
-        return true
     }
 
     private func tryCard(_ result: IngestResult, backend: LedgerBackend) async throws -> Bool {
@@ -78,7 +90,7 @@ struct RecordPaymentScreenshotIntent: LiveActivityIntent {
         else { return false }
         let summary = try? await backend.receiptBalance(accountID: row.record.accountID)
         let balance = summary.flatMap { $0.ledgerDerivedMinor == nil ? nil : $0.cardText }
-        return try await presentCard(row, picker: LiveCategoryActivity.makePicker(suggestions),
+        return try await presentCard(detail, picker: LiveCategoryActivity.makePicker(suggestions),
                                      balance: balance, backend: backend)
     }
 

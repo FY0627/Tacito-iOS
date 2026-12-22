@@ -1,5 +1,9 @@
 # 进度
 
+## 2026-12-22：import-balance-only-accounts R01–R03 提议中
+
+- [理解文档](../intent/import-balance-only-accounts.md)已答完。只有余额的账户，原软件隐藏的不导，在 Tacito 删掉后重导仍符合条件就新建。[import-balance-only-accounts R01–R03](../plans/2026-12-22-import-balance-only-accounts.md) 分原文件识别、校准和重导、零笔提交三步。同步旧计划、索引和[待办](TODO.md)，PR #11、#12 仍待合并。仅改 Markdown，未跑本机检查。下一步等用户确认 R01–R03 后写实施文档。
+
 ## 2026-12-22：导入只有余额的账户（等回答）
 
 - 用户指定无流水且余额非零就导入，零余额空账户跳过。已在[理解文档](../intent/import-balance-only-accounts.md)写明取代的旧规则和零笔提交条件。等确认隐藏和已删账户的处理，再写计划。只改 Markdown，未跑本机检查。

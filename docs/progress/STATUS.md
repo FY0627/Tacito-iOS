@@ -1,5 +1,9 @@
 # 进度
 
+## 2026-12-22：import-balance-only-accounts R02 试导、新建账户和重导
+
+- 接续 R01（6007d3c）。先复现余额未建卡，再让试导和正式导入共用账户匹配及校准，核对零余额有流水、隐藏、删后新 ID、备份、撤销和失败回滚。源码检查通过，导入与备份等 79 项，5 项缺样本跳过，0 失败。新增用例集中在 OtherAppInspectTests，通过虚构文件走完整导入入口。下一步 R03 接界面。
+
 ## 2026-12-22：import-balance-only-accounts R01 识别原文件中的仅余额账户
 
 - 用户确认[计划](../plans/2026-12-22-import-balance-only-accounts.md)和零余额有记录照常导入，已写[实施文档](../plans/tasks/2026-12-22-import-balance-only-accounts.md)。从完整未删行识别余额变更、隐藏和时间。先复现空金额和非数字误算部分余额，修后源码检查和 QianwanReaderTests 12 项通过。尚未接入导入和界面，下一步 R02。

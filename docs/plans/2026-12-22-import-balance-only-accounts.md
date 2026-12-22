@@ -43,7 +43,7 @@
 | 步骤 | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能否同时做 |
 |---|---|---|---|---|---|---|---|
 | R01 | 已完成 | 用户确认本计划 | `QianwanReader.swift`、`ForeignLedger.swift`、`QianwanReaderTests.swift` | 原文件按名分组，识别隐藏、仅余额和未知金额 | 验收 1–3 的候选与金额逐项相符 | QianwanReaderTests | 可与不碰这些文件的翻译补齐并行。R02 等本步 |
-| R02 | 未开始 | R01 | `OtherAppImport.swift`、`LedgerBackend+OtherApps.swift`、`OtherAppImportTests.swift`、`OtherAppInspectTests.swift`、`OtherAppRecoveryTests.swift` | 统一试导、建账户、计数，覆盖重导和撤销 | 验收 1–7 的账户、校准、流水和统计相符 | 上述三个测试类、BackupImportTests | 与 PR #11 同改导入测试，错开修改。R03 等本步 |
+| R02 | 已完成 | R01 | `OtherAppImport.swift`、`LedgerBackend+OtherApps.swift`、`OtherAppInspectTests.swift` | 统一试导、建账户、计数，覆盖重导和撤销 | 验收 1–7 的账户、校准、流水和统计相符 | OtherAppInspectTests、OtherAppImportTests、OtherAppRecoveryTests、BackupImportTests | 与 PR #11 同改导入测试，错开修改。R03 等本步 |
 | R03 | 未开始 | R02 | `DataImportView.swift`、`OtherAppImportViews.swift`、`Localization/translations.py`、`Bookkeeping/Localizable.xcstrings`、`docs/product/screens.md`、`docs/guides/ios-swift-device-checklist.md`、`docs/decisions/0032-ios-swift-other-apps-import-export.md`、`docs/INDEX.md`、`docs/progress/TODO.md`、本计划 | 接通提交、显示新增账户数和整理标题，更新 S5、L6、清单 | 验收 8–9 能按状态表逐项检查，按钮与试导一致 | 源码检查、BKCore、iOS Swift Build、拟增 K15–K17 | 和 PR #12 的翻译源表、其他导入页改动错开。真机不并用 |
 
 ## 验收

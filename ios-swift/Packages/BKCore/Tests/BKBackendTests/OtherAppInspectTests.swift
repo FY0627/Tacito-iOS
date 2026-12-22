@@ -150,3 +150,179 @@ final class OtherAppInspectTests: XCTestCase {
         XCTAssertEqual(accounts.filter { $0.bankID == "cmb" }.count, 1, "第二张先不填银行：不然两张都没尾号算重复，卡片信息里改不了")
     }
 }
+
+extension OtherAppInspectTests {
+    // 只有余额变更的账户从 .db 读取，不能用筛选后的 entries 反推。
+    private func balanceFile(_ extra: String = "") throws -> Data {
+        try OtherAppFixtures.qianwan(folder.appendingPathComponent("balances.db"), """
+        INSERT INTO AccountNames (account, type, isNeedHidden) VALUES
+        ('储蓄', 'bank', 0), ('欠款', 'credit', NULL), ('隐藏', 'bank', 1), ('只有资料', 'bank', 0);
+        INSERT INTO BillRecord (account, money, categoryName, type, isDelete, transactionTimestamp) VALUES
+        (' 储蓄 ', 600, '余额变更', 3, 0, 1), ('储蓄', -100, '余额变更', 3, 0, 2),
+        ('欠款', -80, '余额变更', 3, 0, 1), ('隐藏', 30, '余额变更', 3, 0, 1),
+        ('零', 0, '余额变更', 3, 0, 1), ('相抵', 1, '余额变更', 3, 0, 1),
+        ('相抵', -1, '余额变更', 3, 0, 2), ('已删', 9, '余额变更', 3, 1, 1),
+        ('未来', 10, '余额变更', 3, 0, 4102444800000), ('储蓄', 7, '余额变更', 3, 0, 4102444800000);
+        \(extra)
+        """)
+    }
+
+    func testOnlyBalanceOrOnlyAccountDetailsAlongsideWeChat() async throws {
+        let backend = try makeBackend()
+        let url = folder.appendingPathComponent("cards.db")
+        let sql = """
+        INSERT INTO AccountNames (account, type, money) VALUES ('甲卡', 'bank', 100), ('乙卡', 'bank', 200);
+        INSERT INTO BillRecord (account, money, categoryName, type, isDelete, transactionTimestamp) VALUES
+        ('微信', 10, '餐饮', 1, 0, 1), ('乙卡', 200, '余额变更', 3, 0, 2);
+        """
+        let file = try OtherAppFixtures.qianwan(url, sql)
+        let preview = try otherApp(try await backend.inspectImport(file, currency: .cny))
+        XCTAssertEqual(preview.accounts, 2)
+        let result = try await backend.importSelection(preview, checked: [], recovering: [], currency: .cny)
+        XCTAssertEqual(result.newAccounts.map(\.name), ["微信", "乙卡"])
+        XCTAssertEqual(result.newAccounts.map(\.balanceMinor), [-1000, 20_000])
+        XCTAssertEqual(result.imported, 1)
+        XCTAssertTrue(result.skipped.isEmpty)
+    }
+
+    func testBalanceOnlyPreviewImportAndBackup() async throws {
+        let backend = try makeBackend()
+        let file = try balanceFile()
+        let preview = try otherApp(try await backend.inspectImport(file, currency: .cny))
+        XCTAssertEqual(preview.accounts, 2)
+        XCTAssertTrue(preview.summary.canImport)
+        XCTAssertEqual(preview.summary.newAccounts.map(\.name), ["储蓄", "欠款"])
+        XCTAssertEqual(preview.summary.newAccounts.map(\.balanceMinor), [50_000, -8_000])
+        XCTAssertEqual(preview.summary.skipped.filter { $0.account == "储蓄" }.map(\.amountMinor), [700])
+        let before = try await backend.accounts()
+        XCTAssertTrue(before.isEmpty)
+        let snapshot = folder.appendingPathComponent("before.db")
+        try await backend.saveDatabaseCopy(to: snapshot)
+        let result = try await backend.importSelection(preview, checked: [], recovering: [], currency: .cny)
+        XCTAssertEqual(result.newAccounts.map(\.cardType), [.debit, .credit])
+        XCTAssertEqual(result.skipped, preview.summary.skipped)
+        XCTAssertEqual([result.imported, result.recovered, result.alreadyImported, result.newCategories], [0, 0, 0, 0])
+        let counts = try await backend.database.read { db in
+            try ["records", "ingests", "record_evidence"].map { try db.scalarInt("SELECT COUNT(*) FROM " + $0) }
+        }
+        XCTAssertEqual(counts, [0, 0, 0])
+        let zip = folder.appendingPathComponent("saved.zip")
+        _ = try await backend.exportData(to: zip)
+        let restored = try makeBackend()
+        _ = try await restored.importBackup(archive: Data(contentsOf: zip), mode: .replace, keepFaceImage: { _ in true })
+        for book in [backend, restored] {
+            let balances = try await book.balanceSummaries()
+            XCTAssertEqual(balances.values.compactMap { $0.items.first?.ledgerDerivedMinor }.sorted(), [-8_000, 50_000])
+            let again = try otherApp(try await book.inspectImport(file, currency: .cny))
+            XCTAssertTrue(again.summary.newAccounts.isEmpty)
+            XCTAssertFalse(again.summary.canImport)
+        }
+        _ = try await backend.importDatabase(at: snapshot, mode: .replace, keepFaceImage: { _ in true })
+        let undone = try await backend.accounts()
+        XCTAssertTrue(undone.isEmpty)
+    }
+
+    func testZeroBalanceWithRecordsStillImportsAndRequiresSelectionAfterDeletion() async throws {
+        let backend = try makeBackend()
+        let file = try balanceFile("""
+        INSERT INTO BillRecord (account, money, categoryName, type, isDelete, transactionTimestamp) VALUES
+        ('有记录', 20, '工资', 2, 0, 1000), ('有记录', 20, '餐饮', 1, 0, 2000),
+        ('有调整', 200, '余额变更', 3, 0, 1), ('有调整', 10, '餐饮', 1, 0, 3000);
+        """)
+        let preview = try otherApp(try await backend.inspectImport(file, currency: .cny))
+        XCTAssertEqual(preview.accounts, 4)
+        let first = try await backend.importSelection(preview, checked: [], recovering: [], currency: .cny)
+        XCTAssertEqual(first.imported, 3)
+        XCTAssertEqual(first.newAccounts.first { $0.name == "有记录" }?.balanceMinor, 0)
+        XCTAssertEqual(first.skipped.filter { $0.account == "有调整" }.count, 1)
+        let zero = try XCTUnwrap(first.newAccounts.first { $0.name == "有记录" })
+        let rows = try await backend.records()
+        XCTAssertEqual(rows.filter { $0.record.accountID == zero.id }.count, 2)
+        for item in first.newAccounts { try await backend.deleteAccount(id: item.id) }
+        for row in rows { try await backend.deleteRecord(id: row.record.id) }
+        let again = try otherApp(try await backend.inspectImport(file, currency: .cny))
+        XCTAssertEqual(again.recoverable.count, 3)
+        XCTAssertEqual(again.summary.newAccounts.map(\.name), ["储蓄", "欠款"])
+        let all = try await backend.previewSelection(again, checked: [], recovering: again.selectableRecovery, currency: .cny)
+        XCTAssertEqual(all.newAccounts.count, 4)
+        XCTAssertEqual(all.recovered, 3)
+    }
+
+    func testBalanceOnlyPreservesCalibrationAndRecreatesDeletedAccount() async throws {
+        let backend = try makeBackend()
+        let file = try balanceFile()
+        let preview = try otherApp(try await backend.inspectImport(file, currency: .cny))
+        let emptyFile = try balanceFile("UPDATE BillRecord SET money = 0 WHERE account != '隐藏';")
+        let empty = try otherApp(try await backend.inspectImport(emptyFile, currency: .cny))
+        XCTAssertFalse(empty.summary.canImport)
+        let original = try await backend.importSelection(preview, checked: [], recovering: [], currency: .cny)
+        let card = try XCTUnwrap(original.newAccounts.first { $0.name == "储蓄" })
+        let debt = try XCTUnwrap(original.newAccounts.first { $0.name == "欠款" })
+        try await backend.tidyImportedAccount(id: card.id, .init(name: card.name, cardType: card.cardType, last4: "", balanceMinor: 8800))
+        try await backend.setArchived(accountID: debt.id, archived: true)
+        let before = try await backend.accounts(includeArchived: true)
+        let again = try await backend.importSelection(preview, checked: [], recovering: [], currency: .cny)
+        XCTAssertFalse(again.canImport, "写入时重新查重，不能沿用旧预览")
+        let after = try await backend.accounts(includeArchived: true)
+        XCTAssertEqual(after, before)
+        XCTAssertEqual(after.first { $0.id == card.id }?.openingBalance(.cny)?.amountMinor, 8800)
+        try await backend.deleteAccount(id: card.id)
+        let snapshot = folder.appendingPathComponent("deleted.db")
+        try await backend.saveDatabaseCopy(to: snapshot)
+        let hidden = try balanceFile("UPDATE AccountNames SET isNeedHidden = 1 WHERE account = '储蓄';")
+        let blocked = try otherApp(try await backend.inspectImport(hidden, currency: .cny))
+        XCTAssertFalse(blocked.summary.canImport)
+        let replacement = try otherApp(try await backend.inspectImport(file, currency: .cny))
+        let result = try await backend.importSelection(replacement, checked: [], recovering: [], currency: .cny)
+        XCTAssertEqual(result.newAccounts.map(\.balanceMinor), [50_000])
+        XCTAssertNotEqual(result.newAccounts.first?.id, card.id)
+        _ = try await backend.importDatabase(at: snapshot, mode: .replace, keepFaceImage: { _ in true })
+        let undone = try await backend.accounts(includeArchived: true)
+        XCTAssertEqual(undone.map(\.id), [debt.id])
+        XCTAssertEqual(undone.first?.archived, true)
+    }
+
+    func testBalanceOnlyFailureRollsBackMixedImport() async throws {
+        let backend = try makeBackend()
+        let file = try balanceFile("""
+        INSERT INTO BillRecord (account, money, categoryName, type, isDelete, transactionTimestamp)
+        VALUES ('微信', 10, '餐饮', 1, 0, 1000);
+        """)
+        let preview = try otherApp(try await backend.inspectImport(file, currency: .cny))
+        XCTAssertEqual(preview.summary.newAccounts.map(\.name), ["微信", "储蓄", "欠款"])
+        try await backend.database.write { db in
+            try db.execute("""
+            CREATE TEMP TRIGGER stop_card BEFORE INSERT ON accounts WHEN NEW.name = '欠款'
+            BEGIN SELECT RAISE(ABORT, 'stop'); END;
+            """)
+        }
+        do {
+            _ = try await backend.importSelection(preview, checked: [], recovering: [], currency: .cny)
+            XCTFail("第二张余额卡写失败应回滚同批账户和流水")
+        } catch {}
+        let counts = try await backend.database.read { db in
+            try ["accounts", "records", "ingests", "record_evidence"].map { try db.scalarInt("SELECT COUNT(*) FROM " + $0) }
+        }
+        XCTAssertEqual(counts, [0, 0, 0, 0])
+    }
+
+    func testBalanceOnlyUsesCommitTimeAndIgnoresUncheckedLaterIncome() async throws {
+        let clock = OtherAppImportTests.Clock(Date(timeIntervalSince1970: 1000))
+        let backend = try LedgerBackend.inMemory(clock: { clock.now })
+        let cash = try await backend.addAccount(.pocket(name: "钱包", type: .cash, currency: .cny, paletteID: "ocean"))
+        try await backend.addRecord(ManualEntry(type: .expense, accountID: cash.id, amountMinor: 200, currency: .cny, time: clock.now))
+        let file = try balanceFile("""
+        INSERT INTO BillRecord (account, money, categoryName, type, isDelete, transactionTimestamp) VALUES
+        ('乙卡', 200, '余额变更', 3, 0, 1000000), ('乙卡', 5, '余额变更', 3, 0, 1001000),
+        ('待选', 7, '余额变更', 3, 0, 1), ('待选', 8, '工资', 2, 0, 1001000);
+        """)
+        let preview = try otherApp(try await backend.inspectImport(file, currency: .cny))
+        XCTAssertEqual(preview.later.count, 1)
+        XCTAssertEqual(preview.summary.newAccounts.map(\.balanceMinor), [50_000, -8_000, 20_000])
+        clock.now = clock.now.addingTimeInterval(1)
+        let result = try await backend.importSelection(preview, checked: [], recovering: [], currency: .cny)
+        XCTAssertEqual(result.newAccounts.map(\.balanceMinor), [50_000, -8_000, 20_500])
+        XCTAssertEqual(result.imported, 0)
+        XCTAssertFalse(result.skipped.contains { $0.account == "乙卡" })
+    }
+}

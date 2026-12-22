@@ -1,6 +1,8 @@
 # 重新选择原文件，勾选补回删过的流水
 
-状态：**已确认**（2026-12-22）。计划名 `reimport-deleted-records`。用户同意[理解文档](../intent/reimport-deleted-records.md)的勾选方案和原入口，已确认 R01–R04，见[实施文档](tasks/2026-12-22-reimport-deleted-records.md)。依据 F1–F5、[ADR 0032 的修订](../decisions/0032-ios-swift-other-apps-import-export.md#修订-2026-12-22从原文件补回删过的流水)、[导入余额](import-balance.md)、[备份增量规则](../decisions/0019-ios-swift-export-and-import.md)。
+状态：**已完成**（2026-12-22）。计划名 `reimport-deleted-records`。用户同意[理解文档](../intent/reimport-deleted-records.md)的勾选方案和原入口，已确认 R01–R04，见[实施文档](tasks/2026-12-22-reimport-deleted-records.md)。依据 F1–F5、[ADR 0032 的修订](../decisions/0032-ios-swift-other-apps-import-export.md#修订-2026-12-22从原文件补回删过的流水)、[导入余额](import-balance.md)、[备份增量规则](../decisions/0019-ios-swift-export-and-import.md)。
+
+分支实施提交见[实施文档](tasks/2026-12-22-reimport-deleted-records.md)。2026-12-22 本机源码检查和 BKCore 通过，K11–K14 尚待真机验收。
 
 ## 用户会看到什么
 

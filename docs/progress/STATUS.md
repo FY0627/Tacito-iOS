@@ -1,5 +1,9 @@
 # 进度
 
+## 2026-12-22：reimport-deleted-records R01–R04 分支实现完成
+
+- [计划](../plans/2026-12-22-reimport-deleted-records.md)、[实施文档](../plans/tasks/2026-12-22-reimport-deleted-records.md)。`5ecbe31` 识别来源和备份兼容，`6f2d26b` 预览，`36259d1` 补回与撤销，`7ea93be` 原入口勾选。Mac 源码检查通过，BKCore 679 项通过、7 项缺本机样本跳过。Xcode 26.6 编译限制见下条，未查签名打包、真机 K11–K14、排版及性能。下一步 PR 检查通过后等用户决定是否合并。
+
 ## 2026-12-22：reimport-deleted-records R04 在原入口选择补回
 
 - 接续 36259d1。无新增也能补回，换文件重置勾选，新增、补回分开显示。补三语、S5-A6、L6、K11–K14，生成翻译时保留原有 11 条表外文案。源码检查过，BKCore 686 项，7 项缺样本跳过，0 失败。原分支 Xcode 26.6 编译卡在 ScreenshotReader.swift:53 的既有问题，仓库外临时明确 Self.iconApp、拆开截图模板表达式后未签名 App 和扩展编译通过。两处临时改动不提交。未测真机、排版、性能或签名打包。下一步开 PR。

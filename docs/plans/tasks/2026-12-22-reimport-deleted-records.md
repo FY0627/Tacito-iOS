@@ -1,6 +1,8 @@
 # reimport-deleted-records 实施文档
 
-状态：进行中。2026-12-22 用户确认 [reimport-deleted-records R01–R04](../2026-12-22-reimport-deleted-records.md)。
+状态：**已完成**。2026-12-22 用户确认 [reimport-deleted-records R01–R04](../2026-12-22-reimport-deleted-records.md)。
+
+reimport-deleted-records R01 `5ecbe31`、R02 `6f2d26b`、R03 `36259d1`、R04 `7ea93be`。Mac 源码检查通过，BKCore 679 项通过、7 项缺样本跳过。Xcode 26.6 未改动原有截图代码时编译失败，仓库外临时按既有办法处理两处后编译通过。K11–K14 未测。
 
 ## 结果
 

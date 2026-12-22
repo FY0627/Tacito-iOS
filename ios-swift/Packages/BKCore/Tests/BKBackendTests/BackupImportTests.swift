@@ -157,3 +157,85 @@ extension BackupImportTests {
         }
     }
 }
+
+extension BackupImportTests {
+    func testRecoveryMergeBothWaysAndPartialTransferRollback() async throws {
+        let before = try LedgerBackend.inMemory()
+        let ledger = ForeignLedger(app: .qianji, entries: [
+            ForeignEntry(originalID: "1", kind: .expense, time: ParserSampleTests.reference, amountMinor: 250, account: "甲"),
+            ForeignEntry(originalID: "2", kind: .transfer, time: ParserSampleTests.reference, amountMinor: 3000, account: "甲", toAccount: "乙", feeMinor: 100)
+        ])
+        _ = try await before.importOtherApp(ledger, currency: .cny)
+        let old = try await archive(before)
+        let restored = try LedgerBackend.inMemory()
+        _ = try await restored.importBackup(archive: old, mode: .replace, keepFaceImage: { _ in false })
+        for row in try await restored.records() { try await restored.deleteRecord(id: row.record.id) }
+        var editedFile = ledger
+        for i in editedFile.entries.indices { editedFile.entries[i].note = "本机修改" }
+        let preview = try await restored.previewOtherApp(editedFile, currency: .cny)
+        let result = try await restored.importSelection(preview, checked: [], recovering: preview.selectableRecovery, currency: .cny)
+        XCTAssertEqual(result.recovered, 2)
+        let stats = try await restored.stats(from: nil, to: nil)
+        XCTAssertEqual(stats.currencies.first?.expenseMinor, 350)
+        XCTAssertEqual(stats.currencies.first?.transferMinor, 3000)
+        let newer = try await archive(restored)
+        let empty = try LedgerBackend.inMemory()
+        _ = try await empty.importBackup(archive: newer, mode: .replace, keepFaceImage: { _ in false })
+        let copied = try await empty.stats(from: nil, to: nil)
+        // 转入、转出金额相同，统计同额时的顺序不固定，按类型核对。
+        let original = try XCTUnwrap(stats.currencies.first)
+        let copy = try XCTUnwrap(copied.currencies.first)
+        XCTAssertEqual(copy.recordCount, 4)
+        XCTAssertEqual(copy.expenseMinor, 350)
+        XCTAssertEqual(copy.transferMinor, 3000)
+        XCTAssertEqual(copy.byKind.sorted { $0.kind.rawValue < $1.kind.rawValue },
+                       original.byKind.sorted { $0.kind.rawValue < $1.kind.rawValue })
+        XCTAssertEqual(copy.expenseCategories, original.expenseCategories)
+        for (target, zip) in [(before, newer), (restored, old)] {
+            for _ in 1...2 {
+                let added = try await target.importBackup(archive: zip, mode: .merge, keepFaceImage: { _ in false })
+                XCTAssertEqual(added.records, 0)
+                XCTAssertEqual(added.existingRecords, 4)
+            }
+            let counts = try await target.database.read { db in
+                try ["records", "record_evidence", "ingests"].map { try db.scalarInt("SELECT COUNT(*) FROM " + $0) }
+            }
+            XCTAssertEqual(counts, [4, 4, 2])
+        }
+        let edited = try await restored.database.read { try $0.scalarInt("SELECT COUNT(*) FROM records WHERE note = '本机修改'") }
+        XCTAssertEqual(edited, 3, "手续费没有主账的备注")
+        let half = try await before.database.read { try $0.queryOne("SELECT id FROM records WHERE part_index = 2") { $0.string(0) } }
+        try await before.deleteRecord(id: XCTUnwrap(half))
+        _ = try await before.addAccount(.pocket(name: "不应写入", type: .wallet, currency: .cny, paletteID: "ocean"))
+        let partial = try await archive(before)
+        do {
+            _ = try await restored.importBackup(archive: partial, mode: .merge, keepFaceImage: { _ in false })
+            XCTFail("转账缺一边必须回滚")
+        } catch {}
+        let names = try await restored.accounts().map(\.name)
+        XCTAssertFalse(names.contains("不应写入"))
+    }
+}
+
+extension BackupImportTests {
+    func testRestoredRowsFromDifferentSourcesAreNotMatchedByAmount() async throws {
+        let a = try LedgerBackend.inMemory()
+        let b = try LedgerBackend.inMemory()
+        for (backend, id) in [(a, "one"), (b, "two")] {
+            let file = ForeignLedger(app: .qianji, entries: [
+                ForeignEntry(originalID: id, kind: .expense, time: ParserSampleTests.reference, amountMinor: 100, account: "甲")
+            ])
+            _ = try await backend.importOtherApp(file, currency: .cny)
+            for row in try await backend.records() { try await backend.deleteRecord(id: row.record.id) }
+            let preview = try await backend.previewOtherApp(file, currency: .cny)
+            _ = try await backend.importSelection(preview, checked: [], recovering: preview.selectableRecovery, currency: .cny)
+        }
+        let zip = try await archive(b)
+        for expected in [1, 0] {
+            let result = try await a.importBackup(archive: zip, mode: .merge, keepFaceImage: { _ in false })
+            XCTAssertEqual(result.records, expected)
+        }
+        let records = try await a.records()
+        XCTAssertEqual(records.count, 2)
+    }
+}

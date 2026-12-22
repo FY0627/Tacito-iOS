@@ -162,3 +162,32 @@ final class OtherAppLaterTests: XCTestCase {
         XCTAssertEqual(summary.alreadyImported, 1)
     }
 }
+
+extension OtherAppLaterTests {
+    func testRecoveryUsesIndependentSelectionAndDuplicateWindow() async throws {
+        let backend = try makeBackend()
+        var foreign = entry("foreign", at: start, 500)
+        foreign.currency = .usd
+        var ledger = ForeignLedger(app: .qianji, entries: [
+            entry("early", at: start.addingTimeInterval(-day), 500),
+            entry("late", at: start.addingTimeInterval(day), 500),
+            entry("outside", at: start.addingTimeInterval(-day - 1), 500),
+            foreign, entry("different", at: start, 501), entry("in", .income, at: start, 500)
+        ])
+        _ = try await backend.importOtherApp(ledger, currency: .cny)
+        for row in try await backend.records() { try await backend.deleteRecord(id: row.record.id) }
+        try await startUsing(backend, at: start, 500)
+        ledger.entries.append(entry("new", at: start, 100))
+        let found = try await preview(backend, ledger)
+        XCTAssertEqual(found.later.map(\.entry.originalID), ["new"])
+        XCTAssertEqual(found.recoverable.count, 6)
+        XCTAssertEqual(found.recoverable.filter { $0.possibleDuplicate != nil }.map(\.entry.originalID), ["early", "late"])
+        XCTAssertEqual(found.selectableRecovery.count, 4)
+        let trial = try await backend.previewSelection(found, checked: [6], recovering: found.selectableRecovery, currency: .cny)
+        XCTAssertEqual(trial.imported, 1)
+        XCTAssertEqual(trial.recovered, 4)
+        let cleared = try await backend.previewSelection(found, checked: [6], recovering: [], currency: .cny)
+        XCTAssertEqual(cleared.imported, 1)
+        XCTAssertEqual(cleared.recovered, 0)
+    }
+}

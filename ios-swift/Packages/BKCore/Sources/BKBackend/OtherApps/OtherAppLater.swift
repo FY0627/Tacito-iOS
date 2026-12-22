@@ -61,7 +61,14 @@ enum OtherAppLater {
             }
             later.append(LaterEntry(id: index, entry: entry))
         }
-        guard let first = later.map(\.entry.time).min(), let last = later.map(\.entry.time).max() else { return (start, []) }
+        try markDuplicates(db, entries: &later, currency: currency)
+        // 开始以前的那几笔只留 Tacito 里可能记过的，别的（连同同一编号又出现的）照常导
+        return (start, later.filter { $0.entry.time >= start || $0.possibleDuplicate != nil })
+    }
+
+    /// 补回项不分「开始用」前后，只有比较时间、金额、类型的规则和新账共用。
+    static func markDuplicates(_ db: SQLiteConnection, entries later: inout [LaterEntry], currency: CurrencyCode) throws {
+        guard let first = later.map(\.entry.time).min(), let last = later.map(\.entry.time).max() else { return }
 
         // Tacito 里的流水按金额、币种、方向分好，每组从早到晚
         var groups: [Key: [RecordRow]] = [:]
@@ -80,12 +87,10 @@ enum OtherAppLater {
                 )
             }
         }
-        // 开始以前的那几笔只留 Tacito 里可能记过的，别的（连同同一编号又出现的）照常导
-        return (start, later.filter { $0.entry.time >= start || $0.possibleDuplicate != nil })
     }
 
     /// 导得进去的（金额大于 0，转账两边是两个账户）；导不进去的照常交给导入列出来
-    private static func importable(_ entry: ForeignEntry) -> Bool {
+    static func importable(_ entry: ForeignEntry) -> Bool {
         guard entry.amountMinor > 0 else { return false }
         guard entry.kind == .transfer else { return true }
         let from = entry.account.trimmingCharacters(in: .whitespacesAndNewlines)

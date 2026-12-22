@@ -820,14 +820,20 @@ final class LedgerStore {
         return try await backend.inspectImport(data, currency: ExchangeRateStore.primaryCurrency)
     }
 
+    /// 试导不会替换撤销副本。
+    func previewSelection(_ preview: OtherAppPreview, checked: Set<Int>, recovering: Set<String>) async throws -> OtherAppImportSummary {
+        guard let backend else { throw BackendError.notFound }
+        return try await backend.previewSelection(preview, checked: checked, recovering: recovering, currency: ExchangeRateStore.primaryCurrency)
+    }
+
     /// 导入别家的账：先把现在的账本存一份（撤销上次导入用，和导入备份一样），再导。整份一个事务，出错账本不变
-    func importOtherApp(_ ledger: ForeignLedger) async throws -> OtherAppImportSummary {
+    func importOtherApp(_ preview: OtherAppPreview, checked: Set<Int>, recovering: Set<String>) async throws -> OtherAppImportSummary {
         guard let backend else { throw BackendError.notFound }
         // 只撤上一次导入：上次导入备份留着的设置、卡面图片不再撤
         try? FileManager.default.removeItem(at: Self.undoCopyURL)
         try? FileManager.default.removeItem(at: Self.undoExtrasURL)
         try await backend.saveDatabaseCopy(to: Self.undoCopyURL)
-        let summary = try await backend.importOtherApp(ledger, currency: ExchangeRateStore.primaryCurrency)
+        let summary = try await backend.importSelection(preview, checked: checked, recovering: recovering, currency: ExchangeRateStore.primaryCurrency)
         await refresh()
         return summary
     }

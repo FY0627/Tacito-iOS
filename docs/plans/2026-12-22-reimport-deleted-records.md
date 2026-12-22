@@ -1,6 +1,8 @@
 # 重新选择原文件，勾选补回删过的流水
 
-状态：**提议中**（2026-12-22）。计划名 `reimport-deleted-records`。用户同意[理解文档](../intent/reimport-deleted-records.md)的勾选方案和原入口，尚未确认 R01–R04。依据 F1–F5、[ADR 0032 的修订](../decisions/0032-ios-swift-other-apps-import-export.md#修订-2026-12-22从原文件补回删过的流水)、[导入余额](import-balance.md)、[备份增量规则](../decisions/0019-ios-swift-export-and-import.md)。
+状态：**已完成**（2026-12-22）。计划名 `reimport-deleted-records`。用户同意[理解文档](../intent/reimport-deleted-records.md)的勾选方案和原入口，已确认 R01–R04，见[实施文档](tasks/2026-12-22-reimport-deleted-records.md)。依据 F1–F5、[ADR 0032 的修订](../decisions/0032-ios-swift-other-apps-import-export.md#修订-2026-12-22从原文件补回删过的流水)、[导入余额](import-balance.md)、[备份增量规则](../decisions/0019-ios-swift-export-and-import.md)。
+
+分支实施提交见[实施文档](tasks/2026-12-22-reimport-deleted-records.md)。2026-12-22 本机源码检查和 BKCore 通过，K11–K14 尚待真机验收。
 
 ## 用户会看到什么
 
@@ -51,10 +53,10 @@
 
 | R | 现在到哪了 | 要等谁先做完 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能不能同时做 |
 |---|---|---|---|---|---|---|---|
-| R01 | 未开始 | 无，整份计划须先确认 | `BKDatabase/DAO.swift`、`BKBackend/BackupImport.swift`、`OtherAppImport.swift`、`OtherAppRecoveryTests.swift`（新建）、`BackupImportTests.swift` | 识别残留来源，核对新旧备份的去重键 | 只删账户、删一半、删完三种结果分清，双向合并不多账 | 验收 1、2、7，OtherAppRecoveryTests、BackupImportTests | 与 R02、R03 共用导入逻辑，先做 |
-| R02 | 未开始 | R01 | `LedgerBackend+OtherApps.swift`、`OtherAppLater.swift`、`OtherAppImport.swift`、`OtherAppInspectTests.swift`、`OtherAppLaterTests.swift`、`OtherAppRecoveryTests.swift` | 预览分组、选中项和试导 | 0 笔新增也能单选补回，试导后库不变 | 验收 3、4，表中三组测试 | 依赖 R01，和 R03 共用预览及导入文件 |
-| R03 | 未开始 | R02 | `OtherAppImport.swift`、`LedgerBackend+OtherApps.swift`、`OtherAppRecoveryTests.swift`、`OtherAppImportTests.swift`、`BackupImportTests.swift` | 事务内复查、写账、校准、撤销 | 5 笔变 105 笔，再导不增，撤销回 5 笔 | 验收 1–7，表中三组测试 | 在 R02 后，R04 要用返回值 |
-| R04 | 未开始 | R03 | `Bookkeeping/App/LedgerStore.swift`、`Bookkeeping/UI/Profile/DataImportView.swift`、`Bookkeeping/UI/Profile/OtherAppImportViews.swift`、`Bookkeeping/Localizable.xcstrings`、`docs/product/screens.md`、`docs/guides/ios-swift-device-checklist.md`、`docs/INDEX.md`、`docs/progress/TODO.md`、本计划 | 接通选择、提交和结果，更新 S5、L6 和清单 | 原入口能走完，仅有可补回时能导，三语金额完整 | 验收 8、K11–K14、iOS Swift Build | 最后做，和其他修改导入页、语言文件或同一真机清单的任务错开 |
+| R01 | 已完成 | 无，整份计划须先确认 | `BKDatabase/DAO.swift`、`BKBackend/BackupImport.swift`、`OtherAppImport.swift`、`OtherAppRecoveryTests.swift`（新建）、`BackupImportTests.swift` | 识别残留来源，核对新旧备份的去重键 | 只删账户、删一半、删完三种结果分清，双向合并不多账 | 验收 1、2、7，OtherAppRecoveryTests、BackupImportTests | 与 R02、R03 共用导入逻辑，先做 |
+| R02 | 已完成 | R01 | `LedgerBackend+OtherApps.swift`、`OtherAppLater.swift`、`OtherAppImport.swift`、`OtherAppInspectTests.swift`、`OtherAppLaterTests.swift`、`OtherAppRecoveryTests.swift` | 预览分组、选中项和试导 | 0 笔新增也能单选补回，试导后库不变 | 验收 3、4，表中三组测试 | 依赖 R01，和 R03 共用预览及导入文件 |
+| R03 | 已完成 | R02 | `OtherAppImport.swift`、`LedgerBackend+OtherApps.swift`、`OtherAppRecoveryTests.swift`、`OtherAppImportTests.swift`、`BackupImportTests.swift` | 事务内复查、写账、校准、撤销 | 5 笔变 105 笔，再导不增，撤销回 5 笔 | 验收 1–7，表中三组测试 | 在 R02 后，R04 要用返回值 |
+| R04 | 已完成 | R03 | `Bookkeeping/App/LedgerStore.swift`、`Bookkeeping/UI/Profile/DataImportView.swift`、`Bookkeeping/UI/Profile/OtherAppImportViews.swift`、`Localization/translations.py`（ADR 0022 翻译源）、`Bookkeeping/Localizable.xcstrings`、`docs/product/screens.md`、`docs/guides/ios-swift-device-checklist.md`、`docs/INDEX.md`、`docs/progress/TODO.md`、本计划 | 接通选择、提交和结果，更新 S5、L6 和清单 | 原入口能走完，仅有可补回时能导，三语金额完整 | 验收 8、K11–K14、iOS Swift Build | 最后做，和其他修改导入页、语言文件或同一真机清单的任务错开 |
 
 ## 验收
 

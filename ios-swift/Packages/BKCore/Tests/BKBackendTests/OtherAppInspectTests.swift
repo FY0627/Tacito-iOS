@@ -50,6 +50,25 @@ final class OtherAppInspectTests: XCTestCase {
         XCTAssertEqual(again.summary.alreadyImported, 9)
     }
 
+    func testRecoveryPreviewFromFilePreservesBalancesAndSkippedRows() async throws {
+        let backend = try makeBackend()
+        let file = try qianwanFile()
+        let first = try otherApp(try await backend.inspectImport(file, currency: .cny))
+        let once = try await backend.importOtherApp(first.ledger, currency: .cny)
+        for account in once.newAccounts { try await backend.deleteAccount(id: account.id) }
+        for row in try await backend.records() { try await backend.deleteRecord(id: row.record.id) }
+        let preview = try otherApp(try await backend.inspectImport(file, currency: .cny))
+        XCTAssertEqual(preview.recoverable.count, 9)
+        XCTAssertEqual(preview.summary.imported, 0)
+        XCTAssertEqual(preview.summary.alreadyImported, 0)
+        XCTAssertEqual(preview.summary.skipped, first.summary.skipped)
+        let trial = try await backend.previewSelection(preview, checked: [], recovering: preview.selectableRecovery, currency: .cny)
+        XCTAssertEqual(trial.recovered, 9)
+        XCTAssertEqual(trial.newAccounts.map(\.balanceMinor), once.newAccounts.map(\.balanceMinor))
+        let accounts = try await backend.accounts()
+        XCTAssertTrue(accounts.isEmpty)
+    }
+
     func testBackupAndUnrecognizedFiles() async throws {
         let backend = try makeBackend()
         let url = folder.appendingPathComponent("备份.zip")

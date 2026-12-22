@@ -7,7 +7,9 @@ import BKModel
 struct OtherAppPreviewSection: View {
     let fileName: String
     let preview: OtherAppPreview
+    let trial: OtherAppImportSummary?
     @Binding var checked: Set<Int>
+    @Binding var recovering: Set<String>
     let importAction: () -> Void
 
     var body: some View {
@@ -20,7 +22,17 @@ struct OtherAppPreviewSection: View {
         } else {
             Section("「\(fileName)」里有") {
                 LabeledContent("来自", value: preview.ledger.app.displayName.loc)
-                if summary.alreadyImported > 0 {
+                if !preview.recoverable.isEmpty {
+                    LabeledContent("新的流水", value: L("\(trial?.imported ?? summary.imported) 笔"))
+                    LabeledContent("账本里已有", value: L("\(summary.alreadyImported) 笔"))
+                    NavigationLink {
+                        RecoveryList(entries: preview.recoverable, selectable: preview.selectableRecovery, checked: $recovering)
+                    } label: {
+                        let count = preview.recoverable.count
+                        LabeledContent("可补回的流水", value: recovering.isEmpty
+                                       ? L("\(count) 笔") : L("已选 \(recovering.count) 笔，共 \(count) 笔"))
+                    }
+                } else if summary.alreadyImported > 0 {
                     LabeledContent("新的流水", value: L("\(summary.imported) 笔"))
                     LabeledContent("导入过的流水", value: L("\(summary.alreadyImported) 笔"))
                 } else {
@@ -30,8 +42,8 @@ struct OtherAppPreviewSection: View {
                     LabeledContent("日期", value: Self.range(first, last))
                 }
                 LabeledContent("账户", value: L("\(preview.accounts) 个"))
-                if summary.newCategories > 0 {
-                    LabeledContent("新的分类", value: L("\(summary.newCategories) 个"))
+                if let trial, trial.newCategories > 0 {
+                    LabeledContent("新的分类", value: L("\(trial.newCategories) 个"))
                 }
                 if !preview.later.isEmpty {
                     NavigationLink {
@@ -46,7 +58,7 @@ struct OtherAppPreviewSection: View {
                 Button(action: importAction) {
                     Label("导入", systemImage: "square.and.arrow.down")
                 }
-                .disabled(summary.imported == 0 && checked.isEmpty)
+                .disabled((trial?.imported ?? 0) + (trial?.recovered ?? 0) == 0)
             }
         }
     }
@@ -66,6 +78,9 @@ struct OtherAppResultSection: View {
     var body: some View {
         Section("导入完了") {
             LabeledContent("加了流水", value: L("\(result.imported) 笔"))
+            if result.recovered > 0 {
+                LabeledContent("已补回的流水", value: L("\(result.recovered) 笔"))
+            }
             if result.alreadyImported > 0 {
                 LabeledContent("导入过的流水", value: L("\(result.alreadyImported) 笔"))
             }
@@ -134,46 +149,97 @@ struct LaterImportList: View {
 
     var body: some View {
         List(later) { item in
-            let on = checked.contains(item.id)
-            Button { toggle(item.id) } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(on ? Color.accentColor : Color.secondary)
-                        .imageScale(.large)
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(Self.title(item.entry))
-                            Spacer(minLength: 8)
-                            Text(Fmt.money(item.entry.amountMinor, item.entry.currency ?? ExchangeRateStore.primaryCurrency))
-                                .font(.body.monospacedDigit())
-                        }
-                        Text(Fmt.date(item.entry.time, template: "yMMMdjmm"))
-                            .font(.footnote).foregroundStyle(.secondary)
-                        if let duplicate = item.possibleDuplicate {
-                            Label {
-                                Text(Self.duplicate(duplicate)).foregroundStyle(.secondary)
-                            } icon: {
-                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                            }
-                            .font(.footnote)
-                        }
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(on ? .isSelected : [])
+            ImportChoiceRow(entry: item.entry, duplicate: item.possibleDuplicate, id: item.id, checked: $checked)
         }
         .navigationTitle("开始用 Tacito 以后")
         .navigationBarTitleDisplayMode(.inline)
     }
+}
 
-    private func toggle(_ id: Int) {
-        if checked.contains(id) {
-            checked.remove(id)
-        } else {
-            checked.insert(id)
+private struct RecoveryList: View {
+    let entries: [RecoveryEntry]
+    let selectable: Set<String>
+    @Binding var checked: Set<String>
+
+    var body: some View {
+        List {
+            if !selectable.isEmpty || !checked.isEmpty {
+                Section {
+                    if !selectable.isSubset(of: checked) {
+                        Button("全选") { checked.formUnion(selectable) }
+                    }
+                    if !checked.isEmpty {
+                        Button("取消全选") { checked.removeAll() }
+                    }
+                }
+            }
+            Section {
+                ForEach(entries) { item in
+                    ImportChoiceRow(entry: item.entry, duplicate: item.possibleDuplicate, id: item.id,
+                                    checked: $checked, showKind: true)
+                }
+            }
         }
+        .navigationTitle("可补回的流水")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct ImportChoiceRow<ID: Hashable>: View {
+    let entry: ForeignEntry
+    let duplicate: PossibleDuplicate?
+    let id: ID
+    @Binding var checked: Set<ID>
+    var showKind = false
+
+    var body: some View {
+        let on = checked.contains(id)
+        Button {
+            if on { checked.remove(id) } else { checked.insert(id) }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(on ? Color.accentColor : Color.secondary)
+                    .imageScale(.large)
+                VStack(alignment: .leading, spacing: 4) {
+                    let name = Self.title(entry)
+                    let amount = Fmt.money(entry.amountMinor, entry.currency ?? ExchangeRateStore.primaryCurrency)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(name).fixedSize()
+                            Spacer(minLength: 8)
+                            Text(amount).font(.body.monospacedDigit()).fixedSize()
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(name)
+                            Text(amount).font(.body.monospacedDigit())
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                    if let duplicate {
+                        Label {
+                            Text(Self.duplicate(duplicate)).foregroundStyle(.secondary)
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        }
+                        .font(.footnote)
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private var detail: String {
+        let date = Fmt.date(entry.time, template: "yMMMdjmm")
+        guard showKind else { return date }
+        let code = (entry.currency ?? ExchangeRateStore.primaryCurrency).rawValue
+        let stamp = date + " · " + code
+        guard entry.kind != .transfer, !entry.name.isEmpty || !entry.group.isEmpty else { return stamp }
+        return (entry.kind == .income ? "收入" : "支出").loc + " · " + stamp
     }
 
     /// 「三餐 · 现金」；转账「转账 · 储蓄卡 → 微信」

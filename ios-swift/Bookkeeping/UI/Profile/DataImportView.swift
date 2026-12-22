@@ -26,8 +26,19 @@ struct DataImportView: View {
     @State private var preview: OtherAppPreview?
     @State private var otherResult: OtherAppImportSummary?
     @State private var tidying: ImportTidyRequest?
-    /// 开始用 Tacito 以后的几笔里勾上的（R10，`LaterEntry.id`）
-    @State private var checked: Set<Int> = []
+    /// 同名文件也要重新选择，两个列表各自记录勾选。
+    private struct Selection: Equatable {
+        let file = UUID()
+        var checked: Set<Int> = []
+        var recovering: Set<String> = []
+    }
+    @State private var selection = Selection()
+    @State private var evaluated: Selection?
+    @State private var trial: OtherAppImportSummary?
+
+    private var currentTrial: OtherAppImportSummary? {
+        evaluated == selection ? trial : nil
+    }
 
     var body: some View {
         Form {
@@ -81,7 +92,8 @@ struct DataImportView: View {
                 }
             }
             if let preview, otherResult == nil {
-                OtherAppPreviewSection(fileName: fileName, preview: preview, checked: $checked) {
+                OtherAppPreviewSection(fileName: fileName, preview: preview, trial: currentTrial,
+                                       checked: $selection.checked, recovering: $selection.recovering) {
                     Task { await runOther(preview) }
                 }
             }
@@ -124,7 +136,7 @@ struct DataImportView: View {
                     }
                 }
             }
-            if busy {
+            if busy || (preview != nil && otherResult == nil && evaluated != selection) {
                 ProgressView()
             }
             if let errorText {
@@ -142,11 +154,41 @@ struct DataImportView: View {
             ImportTidyView(request: request)
         }
         .task { canUndo = store.canUndoImport }
+        .task(id: selection) { await refreshTrial() }
+    }
+
+    /// 退出勾选页后按这次选择试导。换文件或换选择后，已排队的旧结果不能覆盖新的。
+    private func refreshTrial() async {
+        guard let preview, otherResult == nil, selection != evaluated else { return }
+        let snapshot = selection
+        do {
+            let result = try await store.previewSelection(preview, checked: snapshot.checked, recovering: snapshot.recovering)
+            guard !Task.isCancelled, snapshot == selection else { return }
+            trial = result
+            errorText = nil
+        } catch {
+            guard !Task.isCancelled, snapshot == selection else { return }
+            trial = nil
+            errorText = message(error)
+        }
+        evaluated = snapshot
     }
 
     /// 读文件放在后台：文件可能有几 MB
     private func load(_ url: URL) async {
+        guard !busy else { return }
         busy = true
+        archive = nil
+        info = nil
+        result = nil
+        otherResult = nil
+        restored = []
+        undone = false
+        errorText = nil
+        preview = nil
+        trial = nil
+        evaluated = nil
+        selection = Selection()
         defer { busy = false }
         do {
             let data = try await Task.detached(priority: .userInitiated) {
@@ -155,14 +197,6 @@ struct DataImportView: View {
                 return try Data(contentsOf: url)
             }.value
             let kind = try await store.inspectImport(data: data)
-            archive = nil
-            info = nil
-            preview = nil
-            result = nil
-            otherResult = nil
-            restored = []
-            undone = false
-            errorText = nil
             fileName = url.lastPathComponent
             switch kind {
             case .backup(let backup):
@@ -173,16 +207,17 @@ struct DataImportView: View {
                 includeSettings = true
             case .otherApp(let found):
                 preview = found
-                checked = Set(found.later.filter(\.checkedByDefault).map(\.id))
+                selection.checked = Set(found.later.filter(\.checkedByDefault).map(\.id))
+                if selection.checked.isEmpty {
+                    trial = found.summary
+                    evaluated = selection
+                }
             case .unrecognized:
                 errorText = L("认不出这个文件")
             case .tooLarge:
                 errorText = L("这个文件太大了")
             }
         } catch {
-            archive = nil
-            info = nil
-            preview = nil
             errorText = message(error)
         }
     }
@@ -209,10 +244,11 @@ struct DataImportView: View {
     }
 
     private func runOther(_ preview: OtherAppPreview) async {
+        guard !busy, otherResult == nil, let currentTrial, currentTrial.imported + currentTrial.recovered > 0 else { return }
         busy = true
         defer { busy = false }
         do {
-            let summary = try await store.importOtherApp(preview.ledgerToImport(checked: checked))
+            let summary = try await store.importOtherApp(preview, checked: selection.checked, recovering: selection.recovering)
             otherResult = summary
             canUndo = store.canUndoImport
             undone = false
@@ -224,7 +260,7 @@ struct DataImportView: View {
     }
 
     private func openTidy(_ summary: OtherAppImportSummary) {
-        tidying = ImportTidyRequest(imported: summary.imported, accounts: summary.newAccounts)
+        tidying = ImportTidyRequest(imported: summary.imported + summary.recovered, accounts: summary.newAccounts)
     }
 
     private func undo() async {
@@ -245,7 +281,8 @@ struct DataImportView: View {
     }
 
     private func message(_ error: Error) -> String {
-        switch error as? BackendError {
+        if case OtherAppRecoveryError.staleSelection = error { return L("请重新选择文件") }
+        return switch error as? BackendError {
         case .backupUnreadable?: L("读不了这个文件")
         case .backupTooNew?: L("这个文件来自更新版本的 Tacito，先更新 App")
         default: L("导入失败：\(error.localizedDescription)")

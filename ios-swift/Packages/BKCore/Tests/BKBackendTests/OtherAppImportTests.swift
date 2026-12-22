@@ -594,3 +594,29 @@ final class OtherAppImportTests: XCTestCase {
         XCTAssertEqual(control.preferredID, "ex.food.dinner")
     }
 }
+
+extension OtherAppImportTests {
+    func testRecoveredBalancesRespectCalibration() async throws {
+        let backend = try makeBackend(Clock(day(20)))
+        let file = ForeignLedger(app: .qianwan, entries: [
+            income("1", 2000, "甲", "职业收入", day: 2), expense("2", 500, "甲", "其他", day: 21),
+            income("3", 2000, "乙", "职业收入", day: 2), expense("4", 300, "乙", "其他", day: 21)
+        ], accounts: [qianwan("甲", flows: [(1, 10000), (2, 2000), (21, -500)]), qianwan("乙", flows: [(2, 2000), (21, -300)])])
+        _ = try await backend.importOtherApp(file, currency: .cny)
+        try await backend.deleteAccount(id: try await account(backend, "甲").id)
+        for row in try await backend.records() { try await backend.deleteRecord(id: row.record.id) }
+        let b = try await account(backend, "乙")
+        try await backend.setOpeningBalance(accountID: b.id, amountMinor: 8000)
+        let preview = try await backend.previewOtherApp(file, currency: .cny)
+        let summary = try await backend.importSelection(preview, checked: [], recovering: preview.selectableRecovery, currency: .cny)
+        XCTAssertEqual(summary.recovered, 4)
+        XCTAssertEqual(summary.newAccounts.map(\.balanceMinor), [12000])
+        let aTotal = try await balance(backend, "甲")
+        let bTotal = try await balance(backend, "乙")
+        XCTAssertEqual(aTotal, 11500)
+        XCTAssertEqual(bTotal, 7700)
+        let stats = try await backend.stats(from: nil, to: nil)
+        XCTAssertEqual(stats.currencies.first?.incomeMinor, 4000)
+        XCTAssertEqual(stats.currencies.first?.expenseMinor, 800)
+    }
+}

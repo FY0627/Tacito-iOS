@@ -913,6 +913,17 @@ public enum RecordDAO {
 }
 
 public enum IngestDAO {
+    /// 导入过、整笔已删的指纹 → 来源编号。一次排除所有仍有流水或证据的来源，包括手续费。
+    public static func deletedImports(_ db: SQLiteConnection) throws -> [String: String] {
+        let rows = try db.query("""
+        SELECT fingerprint, id FROM ingests
+        WHERE source = ? AND id NOT IN (
+            SELECT ingest_id FROM records UNION ALL SELECT ingest_id FROM record_evidence
+        )
+        """, [SourceKind.imported.rawValue]) { ($0.string(0), $0.string(1)) }
+        return Dictionary(uniqueKeysWithValues: rows)
+    }
+
     public static func exists(_ db: SQLiteConnection, fingerprint: String) throws -> String? {
         try db.queryOne("SELECT id FROM ingests WHERE fingerprint = ?", [fingerprint]) { $0.string(0) }
     }

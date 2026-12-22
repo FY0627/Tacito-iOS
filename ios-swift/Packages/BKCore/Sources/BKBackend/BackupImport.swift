@@ -200,10 +200,14 @@ enum BackupImport {
             summary.categories += 1
         }
 
-        var recordMap: [String: String] = [:]
+        var recordMap = try recoveryMatches(db, source, ingestMap: ingestMap)
         let recordColumns = try columns(db, "records")
         for var row in try rows(source, "records", order: "effective_at, id") {
             let id = row.text("id")
+            if recordMap[id] != nil {
+                summary.existingRecords += 1
+                continue
+            }
             row["account_id"] = remap(row["account_id"], accountMap)
             row["ingest_id"] = remap(row["ingest_id"], ingestMap)
             row["category_id"] = remap(row["category_id"], categoryMap)
@@ -278,6 +282,53 @@ enum BackupImport {
         (SELECT order_group FROM records WHERE order_group IS NOT NULL GROUP BY order_group HAVING COUNT(*) < 2);
         """)
         return summary
+    }
+
+    /// 只有补回过的来源需要兼容旧键（旧键只记流水 id）。先整组核对，再把证据等引用指向本机流水。
+    private static func recoveryMatches(_ db: SQLiteConnection, _ source: SQLiteConnection, ingestMap: [String: String]) throws -> [String: String] {
+        func restored(_ connection: SQLiteConnection) throws -> Set<String> {
+            Set(try connection.query("""
+            SELECT DISTINCT ingest_id FROM records
+            WHERE source = ? AND dedupe_key = 'i|' || ingest_id || '|restored|' || part_index
+            """, [SourceKind.imported.rawValue]) { $0.string(0) })
+        }
+        struct Part {
+            let id: String
+            let index: Int64
+            let fingerprint: String
+            let direction: String
+            let currency: String
+        }
+        func parts(_ connection: SQLiteConnection, _ id: String) throws -> [Part] {
+            try connection.query("""
+            SELECT r.id, r.part_index, i.fingerprint, r.direction, r.currency
+            FROM records r JOIN ingests i ON i.id = r.ingest_id
+            WHERE r.ingest_id = ? AND r.source = ? AND i.source = ? ORDER BY r.part_index
+            """, [id, SourceKind.imported.rawValue, SourceKind.imported.rawValue]) {
+                Part(id: $0.string(0), index: $0.int(1), fingerprint: $0.string(2), direction: $0.string(3), currency: $0.string(4))
+            }
+        }
+        let local = try restored(db)
+        let incoming = try restored(source)
+        guard !local.isEmpty || !incoming.isEmpty else { return [:] }
+        var matches: [String: String] = [:]
+        for (old, mapped) in ingestMap where incoming.contains(old) || local.contains(mapped) {
+            // 不同来源 id 仅凭指纹相同不能合并两笔。映射后补回键会冲突时整个事务回滚。
+            guard old == mapped else {
+                if incoming.contains(old) && local.contains(mapped) { throw BackendError.backupUnreadable }
+                continue
+            }
+            let left = try parts(db, mapped)
+            let right = try parts(source, old)
+            guard !left.isEmpty, !right.isEmpty else { continue }
+            guard left.count == right.count, Set(left.map(\.index)).count == left.count else { throw BackendError.backupUnreadable }
+            for (a, b) in zip(left, right) {
+                guard a.index == b.index, a.fingerprint == b.fingerprint, a.direction == b.direction,
+                      a.currency == b.currency else { throw BackendError.backupUnreadable }
+                matches[b.id] = a.id
+            }
+        }
+        return matches
     }
 
     /// 同一张卡：同一家银行、同一个尾号、同一种卡；现金、电子钱包没有尾号，看名称。删除的不算

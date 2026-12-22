@@ -3,6 +3,16 @@ import BKBackend
 import BKModel
 import SwiftUI
 
+private enum ReceiptLayout {
+    // 快捷指令负责系统外框和按钮。只有设置演示需要模拟这两层间距。
+    static let previewOuterMargin: CGFloat = 8
+    static let previewInset: CGFloat = 15
+    static let contentInset: CGFloat = 4
+    static let rowHeight: CGFloat = 63
+    static let rowSpacing: CGFloat = 5
+    static let panelStart = rowHeight + 6
+}
+
 /// 设置页只读取分类建议，所有选项操作均在示例内完成。
 struct SummaryExampleSection: View {
     typealias Delivery = PendingPrompt.Delivery
@@ -57,7 +67,7 @@ struct SummaryExampleSection: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
-            .listSectionMargins(.horizontal, 8)
+            .listSectionMargins(.horizontal, ReceiptLayout.previewOuterMargin)
             .transition(.identity)
         }
     }
@@ -175,7 +185,7 @@ private struct SummaryExample: View {
         }
     }
     var body: some View {
-        VStack(spacing: 15) {
+        VStack(spacing: ReceiptLayout.previewInset) {
             ReceiptBody(
                 row: RecordRow(record: sample, accountName: "微信零钱", bankName: "", last4: "", paletteID: ""),
                 picker: picker, balance: Fmt.money(128650, sample.currency), selection: selection, tint: ThemeColor.color(stored: themeColor),
@@ -190,8 +200,9 @@ private struct SummaryExample: View {
                         .foregroundStyle(Color(uiColor: .systemBackground)).background(.primary, in: .capsule)
                 }
             }.buttonStyle(.plain)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
-        .padding(15)
+        .padding(ReceiptLayout.previewInset)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 40))
     }
 }
@@ -229,7 +240,7 @@ struct ReceiptSnippet: SnippetIntent {
                         row: draft.row, picker: draft.picker, balance: draft.balance, selection: draft.selection, tint: tint,
                         session: session)
                 } else {
-                    Text("待分类")
+                    Text("待分类").padding(ReceiptLayout.contentInset)
                 }
             })
     }
@@ -283,8 +294,11 @@ private struct ReceiptBody: View {
             Button(action: { onTap?(action, id) }, label: label)
         }
     }
-    private func appFont(_ style: UIFont.TextStyle, weight: Font.Weight = .regular) -> Font {
-        .system(size: UIFont.preferredFont(forTextStyle: style).pointSize, weight: weight)
+    private func appFont(_ style: UIFont.TextStyle) -> Font {
+        // 系统摘要与演示使用相同的 UIKit 字号，固定高度内要给详情和按钮留出空间。
+        let limit = UITraitCollection(preferredContentSizeCategory: .extraExtraExtraLarge)
+        let maxSize = UIFont.preferredFont(forTextStyle: style, compatibleWith: limit).pointSize
+        return .system(size: min(UIFont.preferredFont(forTextStyle: style).pointSize, maxSize))
     }
     private var r: LedgerRecord { row.record }
     private func detail(_ label: LocalizedStringKey, _ value: String) -> some View {
@@ -305,7 +319,7 @@ private struct ReceiptBody: View {
             VStack(spacing: 4) {
                 Image(systemName: symbol).font(appFont(.title3))
                     .foregroundStyle(active ? tint : Color.primary)
-                    .frame(width: 48, height: 48)
+                    .frame(width: 44, height: 44)
                     .background((active ? tint : Color.primary).opacity(active ? 0.15 : 0.06), in: Circle())
                 HStack(spacing: 1) {
                     Text(name).font(appFont(.caption1)).minimumScaleFactor(0.65).lineLimit(1)
@@ -314,7 +328,7 @@ private struct ReceiptBody: View {
                             .contentTransition(.opacity).animation(fade, value: parent == id)
                     }
                 }.foregroundStyle(.primary)
-            }.frame(maxWidth: .infinity).frame(height: 67, alignment: .top)
+            }.frame(maxWidth: .infinity).frame(height: ReceiptLayout.rowHeight, alignment: .top)
         }.buttonStyle(.plain)
             .accessibilityLabel(name)
             .accessibilityAddTraits(active ? .isSelected : [])
@@ -328,7 +342,7 @@ private struct ReceiptBody: View {
         return picker.quick.map(\.option) + [.init(id: "receipt.all", name: picker.labels.all, symbol: "square.grid.2x2")]
     }
     private func grid(_ items: [LiveCategoryPicker.Option], parents: Bool, childPage: ReceiptPage? = nil) -> some View {
-        VStack(spacing: 5) {
+        VStack(spacing: ReceiptLayout.rowSpacing) {
             ForEach(Array(stride(from: 0, to: items.count, by: 5)), id: \.self) { start in
                 HStack(spacing: 2) {
                     ForEach(0..<5, id: \.self) { i in
@@ -383,7 +397,8 @@ private struct ReceiptBody: View {
         }
     }
     private var categoryArea: some View {
-        ZStack(alignment: .topLeading) {
+        let secondRow = primaryItems.count > 5 ? ReceiptLayout.rowHeight + ReceiptLayout.rowSpacing : 0
+        return ZStack(alignment: .topLeading) {
             changingPanel(all ? "full-\(parentPage.index)" : "quick", opacity: primaryOpacity) {
                 grid(primaryItems, parents: true)
                     .animation(nil, value: all)
@@ -400,10 +415,10 @@ private struct ReceiptBody: View {
                         let page = ReceiptPage(total: total, capacity: total > 4 ? 3 : 4, requested: selection.childPage)
                         grid([first] + group.children[page.range], parents: false, childPage: page)
                     }
-                    .padding(.top, primaryItems.count > 5 ? 145 : 73)
+                    .padding(.top, ReceiptLayout.panelStart + secondRow)
                     .animation(nil, value: all)
                 } else if !all {
-                    details.padding(.top, 73).animation(nil, value: all)
+                    details.padding(.top, ReceiptLayout.panelStart).animation(nil, value: all)
                 }
             }
         }
@@ -453,6 +468,8 @@ private struct ReceiptBody: View {
             categoryArea
         }
         // 推荐页与全部共用同一高度，分类数量只影响页数。
+        .padding(ReceiptLayout.contentInset)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .frame(height: 270, alignment: .top)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .transition(.identity)

@@ -1,6 +1,6 @@
 # 截图摘要卡片与待分类提示方式
 
-状态：**已确认，已实施，待 PR #9 合并**（2026-12-18 起草，12-21 用户确认 R01–R07，先画设计稿让用户审核）。[实施文档](tasks/screenshot-summary-card.md)。原合并计划 `import-and-screenshot.md` 的 R02 拆到这里，旧编号的确认不沿用（见 `18daed4`）。依据[理解文档](../intent/import-and-screenshot.md)问题 2、F6–F10，界面 S10、S11，流程 L11。
+状态：**已完成**（2026-12-22 PR #9 合并，合并提交 `3abec33`，真机未测项见[清单 Q](../guides/ios-swift-device-checklist.md)。2026-12-18 起草，12-21 用户确认 R01–R07，先画设计稿让用户审核）。[实施文档](tasks/screenshot-summary-card.md)。原合并计划 `import-and-screenshot.md` 的 R02 拆到这里，旧编号的确认不沿用（见 `18daed4`）。依据[理解文档](../intent/import-and-screenshot.md)问题 2、F6–F10，界面 S10、S11，流程 L11。
 
 ## 用户会看到什么
 

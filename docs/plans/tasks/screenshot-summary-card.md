@@ -1,6 +1,6 @@
 # 截图摘要卡片 R01–R07 实施文档
 
-状态：**已确认，R07、R01 已完成，R02–R06 已实施，待 PR #9 合并**（2026-12-21）。同日用户确认修改 R03，以下按「完成才保存」执行。[计划](../screenshot-summary-card.md) R01–R07 已确认。用户认可第一稿（`772ac59`），已按 [R01 探针](../../evidence/2026-12-21-probe-screenshot-summary-card.md)验证。
+状态：**已完成**（2026-12-22 PR #9 合并，合并提交 `3abec33`，真机未测项见清单 Q）。同日用户确认修改 R03，以下按「完成才保存」执行。[计划](../screenshot-summary-card.md) R01–R07 已确认。用户认可第一稿（`772ac59`），已按 [R01 探针](../../evidence/2026-12-21-probe-screenshot-summary-card.md)验证。
 
 ## 结果
 

@@ -2,7 +2,7 @@
 
 ## 先后顺序（2026-12-22 核对）
 
-按课程第 7 课排：先看要等谁、改哪些文件，再定 P0、P1。P0 是做完能让别的事开工的。导入余额 12-21 做完合并（PR #6），旧账熟店分类 12-21 做完合并（PR #5），英文短信余额 12-21 修好合并（PR #7），都从表里去掉；截图摘要卡片 R01–R07 已实施，见 PR #9。利息收入 R01–R04 已实现，见 PR #8。做完一件或计划改了依赖，回来改这张表。
+按课程第 7 课排：先看要等谁、改哪些文件，再定 P0、P1。P0 是做完能让别的事开工的。导入余额 12-21 做完合并（PR #6），旧账熟店分类 12-21 做完合并（PR #5），英文短信余额 12-21 修好合并（PR #7），利息收入 12-21 做完合并（PR #8），截图摘要卡片 12-22 做完合并（PR #9），都从表里去掉。做完一件或计划改了依赖，回来改这张表。
 
 **可以同时做**（一件一个对话，各用自己的分支和 worktree）
 
@@ -12,8 +12,8 @@
 
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
-| P1 | [截图摘要卡片 PR #9](https://github.com/FY0627/Tacito-iOS/pull/9) | `RecordPaymentScreenshotIntent.swift`、`NotificationSettingsView.swift` | R01 已通过，R01–R07 已实施。用户同意最新检查全部成功后合并，TestFlight 由用户发布。 |
-| P1 | 真机复核 | [真机清单](../guides/ios-swift-device-checklist.md)、[利息收入计划](../plans/interest-income.md) | 用户已要求验证。需 Windows 连接手机，逐项测旧账熟店 P1–P6、利息收入快捷指令和通知、摘要卡片 Q1–Q4 的真机部分。合并前用 PR #9 分支。 |
+| P1 | 发 TestFlight | [CHANGELOG](../../CHANGELOG.md) | 由用户发布。上一版是构建 391（12-18），之后合并的导入余额、旧账熟店分类、英文短信余额、利息收入、截图摘要卡片都还没发。 |
+| P1 | 真机复核 | [真机清单](../guides/ios-swift-device-checklist.md) | 用户自己测（12-22 定），要等手机装上含这些改动的构建，391 里没有。旧账熟店 P1–P6、摘要卡片 Q1–Q4 的真机部分、利息收入 U1–U4，还有旧清单里没测的 I4。 |
 | 待定 | 漏记账 | [理解文档](../intent/missed-records-and-interest.md)问题 10、11 | 等用户决定是否先按余额差额补一笔、余额手填还是截图、微信和支付宝表格补漏是否后做。可独立讨论。 |
 
 **其他已确认、等待开发的任务**
@@ -28,7 +28,7 @@
 
 ## 2026-12-18　导入旧账和截图记账
 
-以下三项已答完，见[理解文档](../intent/import-and-screenshot.md)和三份计划：[导入余额](../plans/import-balance.md)、[截图摘要卡片](../plans/screenshot-summary-card.md)、[旧账熟店分类](../plans/imported-merchant-category.md)。前后两项已合并，摘要卡片已按用户指定的模拟器验收，真机未测项见清单 Q。
+以下三项已答完，见[理解文档](../intent/import-and-screenshot.md)和三份计划：[导入余额](../plans/import-balance.md)、[截图摘要卡片](../plans/screenshot-summary-card.md)、[旧账熟店分类](../plans/imported-merchant-category.md)。三项都已合并，摘要卡片已按用户指定的模拟器验收，真机未测项见清单 Q。
 
 ### 1. 导入余额
 

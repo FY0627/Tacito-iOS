@@ -70,6 +70,8 @@ public struct OtherAppImportSummary: Hashable, Sendable {
 enum OtherAppImport {
     static let unselectedAccount = "未选账户"
 
+    static func recoveryKey(source: String, part: Int) -> String { "i|\(source)|restored|\(part)" }
+
     static func fingerprint(app: OtherApp, originalID: String) -> String { "import|\(app.rawValue)|\(originalID)" }
 
     static func run(

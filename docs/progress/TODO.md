@@ -6,13 +6,14 @@
 
 **可以同时做**（一件一个对话，各用自己的分支和 worktree）
 
-暂无。
+| 优先 | 事 | 主要文件 | 等什么 |
+|---|---|---|---|
+| P1 | [reimport-deleted-records](../plans/2026-12-22-reimport-deleted-records.md) R01–R04，原入口补回删过的流水 | `DAO.swift`、`BackupImport.swift`、`OtherAppImport.swift`、`LedgerBackend+OtherApps.swift`、`DataImportView.swift`、`OtherAppImportViews.swift`、真机清单 K | 已确认，实施中。四步按序，更新清单时与真机复核错开。 |
 
 **要等别的做完**（合并、验收和待定事项）
 
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
-| P1 | [reimport-deleted-records](../plans/2026-12-22-reimport-deleted-records.md) R01–R04，原入口补回删过的流水 | `DAO.swift`、`BackupImport.swift`、`OtherAppImport.swift`、`LedgerBackend+OtherApps.swift`、`DataImportView.swift`、`OtherAppImportViews.swift`、真机清单 K | 等用户确认计划。四步按序，更新清单时与真机复核错开。 |
 | P1 | 真机复核 | [真机清单](../guides/ios-swift-device-checklist.md) | 用户自己测（12-22 定），构建 401 已装上。旧账熟店 P1–P6、摘要卡片 Q1–Q4 的真机部分、利息收入 U1–U4，还有旧清单里没测的 I4。 |
 | 暂缓 | [无岛机型取消实时活动提醒](../decisions/0024-ios-swift-dynamic-island-category-picker.md#无岛机型取消实时活动提醒2026-12-22) | `CategorySnippetView.swift`、`IngestNotifier.swift`、`LiveCategoryActivity.swift` | 12-22 用户只要求记录，暂不改代码。实施前确认已选实时活动的旧设置如何迁移。 |
 | 待定 | 漏记账 | [理解文档](../intent/missed-records-and-interest.md)问题 10、11 | 等用户决定是否先按余额差额补一笔、余额手填还是截图、微信和支付宝表格补漏是否后做。可独立讨论。 |

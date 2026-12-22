@@ -157,3 +157,49 @@ extension BackupImportTests {
         }
     }
 }
+
+extension BackupImportTests {
+    func testRecoveryMergeBothWaysAndPartialTransferRollback() async throws {
+        let before = try LedgerBackend.inMemory()
+        let ledger = ForeignLedger(app: .qianji, entries: [
+            ForeignEntry(originalID: "1", kind: .expense, time: ParserSampleTests.reference, amountMinor: 250, account: "甲"),
+            ForeignEntry(originalID: "2", kind: .transfer, time: ParserSampleTests.reference, amountMinor: 3000, account: "甲", toAccount: "乙", feeMinor: 100)
+        ])
+        _ = try await before.importOtherApp(ledger, currency: .cny)
+        let old = try await archive(before)
+        let restored = try LedgerBackend.inMemory()
+        _ = try await restored.importBackup(archive: old, mode: .replace, keepFaceImage: { _ in false })
+        // 模拟复用来源、重新生成流水编号和关联证据。R03 另用真正的补回操作核对。
+        try await restored.database.write { db in
+            try db.execute("""
+            DELETE FROM record_evidence;
+            UPDATE records SET id = 'new-' || id, dedupe_key = 'i|' || ingest_id || '|restored|' || part_index, note = '本机修改';
+            INSERT INTO record_evidence SELECT id, ingest_id, source, 0 FROM records;
+            """)
+        }
+        let newer = try await archive(restored)
+        for (target, zip) in [(before, newer), (restored, old)] {
+            for _ in 1...2 {
+                let added = try await target.importBackup(archive: zip, mode: .merge, keepFaceImage: { _ in false })
+                XCTAssertEqual(added.records, 0)
+                XCTAssertEqual(added.existingRecords, 4)
+            }
+            let counts = try await target.database.read { db in
+                try ["records", "record_evidence", "ingests"].map { try db.scalarInt("SELECT COUNT(*) FROM " + $0) }
+            }
+            XCTAssertEqual(counts, [4, 4, 2])
+        }
+        let edited = try await restored.database.read { try $0.scalarInt("SELECT COUNT(*) FROM records WHERE note = '本机修改'") }
+        XCTAssertEqual(edited, 4)
+        let half = try await before.database.read { try $0.queryOne("SELECT id FROM records WHERE part_index = 2") { $0.string(0) } }
+        try await before.deleteRecord(id: XCTUnwrap(half))
+        _ = try await before.addAccount(.pocket(name: "不应写入", type: .wallet, currency: .cny, paletteID: "ocean"))
+        let partial = try await archive(before)
+        do {
+            _ = try await restored.importBackup(archive: partial, mode: .merge, keepFaceImage: { _ in false })
+            XCTFail("转账缺一边必须回滚")
+        } catch {}
+        let names = try await restored.accounts().map(\.name)
+        XCTAssertFalse(names.contains("不应写入"))
+    }
+}

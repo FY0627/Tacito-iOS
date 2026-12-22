@@ -217,6 +217,18 @@ extension LedgerBackend {
         }
     }
 
+    /// 用原预览的不可变文件重新检查来源。写完所有选中的账和关联证据才提交。
+    public func importSelection(_ preview: OtherAppPreview, checked: Set<Int>, recovering: Set<String>,
+                                currency: CurrencyCode) async throws -> OtherAppImportSummary {
+        let now = clock()
+        let calendar = calendar
+        let newID = newID
+        return try await database.write { db in
+            try OtherAppImport.selected(db, preview: preview, checked: checked, recovering: recovering,
+                                        currency: currency, now: now, calendar: calendar, newID: newID)
+        }
+    }
+
     /// 把别的记账 App 读出来的账写进账本（搬旧账 R03，`OtherAppImport`）。整份一个写事务，出错整份不导。
     /// 导入前界面先存一份副本（`saveDatabaseCopy`），撤销和导入备份一样用它覆盖回去。`currency`：没写币种的按这个（「我的」里的主要币种）
     public func importOtherApp(_ ledger: ForeignLedger, currency: CurrencyCode) async throws -> OtherAppImportSummary {

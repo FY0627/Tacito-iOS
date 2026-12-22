@@ -14,7 +14,7 @@ struct OtherAppPreviewSection: View {
 
     var body: some View {
         let summary = preview.summary
-        if preview.ledger.entries.isEmpty && preview.ledger.skipped.isEmpty {
+        if preview.ledger.entries.isEmpty && preview.ledger.skipped.isEmpty && !summary.canImport {
             Section("「\(fileName)」里有") {
                 LabeledContent("来自", value: preview.ledger.app.displayName.loc)
                 Text("没有能导入的流水")
@@ -41,7 +41,10 @@ struct OtherAppPreviewSection: View {
                 if let first = preview.firstDate, let last = preview.lastDate {
                     LabeledContent("日期", value: Self.range(first, last))
                 }
-                LabeledContent("账户", value: L("\(preview.accounts) 个"))
+                LabeledContent("账户", value: L("\(preview.accountCount(for: trial ?? summary)) 个"))
+                if let trial, !trial.newAccounts.isEmpty {
+                    LabeledContent("将新增账户", value: L("\(trial.newAccounts.count) 个"))
+                }
                 if let trial, trial.newCategories > 0 {
                     LabeledContent("新的分类", value: L("\(trial.newCategories) 个"))
                 }
@@ -52,13 +55,13 @@ struct OtherAppPreviewSection: View {
                         LabeledContent("开始用 Tacito 以后", value: L("导入 \(checked.count) 笔，共 \(preview.later.count) 笔"))
                     }
                 }
-                SkippedImportLink(items: summary.skipped)
+                SkippedImportLink(items: trial?.skipped ?? summary.skipped)
             }
             Section {
                 Button(action: importAction) {
                     Label("导入", systemImage: "square.and.arrow.down")
                 }
-                .disabled((trial?.imported ?? 0) + (trial?.recovered ?? 0) == 0)
+                .disabled(trial?.canImport != true)
             }
         }
     }
@@ -300,7 +303,11 @@ struct ImportTidyView: View {
         NavigationStack {
             Form {
                 Section {
-                    Label(L("导入了 \(request.imported) 笔"), systemImage: "checkmark.circle")
+                    if request.imported == 0 {
+                        Label(L("新增了 \(request.accounts.count) 个账户"), systemImage: "checkmark.circle")
+                    } else {
+                        Label(L("导入了 \(request.imported) 笔"), systemImage: "checkmark.circle")
+                    }
                 }
                 ForEach(rows) { row in
                     Section(row.imported.name) {

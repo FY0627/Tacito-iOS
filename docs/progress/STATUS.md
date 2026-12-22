@@ -1,5 +1,9 @@
 # 进度
 
+## 2026-12-22：import-balance-only-accounts R01 识别原文件中的仅余额账户
+
+- 用户确认[计划](../plans/2026-12-22-import-balance-only-accounts.md)和零余额有记录照常导入，已写[实施文档](../plans/tasks/2026-12-22-import-balance-only-accounts.md)。从完整未删行识别余额变更、隐藏和时间。先复现空金额和非数字误算部分余额，修后源码检查和 QianwanReaderTests 12 项通过。尚未接入导入和界面，下一步 R02。
+
 ## 2026-12-22：import-balance-only-accounts R01–R03 提议中
 
 - [理解文档](../intent/import-balance-only-accounts.md)已答完。只有余额的账户，原软件隐藏的不导，在 Tacito 删掉后重导仍符合条件就新建。[import-balance-only-accounts R01–R03](../plans/2026-12-22-import-balance-only-accounts.md) 分原文件识别、校准和重导、零笔提交三步。同步旧计划、索引和[待办](TODO.md)，PR #11、#12 仍待合并。仅改 Markdown，未跑本机检查。下一步等用户确认 R01–R03 后写实施文档。

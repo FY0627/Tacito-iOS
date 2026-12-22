@@ -19,7 +19,7 @@
 | P1 | 发含补回流水的 TestFlight 构建 | [CHANGELOG](../../CHANGELOG.md)、[真机清单](../guides/ios-swift-device-checklist.md) | 等用户决定发布时间。构建 401 不含 PR #10。 |
 | P1 | [补回流水](../plans/2026-12-22-reimport-deleted-records.md)真机验收 | [真机清单 K11–K14](../guides/ios-swift-device-checklist.md) | 等装上含 PR #10 的构建，与其他手机复核错开。核对勾选、去重、撤销和三语排版。 |
 | 暂缓 | [无岛机型取消实时活动提醒](../decisions/0024-ios-swift-dynamic-island-category-picker.md#无岛机型取消实时活动提醒2026-12-22) | `CategorySnippetView.swift`、`IngestNotifier.swift`、`LiveCategoryActivity.swift` | 12-22 用户只要求记录，暂不改代码。实施前确认已选实时活动的旧设置如何迁移。 |
-| 待确认 | [import-balance-only-accounts R01–R03](../plans/2026-12-22-import-balance-only-accounts.md) 导入只有余额的账户 | `QianwanReader.swift`、`OtherAppImport.swift`、`OtherAppInspectTests.swift`、`DataImportView.swift`、`OtherAppImportViews.swift` | 用户已定非零导入、零或隐藏跳过、删后重建。等确认 R01–R03。R02 与 PR #11 的测试、R03 与 PR #12 的翻译表错开。 |
+| P1 | [import-balance-only-accounts R01–R03](../plans/2026-12-22-import-balance-only-accounts.md) 导入只有余额的账户 | `QianwanReader.swift`、`OtherAppImport.swift`、`OtherAppInspectTests.swift`、`DataImportView.swift`、`OtherAppImportViews.swift` | 用户已定非零导入、零或隐藏跳过、删后重建。已确认 R01–R03，R01 已完成。R02 与 PR #11 的测试、R03 与 PR #12 的翻译表错开。 |
 | 待定 | 漏记账 | [理解文档](../intent/missed-records-and-interest.md)问题 10、11 | 等用户决定是否先按余额差额补一笔、余额手填还是截图、微信和支付宝表格补漏是否后做。可独立讨论。 |
 
 **其他已确认、等待开发的任务**

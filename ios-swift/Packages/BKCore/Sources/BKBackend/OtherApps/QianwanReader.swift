@@ -24,6 +24,8 @@ enum QianwanReader {
         var time: Date
         var fee: Int64?
         var relatedID: String?
+        var validAdjustment: Bool
+        var adjustmentID: Int64? { validAdjustment && category == balanceChange ? id : nil }
     }
 
     static func read(_ db: SQLiteConnection, currency: CurrencyCode) throws -> ForeignLedger {
@@ -38,8 +40,9 @@ enum QianwanReader {
         func column(_ name: String, _ expression: String? = nil) -> String { columns.contains(name) ? (expression ?? name) : "NULL" }
         let rows = try db.query(
             """
-            SELECT id, account, printf('%.2f', money), \(column("remark")), categoryName, type, transactionTimestamp, \
-            \(column("fee", "CASE WHEN fee IS NULL THEN NULL ELSE printf('%.2f', fee) END")), \(column("relatedID")) \
+            SELECT id, account, CASE WHEN typeof(money) IN ('integer', 'real') THEN printf('%.2f', money) END, \(column("remark")), categoryName, type, transactionTimestamp, \
+            \(column("fee", "CASE WHEN fee IS NULL THEN NULL ELSE printf('%.2f', fee) END")), \(column("relatedID")), \
+            type = 3 AND typeof(transactionTimestamp) = 'integer' \
             FROM BillRecord WHERE isDelete = 0 ORDER BY id
             """,
             []
@@ -48,7 +51,7 @@ enum QianwanReader {
                 id: row.int(0), account: row.optionalString(1)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", money: minor(row.optionalString(2)),
                 remark: row.optionalString(3) ?? "", category: row.optionalString(4)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
                 type: row.int(5), time: Date(timeIntervalSince1970: Double(row.int(6)) / 1000), fee: minor(row.optionalString(7)),
-                relatedID: row.optionalString(8).flatMap { $0.isEmpty ? nil : $0 }
+                relatedID: row.optionalString(8).flatMap { $0.isEmpty ? nil : $0 }, validAdjustment: row.int(9) == 1
             )
         }
         let expenseGroups = try groups(db, table: "initialExpendCategory")
@@ -57,7 +60,9 @@ enum QianwanReader {
         var entries: [(id: Int64, entry: ForeignEntry)] = []
         var skipped: [ForeignSkip] = []
         func skip(_ row: Row, _ type: String) {
-            skipped.append(ForeignSkip(time: row.time, type: type, account: row.account, amountMinor: row.money.map { abs($0) }))
+            var item = ForeignSkip(time: row.time, type: type, account: row.account, amountMinor: row.money.map { abs($0) })
+            item.adjustmentID = row.adjustmentID
+            skipped.append(item)
         }
         var transfers: [Row] = []
         for row in rows {
@@ -135,16 +140,22 @@ enum QianwanReader {
             default: signed = nil
             }
             if flows[row.account] == nil { order.append(row.account) }
-            flows[row.account, default: []].append(ForeignAccount.Flow(time: row.time, amountMinor: signed))
+            var flow = ForeignAccount.Flow(time: row.time, amountMinor: signed)
+            flow.adjustmentID = row.adjustmentID
+            flows[row.account, default: []].append(flow)
         }
         let columns = Set(try db.query("PRAGMA table_info(AccountNames)", []) { $0.string(1) })
         var types: [String: CardType] = [:]
+        var hidden = Set<String>()
         if columns.contains("account") {
             let typeColumn = columns.contains("type") ? "type" : "NULL"
             let creditColumn = columns.contains("isCreditCard") ? "isCreditCard" : "NULL"
-            for (name, type, credit) in try db.query("SELECT account, \(typeColumn), \(creditColumn) FROM AccountNames", [], { row in
-                (row.optionalString(0)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", row.optionalString(1), row.optionalInt(2))
+            let hiddenColumn = columns.contains("isNeedHidden") ? "isNeedHidden = 1" : "0"
+            let query = "SELECT account, \(typeColumn), \(creditColumn), \(hiddenColumn) FROM AccountNames"
+            for (name, type, credit, isHidden) in try db.query(query, [], { row in
+                (row.optionalString(0)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", row.optionalString(1), row.optionalInt(2), row.int(3) == 1)
             }) where !name.isEmpty {
+                if isHidden { hidden.insert(name) }
                 if type == "credit" || credit == 1 {
                     types[name] = .credit
                 } else if type == "bank" {
@@ -152,6 +163,10 @@ enum QianwanReader {
                 }
             }
         }
-        return order.map { ForeignAccount(name: $0, cardType: types[$0], flows: flows[$0]) }
+        return order.map { name in
+            var account = ForeignAccount(name: name, cardType: types[name], flows: flows[name])
+            account.isHidden = hidden.contains(name)
+            return account
+        }
     }
 }

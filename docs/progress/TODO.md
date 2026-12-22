@@ -9,7 +9,6 @@
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
 | P0 | 复现重新导入时只建微信账户、未建银行卡 | `OtherAppImportTests.swift`、`OtherAppRecoveryTests.swift` | 无。用虚构账本对比构建 401 和 PR #10 合并后，区分无可导入流水、仅收入或转账、删后重导和仅微信有新增。可与补翻译同时做。 |
-| P1 | 补齐翻译表里漏掉的 11 条已有文案 | `Localization/translations.py`、`Bookkeeping/Localizable.xcstrings` | 无。PR #10 已合并。按目录现有译文补表，重新生成后核对「付款摘要」「本次选择」等 11 条都还在，译文不变。 |
 | P1 | 构建 401 真机复核 | [真机清单](../guides/ios-swift-device-checklist.md) | 已装好，用户自己测。利息收入 U1–U4、旧账熟店 P1–P6、摘要卡片 Q1–Q4 的真机部分、关于页版本显示和开发入口 I4。 |
 
 **要等别的做完**（发布、验收和待定事项）
@@ -26,6 +25,11 @@
 | 优先 | 事 | 等什么 |
 |---|---|---|
 | — | 暂无 | — |
+
+## 2026-12-22　翻译表
+
+- [x] 摘要卡片和待分类提示共 11 条已按原目录补入 `Localization/translations.py`。重新生成后，`Bookkeeping/Localizable.xcstrings` 未变。
+- [ ] 核对 `python3 ios-swift/Localization/build_catalog.py --check` 剩下的 17 处原有提示。先区分界面文字（如摘要卡片的「操作」）、语言和币种自称、内部文件名和快捷指令短语，再判定哪些需要补译。未排期。
 
 ## 2026-12-20　iOS 模拟器上的英文短信余额
 

@@ -8,7 +8,6 @@
 
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
-| P0 | 复现重新导入时只建微信账户、未建银行卡 | `OtherAppImportTests.swift`、`OtherAppRecoveryTests.swift` | 无。用虚构账本对比构建 401 和 PR #10 合并后，区分无可导入流水、仅收入或转账、删后重导和仅微信有新增。可与补翻译同时做。 |
 | P1 | 补齐翻译表里漏掉的 11 条已有文案 | `Localization/translations.py`、`Bookkeeping/Localizable.xcstrings` | 无。PR #10 已合并。按目录现有译文补表，重新生成后核对「付款摘要」「本次选择」等 11 条都还在，译文不变。 |
 | P1 | 构建 401 真机复核 | [真机清单](../guides/ios-swift-device-checklist.md) | 已装好，用户自己测。利息收入 U1–U4、旧账熟店 P1–P6、摘要卡片 Q1–Q4 的真机部分、关于页版本显示和开发入口 I4。 |
 
@@ -26,6 +25,10 @@
 | 优先 | 事 | 等什么 |
 |---|---|---|
 | — | 暂无 | — |
+
+## 2026-12-22　重新导入银行卡
+
+- [x] 用虚构的千万记账和钱迹文件对照构建 401 和 PR #10 合并后的代码。首次导入只有收入或转入也会建卡。删完再导，只有微信有新增时默认只建微信，新版勾选补回旧账能重建两张卡。只有账户资料或余额变更的千万记账账户仍不建卡。见 [OtherAppInspectTests](../../ios-swift/Packages/BKCore/Tests/BKBackendTests/OtherAppInspectTests.swift)。
 
 ## 2026-12-20　iOS 模拟器上的英文短信余额
 

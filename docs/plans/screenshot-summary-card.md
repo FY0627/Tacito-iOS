@@ -2,6 +2,8 @@
 
 状态：**已完成**（2026-12-22 PR #9 合并，合并提交 `3abec33`，真机未测项见[清单 Q](../guides/ios-swift-device-checklist.md)。2026-12-18 起草，12-21 用户确认 R01–R07，先画设计稿让用户审核）。[实施文档](tasks/screenshot-summary-card.md)。原合并计划 `import-and-screenshot.md` 的 R02 拆到这里，旧编号的确认不沿用（见 `18daed4`）。依据[理解文档](../intent/import-and-screenshot.md)问题 2、F6–F10，界面 S10、S11，流程 L11。
 
+> 2026-12-22 后续决定：下文 R02、R04 中无岛机型保留实时活动提醒的规定已被 [ADR 0024 修订](../decisions/0024-ios-swift-dynamic-island-category-picker.md#无岛机型取消实时活动提醒2026-12-22)取代。新决定暂未实施，本计划保留构建 401 的实际行为和完成状态。
+
 ## 用户会看到什么
 
 「我的 › 通知」新增一行 **待分类提示方式**。点开选一个，默认「关闭」。切换后，下面立即换成对应的演示。普通「记账结果」仍单独设置，改其中一行不改另一行。

@@ -1,5 +1,9 @@
 # 进度
 
+## 2026-12-22：记录无岛机型取消实时活动提醒的决定
+
+- [ADR 0024 修订](../decisions/0024-ios-swift-dynamic-island-category-picker.md#无岛机型取消实时活动提醒2026-12-22)取代截图摘要卡片 R02、R04 中无岛保留提醒的规定。用户要求暂不改代码，构建 401 行为不变。仅改文档，未跑测试。
+
 ## 2026-12-22：发 TestFlight 构建 401
 
 - 用户叫发的，[工作流 #40](https://github.com/FY0627/Tacito-iOS/actions/runs/50964745725)成功，`testflight/401` 指向 `a24d66a`，用户已装上。本次提交补 [CHANGELOG](../../CHANGELOG.md)、清单构建号和待办。

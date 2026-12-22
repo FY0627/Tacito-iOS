@@ -3125,6 +3125,28 @@
         }
       }
     },
+    "付款摘要" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Payment Summary"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "付款摘要"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "付款摘要"
+          }
+        }
+      }
+    },
     "以后这种通知都不记" : {
       "localizations" : {
         "en" : {
@@ -7795,6 +7817,28 @@
         }
       }
     },
+    "大类下一页，当前 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next category page, currently %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大类下一页，当前 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一頁大類，目前 %@"
+          }
+        }
+      }
+    },
     "大西洋银行" : {
       "localizations" : {
         "en" : {
@@ -8881,6 +8925,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "子分類"
+          }
+        }
+      }
+    },
+    "小类下一页，当前 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next subcategory page, currently %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小类下一页，当前 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一頁小類，目前 %@"
           }
         }
       }
@@ -12111,6 +12177,28 @@
         }
       }
     },
+    "收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collapse"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收起"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收起"
+          }
+        }
+      }
+    },
     "改名称和图标" : {
       "localizations" : {
         "en" : {
@@ -13693,6 +13781,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "原本就有的明細"
+          }
+        }
+      }
+    },
+    "本次选择" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current Selection"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本次选择"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本次選擇"
           }
         }
       }
@@ -19329,6 +19439,28 @@
         }
       }
     },
+    "账户余额" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账户余额"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "帳戶餘額"
+          }
+        }
+      }
+    },
     "账户名称" : {
       "localizations" : {
         "en" : {
@@ -20715,6 +20847,28 @@
         }
       }
     },
+    "选择付款分类" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Payment Category"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择付款分类"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇付款分類"
+          }
+        }
+      }
+    },
     "选择文件" : {
       "localizations" : {
         "en" : {
@@ -20777,6 +20931,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "選擇要拆出去的幾筆"
+          }
+        }
+      }
+    },
+    "选项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Option"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选项"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選項"
           }
         }
       }

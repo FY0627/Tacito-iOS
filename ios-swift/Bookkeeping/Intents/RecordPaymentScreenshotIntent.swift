@@ -43,7 +43,7 @@ struct RecordPaymentScreenshotIntent: LiveActivityIntent {
     init() {}
 
     /// 仅在真实截图动作完成入账后调用。每次确认使用独立选择，不在刷新时重复识别或写账。
-    @MainActor private func presentCard(_ row: RecordRow, picker: LiveCategoryPicker, balance: Int64?,
+    @MainActor private func presentCard(_ row: RecordRow, picker: LiveCategoryPicker, balance: String?,
                                         backend: LedgerBackend) async throws -> Bool {
         let token = UUID().uuidString
         let draft = ReceiptDraft(row: row, picker: picker, balance: balance)
@@ -74,8 +74,8 @@ struct RecordPaymentScreenshotIntent: LiveActivityIntent {
               row.record.status == .posted, row.record.kind == .purchase, row.record.direction == .outflow,
               let suggestions = try? await backend.categorySuggestions(recordID: id), !suggestions.groups.isEmpty
         else { return false }
-        let balances = try? await backend.balanceSummaries()
-        let balance = balances?[row.record.accountID]?.item(row.record.currency)?.ledgerDerivedMinor
+        let summary = try? await backend.receiptBalance(accountID: row.record.accountID)
+        let balance = summary.flatMap { $0.ledgerDerivedMinor == nil ? nil : $0.cardText }
         return try await presentCard(row, picker: LiveCategoryActivity.makePicker(suggestions),
                                      balance: balance, backend: backend)
     }

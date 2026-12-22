@@ -21,7 +21,7 @@ struct SummaryExampleSection: View {
         Section {
             Picker(selection: $mode) {
                 Text("关闭").tag(Delivery.off)
-                Text(hasIsland ? "灵动岛" : "实时活动提醒").tag(Delivery.island)
+                Text(hasIsland ? L("灵动岛") : L("实时活动提醒")).tag(Delivery.island)
                 Text("摘要卡片").tag(Delivery.summary)
             } label: {
                 Label("待分类提示方式", systemImage: "tag")
@@ -178,7 +178,7 @@ private struct SummaryExample: View {
         VStack(spacing: 15) {
             ReceiptBody(
                 row: RecordRow(record: sample, accountName: "微信零钱", bankName: "", last4: "", paletteID: ""),
-                picker: picker, balance: 128650, selection: selection, tint: ThemeColor.color(stored: themeColor),
+                picker: picker, balance: Fmt.money(128650, sample.currency), selection: selection, tint: ThemeColor.color(stored: themeColor),
                 session: nil, primaryOpacity: primaryOpacity, lowerOpacity: lowerOpacity, onTap: tap)
             HStack(spacing: 12) {
                 Button(action: reset) {
@@ -201,9 +201,9 @@ private struct SummaryExample: View {
     fileprivate var selection = ReceiptSelection()
     let row: RecordRow
     let picker: LiveCategoryPicker
-    let balance: Int64?
+    let balance: String?
     let parents: [String: String]
-    init(row: RecordRow, picker: LiveCategoryPicker, balance: Int64?) {
+    init(row: RecordRow, picker: LiveCategoryPicker, balance: String?) {
         self.row = row
         self.picker = picker
         self.balance = balance
@@ -260,7 +260,7 @@ private struct ReceiptBody: View {
     private var fade: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.20) }
     let row: RecordRow
     let picker: LiveCategoryPicker
-    let balance: Int64?
+    let balance: String?
     let selection: ReceiptSelection
     private var all: Bool { selection.all }
     private var parent: String? { selection.parent }
@@ -287,11 +287,12 @@ private struct ReceiptBody: View {
         .system(size: UIFont.preferredFont(forTextStyle: style).pointSize, weight: weight)
     }
     private var r: LedgerRecord { row.record }
-    private func detail(_ label: String, _ value: String) -> some View {
+    private func detail(_ label: LocalizedStringKey, _ value: String) -> some View {
         HStack {
-            Text(label).foregroundStyle(.secondary)
+            Text(label).foregroundStyle(.secondary).fixedSize()
             Spacer()
             Text(value).monospacedDigit().privacySensitive()
+                .lineLimit(1).minimumScaleFactor(0.65)
         }
         .font(appFont(.subheadline))
         .frame(minHeight: 36)
@@ -307,7 +308,7 @@ private struct ReceiptBody: View {
                     .frame(width: 48, height: 48)
                     .background((active ? tint : Color.primary).opacity(active ? 0.15 : 0.06), in: Circle())
                 HStack(spacing: 1) {
-                    Text(name).font(appFont(.caption1)).minimumScaleFactor(0.8).lineLimit(1)
+                    Text(name).font(appFont(.caption1)).minimumScaleFactor(0.65).lineLimit(1)
                     if action == "group" {
                         Image(systemName: parent == id ? "chevron.up" : "chevron.down").font(.system(size: 8))
                             .contentTransition(.opacity).animation(fade, value: parent == id)
@@ -324,7 +325,7 @@ private struct ReceiptBody: View {
     }
     private var primaryItems: [LiveCategoryPicker.Option] {
         if all { return picker.groups[parentPage.range].map(\.option) }
-        return picker.quick.map(\.option) + [.init(id: "receipt.all", name: "全部", symbol: "square.grid.2x2")]
+        return picker.quick.map(\.option) + [.init(id: "receipt.all", name: picker.labels.all, symbol: "square.grid.2x2")]
     }
     private func grid(_ items: [LiveCategoryPicker.Option], parents: Bool, childPage: ReceiptPage? = nil) -> some View {
         VStack(spacing: 5) {
@@ -355,7 +356,7 @@ private struct ReceiptBody: View {
     private var details: some View {
         VStack(spacing: 0) {
             detail("账户", row.accountName)
-            detail("账户余额", balance.map { Fmt.money($0, r.currency) } ?? "—")
+            detail("账户余额", balance ?? "—")
             detail("时间", Fmt.dateTime(r.receivedAt ?? r.processedAt))
             detail("备注", r.counterparty ?? r.note)
         }
@@ -393,7 +394,7 @@ private struct ReceiptBody: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Divider().padding(.vertical, 2)
                         let first = LiveCategoryPicker.Option(
-                            id: group.option.id, name: "只记" + group.option.name, symbol: group.option.symbol)
+                            id: group.option.id, name: picker.labels.only.replacingOccurrences(of: "%@", with: group.option.name), symbol: group.option.symbol)
                         // 首格始终可选大类，只有需要翻页时才把末格留给按钮。
                         let total = group.children.count
                         let page = ReceiptPage(total: total, capacity: total > 4 ? 3 : 4, requested: selection.childPage)

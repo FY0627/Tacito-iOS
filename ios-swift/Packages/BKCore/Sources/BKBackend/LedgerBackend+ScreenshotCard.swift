@@ -10,7 +10,18 @@ extension LedgerBackend {
         }
     }
 
-    /// R01 侧载体验只接受单笔待分类消费。在同一写事务内复核，过期卡片不能覆盖新选择。
+    /// 和卡包卡面共用币种选择和余额推算。只读本账户，未填写和明确填零分开处理。
+    public func receiptBalance(accountID: String) async throws -> AccountBalanceSummary? {
+        let calendar = calendar
+        return try await database.read { db in
+            guard let account = try AccountDAO.find(db, id: accountID), !account.deleted else { return nil }
+            let charges = ChargeCalculator(db: db, calendar: calendar)
+            let items = try Self.balanceSummaries(db, account: account, charges: charges)
+            return AccountBalances(accountID: accountID, items: items).display
+        }
+    }
+
+    /// 只接受单笔待分类消费。在同一写事务内复核，过期卡片不能覆盖新选择。
     public func confirmCardCategory(for original: LedgerRecord, categoryID: String) async throws -> Bool {
         let now = clock()
         return try await database.write { db in

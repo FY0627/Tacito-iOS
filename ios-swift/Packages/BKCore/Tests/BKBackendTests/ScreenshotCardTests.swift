@@ -26,3 +26,30 @@ extension CategoryLearningTests {
         XCTAssertEqual(rows.map(\.record.amountMinor), [original.amountMinor])
     }
 }
+
+extension CategoryLearningTests {
+    func testMergedScreenshotOnlyPromptsOnFirstCapture() {
+        func input(_ id: String, _ source: SourceKind) -> RecordEvidence {
+            RecordEvidence(ingestID: id, source: source, sender: nil, receivedAt: nil, processedAt: Date(), rawText: nil)
+        }
+        let merged = [input("sms", .sms), input("a", .screenshot)]
+        XCTAssertTrue(DiagnosticDelivery.firstScreenshot(merged, ingestID: "a"))
+        XCTAssertFalse(DiagnosticDelivery.firstScreenshot(merged, ingestID: "b"))
+        XCTAssertFalse(DiagnosticDelivery.firstScreenshot(merged + [input("b", .screenshot)], ingestID: "b"))
+    }
+
+    func testPendingPromptRoutingAndFallback() {
+        for all in [true, false] {
+            for mode in [PendingPrompt.IslandMode.all, .reminder] {
+                for delivery in [PendingPrompt.Delivery.off, .island, .summary] {
+                    let prompt = PendingPrompt(delivery: delivery, islandMode: mode)
+                    XCTAssertEqual(prompt.route(screenshot: true, ordinaryAll: all), delivery)
+                    XCTAssertEqual(prompt.route(screenshot: false, ordinaryAll: all),
+                                   all && delivery == .island ? .island : .off)
+                }
+            }
+        }
+        XCTAssertFalse(DiagnosticDelivery.cardWasShown(elapsed: .milliseconds(999)))
+        XCTAssertTrue(DiagnosticDelivery.cardWasShown(elapsed: .seconds(1)))
+    }
+}

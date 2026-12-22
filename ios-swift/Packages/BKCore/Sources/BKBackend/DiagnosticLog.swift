@@ -84,10 +84,30 @@ public enum DiagnosticDelivery {
         return suggestions.groups.isEmpty ? .noChoices : nil
     }
 
+    /// 首次截图补全银行流水时可提示，已经有别的截图来源时不再重复提示。
+    public static func firstScreenshot(_ evidence: [RecordEvidence], ingestID: String?) -> Bool {
+        guard let ingestID else { return false }
+        let screenshots = evidence.filter { $0.source == .screenshot }
+        return screenshots.count == 1 && screenshots.first?.ingestID == ingestID
+    }
+
+    /// 确认请求报错时系统不区分拒绝展示和用户关闭，按已确认的一秒界限回退。
+    public static func cardWasShown(elapsed: Duration) -> Bool {
+        elapsed >= .seconds(1)
+    }
+
     public static func accepted(_ result: DiagnosticReason) -> Bool {
         switch result {
         case .activityStarted, .activityUpdated, .reminderStarted, .reminderUpdated: true
         default: false
         }
+    }
+}
+
+extension PendingPrompt {
+    /// 主动截图不受普通通知开关影响。后台渠道从不进入摘要卡片。
+    public func route(screenshot: Bool, ordinaryAll: Bool) -> Delivery {
+        if screenshot { return delivery }
+        return ordinaryAll && delivery == .island ? .island : .off
     }
 }

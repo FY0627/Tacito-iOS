@@ -15,7 +15,7 @@ import BKModel
 /// （账本的保护等级是 `completeUntilFirstUserAuthentication`，和自动化入账一样）。
 /// 点「打开 App」或点通知本身，打开 App 里这一笔的选分类面板（`CategorizeRequest`）。
 ///
-/// 实时活动（ADR 0024）：选「全部」时，没分类的支出、收入不发这条通知。有灵动岛的手机在岛上选（`LiveCategoryActivity`）；
+/// 实时活动（ADR 0024）：主动截图独立控制，后台需要普通通知选「全部」。活动成功时不另发成功通知。有灵动岛的手机在岛上选（`LiveCategoryActivity`）；
 /// 灵动岛选「仅提醒」、没有灵动岛的手机弹一张待分类的提醒（锁屏卡片），单点打开 App 这一笔。灵动岛选「关闭」、开启失败时照常发这条通知。
 enum IngestNotifier {
     enum Mode: String, CaseIterable, Identifiable {
@@ -72,11 +72,15 @@ enum IngestNotifier {
 
     /// `screenshot`：用户自己交的付款截图（ADR 0021）。和已有的一笔合并、认不出是付款页也说一声，敲了背面总要知道有没有记上
     @discardableResult
-    static func post(_ result: IngestResult, backend: LedgerBackend, screenshot: Bool = false) async -> [[DiagnosticReason]] {
+    static func post(_ result: IngestResult, backend: LedgerBackend,
+                     screenshotPrompt: PendingPrompt? = nil) async -> [[DiagnosticReason]] {
+        let screenshot = screenshotPrompt != nil
         // 这次记的一笔可能和灵动岛上那一笔合成了转帐：先收掉岛上那一笔（通知关了也要收）
         await LiveCategoryActivity.reconcile()
         let mode = mode
-        guard mode != .off else { return Array(repeating: [.notificationOff], count: max(1, result.items.count)) }
+        let route = (screenshotPrompt ?? prompt).route(screenshot: screenshot, ordinaryAll: mode == .all)
+        let wantsIsland = route == .island && result.outcome != .duplicateInput
+        guard mode != .off || (wantsIsland && !result.items.isEmpty) else { return Array(repeating: [.notificationOff], count: max(1, result.items.count)) }
         if screenshot, result.items.isEmpty, mode == .all || result.outcome == .filtered {
             let content = UNMutableNotificationContent()
             content.body = L("截图里没有认出付款")
@@ -87,12 +91,18 @@ enum IngestNotifier {
         guard !result.items.isEmpty else { return [[.noNotification]] }
         var delivery: [[DiagnosticReason]] = []
         for (index, item) in result.items.enumerated() {
-            let options = await categorySuggestions(for: item, backend: backend, screenshot: screenshot)
+            let options = await categorySuggestions(for: item, backend: backend, screenshot: screenshot,
+                                                    enabled: mode == .all || wantsIsland)
             let suggestions = options ?? CategorySuggestions()
             let id = "ingest-\(result.ingestID ?? UUID().uuidString)-\(index)"
             var steps: [DiagnosticReason] = []
+            var allowActivity = wantsIsland
+            if wantsIsland, screenshot, item.result == .merged, let id = item.recordID {
+                let evidence = try? await backend.recordDetail(id: id).evidence
+                allowActivity = DiagnosticDelivery.firstScreenshot(evidence ?? [], ingestID: result.ingestID)
+            }
             if let reason = DiagnosticDelivery.skipActivity(
-                failuresOnly: mode == .failures, islandOff: prompt.delivery != .island,
+                failuresOnly: mode == .failures && !wantsIsland, islandOff: !allowActivity,
                 item: item, suggestions: options, screenshot: screenshot
             ) {
                 steps.append(reason)
@@ -104,7 +114,11 @@ enum IngestNotifier {
                     continue
                 }
             }
-            steps.append(await send(item, id: id, suggestions: suggestions, mode: mode, screenshot: screenshot))
+            if mode == .off {
+                steps.append(.notificationOff)
+            } else {
+                steps.append(await send(item, id: id, suggestions: suggestions, mode: mode, screenshot: screenshot))
+            }
             delivery.append(steps)
         }
         return delivery
@@ -150,10 +164,10 @@ enum IngestNotifier {
     /// 类别池子下一个轮到第几个
     private static let slotKey = "notify.pickSlot"
 
-    /// 只有选「全部」时才有成功的通知，才带按钮
+    /// 主动截图选岛时，即使普通通知关闭也需要分类建议。
     /// 截图合并到银行那一笔时补上了商户，也可以接着选分类
-    private static func categorySuggestions(for item: IngestItem, backend: LedgerBackend, screenshot: Bool) async -> CategorySuggestions? {
-        guard mode == .all, item.result == .recorded || (screenshot && item.result == .merged), let recordID = item.recordID else { return CategorySuggestions() }
+    private static func categorySuggestions(for item: IngestItem, backend: LedgerBackend, screenshot: Bool, enabled: Bool) async -> CategorySuggestions? {
+        guard enabled, item.result == .recorded || (screenshot && item.result == .merged), let recordID = item.recordID else { return CategorySuggestions() }
         return try? await backend.categorySuggestions(recordID: recordID)
     }
 

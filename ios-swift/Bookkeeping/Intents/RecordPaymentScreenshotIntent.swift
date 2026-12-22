@@ -57,8 +57,7 @@ struct RecordPaymentScreenshotIntent: LiveActivityIntent {
                 snippetIntent: ReceiptSnippet(token)
             )
         } catch {
-            // R01 沿用 ADR 0027 的试验判断。未显示时交给原通知流程。
-            return start.duration(to: .now) >= .seconds(1)
+            return DiagnosticDelivery.cardWasShown(elapsed: start.duration(to: .now))
         }
         if let option = draft.choice, try await backend.confirmCardCategory(for: row.record, categoryID: option) {
             NotificationCenter.default.post(name: .ledgerDidChange, object: nil)
@@ -67,10 +66,13 @@ struct RecordPaymentScreenshotIntent: LiveActivityIntent {
     }
 
     private func tryCard(_ result: IngestResult, backend: LedgerBackend) async throws -> Bool {
-        guard IngestNotifier.prompt.delivery == .summary,
-              result.items.count == 1, let item = result.items.first, item.result == .recorded,
-              let id = item.recordID, let row = try? await backend.recordDetail(id: id).row,
-              row.record.categoryID == nil, row.record.orderGroupID == nil, row.record.transferGroupID == nil,
+        guard result.outcome != .duplicateInput,
+              result.items.count == 1, let item = result.items.first, item.result == .recorded || item.result == .merged,
+              let id = item.recordID, let detail = try? await backend.recordDetail(id: id),
+              DiagnosticDelivery.firstScreenshot(detail.evidence, ingestID: result.ingestID)
+        else { return false }
+        let row = detail.row
+        guard row.record.categoryID == nil, row.record.orderGroupID == nil, row.record.transferGroupID == nil,
               row.record.status == .posted, row.record.kind == .purchase, row.record.direction == .outflow,
               let suggestions = try? await backend.categorySuggestions(recordID: id), !suggestions.groups.isEmpty
         else { return false }
@@ -108,11 +110,14 @@ struct RecordPaymentScreenshotIntent: LiveActivityIntent {
             await input.finish([[.noNotification]])
             return .result(value: result.summary)
         }
-        if try await tryCard(result, backend: backend) {
+        // 同一次输入使用同一个偏好快照，卡片失败后只允许普通通知。
+        let prompt = IngestNotifier.prompt
+        if prompt.delivery == .summary, try await tryCard(result, backend: backend) {
+            await LiveCategoryActivity.reconcile()
             await input.finish([[.noNotification]])
             return .result(value: result.summary)
         }
-        let delivery = await IngestNotifier.post(result, backend: backend, screenshot: true)
+        let delivery = await IngestNotifier.post(result, backend: backend, screenshotPrompt: prompt)
         await input.finish(delivery)
         return .result(value: result.summary)
     }

@@ -14,12 +14,12 @@
 
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
-| P0 | [银行卡导入复现 PR #11](https://github.com/FY0627/Tacito-iOS/pull/11) | `OtherAppInspectTests.swift` | 已复现，待合并。核对新计划 R02 的乙卡断言。 |
+| P0 | [银行卡导入复现 PR #11](https://github.com/FY0627/Tacito-iOS/pull/11) | `OtherAppInspectTests.swift` | 已复现，先合并本次测试。#13 按新规则调整乙卡断言。 |
 | P1 | [补齐 11 条翻译 PR #12](https://github.com/FY0627/Tacito-iOS/pull/12) | `Localization/translations.py` | 已补齐，待合并。 |
 | P1 | 发含补回流水的 TestFlight 构建 | [CHANGELOG](../../CHANGELOG.md)、[真机清单](../guides/ios-swift-device-checklist.md) | 等用户决定发布时间。构建 401 不含 PR #10。 |
 | P1 | [补回流水](../plans/2026-12-22-reimport-deleted-records.md)真机验收 | [真机清单 K11–K14](../guides/ios-swift-device-checklist.md) | 等装上含 PR #10 的构建，与其他手机复核错开。核对勾选、去重、撤销和三语排版。 |
 | 暂缓 | [无岛机型取消实时活动提醒](../decisions/0024-ios-swift-dynamic-island-category-picker.md#无岛机型取消实时活动提醒2026-12-22) | `CategorySnippetView.swift`、`IngestNotifier.swift`、`LiveCategoryActivity.swift` | 12-22 用户只要求记录，暂不改代码。实施前确认已选实时活动的旧设置如何迁移。 |
-| 待确认 | [import-balance-only-accounts R01–R03](../plans/2026-12-22-import-balance-only-accounts.md) 导入只有余额的账户 | `QianwanReader.swift`、`OtherAppImport.swift`、`OtherAppInspectTests.swift`、`DataImportView.swift`、`OtherAppImportViews.swift` | 用户已定非零导入、零或隐藏跳过、删后重建。等确认 R01–R03。R02 与 PR #11 的测试、R03 与 PR #12 的翻译表错开。 |
+| P1 | [import-balance-only-accounts R01–R03](../plans/2026-12-22-import-balance-only-accounts.md) 导入只有余额的账户 | `QianwanReader.swift`、`OtherAppImport.swift`、`OtherAppInspectTests.swift`、`DataImportView.swift`、`OtherAppImportViews.swift` | 用户已定非零导入、零或隐藏跳过、删后重建。用户已确认 R01–R03，等 #11 和 #12 合并后同步 #13，核对乙卡断言与翻译表。 |
 | 待定 | 漏记账 | [理解文档](../intent/missed-records-and-interest.md)问题 10、11 | 等用户决定是否先按余额差额补一笔、余额手填还是截图、微信和支付宝表格补漏是否后做。可独立讨论。 |
 
 **其他已确认、等待开发的任务**
@@ -27,6 +27,10 @@
 | 优先 | 事 | 等什么 |
 |---|---|---|
 | — | 暂无 | — |
+
+## 2026-12-22　重新导入银行卡
+
+- [x] 用虚构的千万记账和钱迹文件对照构建 401 和 PR #10 合并后的代码。首次导入只有收入或转入也会建卡。删完再导，只有微信有新增时默认只建微信，新版勾选补回旧账能重建两张卡。只有账户资料或余额变更的千万记账账户仍不建卡。见 [OtherAppInspectTests](../../ios-swift/Packages/BKCore/Tests/BKBackendTests/OtherAppInspectTests.swift)。
 
 ## 2026-12-20　iOS 模拟器上的英文短信余额
 

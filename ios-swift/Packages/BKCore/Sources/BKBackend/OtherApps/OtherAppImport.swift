@@ -49,6 +49,12 @@ public struct OtherAppImportSummary: Hashable, Sendable {
     /// 这次新建的账户，按建的先后
     public var newAccounts: [ImportedAccount]
     public var newCategories: Int
+    /// 原文件中没有流水、仅凭余额新建的账户，与流水两端的账户不重叠。
+    var balanceOnlyCount = 0
+
+    public var canImport: Bool {
+        imported > 0 || recovered > 0 || !newAccounts.isEmpty
+    }
 
     public init(app: OtherApp, imported: Int, alreadyImported: Int, skipped: [ForeignSkip], newAccounts: [ImportedAccount], newCategories: Int) {
         self.app = app
@@ -175,9 +181,26 @@ enum OtherAppImport {
             }
             if originalSource == nil { imported += 1 } else { recovered += 1 }
         }
+        // 到这里才处理仅余额账户，不能根据本次没有写入流水来判断。
+        let fromEntries = accounts.created.count
+        if ledger.app == .qianwan {
+            var applied: [String: Set<Int64>] = [:]
+            for hint in ledger.accounts where hint.isVisibleBalanceOnly {
+                guard let balance = accounts.balances[hint.name], balance != 0 else { continue }
+                let before = accounts.created.count
+                _ = try accounts.account(named: hint.name)
+                guard accounts.created.count > before else { continue }
+                applied[hint.name] = Set((hint.flows ?? []).compactMap { $0.time <= now ? $0.adjustmentID : nil })
+            }
+            skipped.removeAll { row in
+                guard let id = row.adjustmentID else { return false }
+                return applied[row.account]?.contains(id) == true
+            }
+        }
         var summary = OtherAppImportSummary(
             app: ledger.app, imported: imported, alreadyImported: already, skipped: skipped, newAccounts: accounts.created, newCategories: categories.created
         )
+        summary.balanceOnlyCount = accounts.created.count - fromEntries
         summary.recovered = recovered
         return summary
     }

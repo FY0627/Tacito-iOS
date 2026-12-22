@@ -8973,6 +8973,28 @@
         }
       }
     },
+    "将新增账户" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accounts to Add"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将新增账户"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "將新增帳戶"
+          }
+        }
+      }
+    },
     "小类" : {
       "localizations" : {
         "en" : {
@@ -12547,6 +12569,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新加坡"
+          }
+        }
+      }
+    },
+    "新增了 %lld 个账户" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Added %lld account"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Added %lld accounts"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增了 %lld 个账户"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增了 %lld 個帳戶"
           }
         }
       }

@@ -1,6 +1,6 @@
 # 从千万记账导入只有余额的账户
 
-状态：**提议中**（2026-12-22）。计划名 `import-balance-only-accounts`。依据[理解文档 F1–F6 和问题 1、2](../intent/import-balance-only-accounts.md)、[导入余额 R01–R04](import-balance.md)、[ADR 0032](../decisions/0032-ios-swift-other-apps-import-export.md) 和 [S5、L6](../product/screens.md)。用户已定建账户的规则，尚未确认 R01–R03。
+状态：**已完成**（2026-12-22）。计划名 `import-balance-only-accounts`。依据[理解文档 F1–F6 和问题 1、2](../intent/import-balance-only-accounts.md)、[导入余额 R01–R04](import-balance.md)、[ADR 0032](../decisions/0032-ios-swift-other-apps-import-export.md) 和 [S5、L6](../product/screens.md)。用户已确认 import-balance-only-accounts R01–R03，强调余额为零且没有记录才跳过，有记录仍照常导入。见[实施文档](tasks/2026-12-22-import-balance-only-accounts.md)。
 
 ## 用户会看到什么
 
@@ -42,9 +42,9 @@
 
 | 步骤 | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能否同时做 |
 |---|---|---|---|---|---|---|---|
-| R01 | 未开始 | 用户确认本计划 | `QianwanReader.swift`、`ForeignLedger.swift`、`QianwanReaderTests.swift` | 原文件按名分组，识别隐藏、仅余额和未知金额 | 验收 1–3 的候选与金额逐项相符 | QianwanReaderTests | 可与不碰这些文件的翻译补齐并行。R02 等本步 |
-| R02 | 未开始 | R01 | `OtherAppImport.swift`、`LedgerBackend+OtherApps.swift`、`OtherAppImportTests.swift`、`OtherAppInspectTests.swift`、`OtherAppRecoveryTests.swift` | 统一试导、建账户、计数，覆盖重导和撤销 | 验收 1–7 的账户、校准、流水和统计相符 | 上述三个测试类、BackupImportTests | 与 PR #11 同改导入测试，错开修改。R03 等本步 |
-| R03 | 未开始 | R02 | `DataImportView.swift`、`OtherAppImportViews.swift`、`Localization/translations.py`、`Bookkeeping/Localizable.xcstrings`、`docs/product/screens.md`、`docs/guides/ios-swift-device-checklist.md`、`docs/decisions/0032-ios-swift-other-apps-import-export.md`、`docs/INDEX.md`、`docs/progress/TODO.md`、本计划 | 接通提交、显示新增账户数和整理标题，更新 S5、L6、清单 | 验收 8–9 能按状态表逐项检查，按钮与试导一致 | 源码检查、BKCore、iOS Swift Build、拟增 K15–K17 | 和 PR #12 的翻译源表、其他导入页改动错开。真机不并用 |
+| R01 | 已完成 | 用户确认本计划 | `QianwanReader.swift`、`ForeignLedger.swift`、`QianwanReaderTests.swift` | 原文件按名分组，识别隐藏、仅余额和未知金额 | 验收 1–3 的候选与金额逐项相符 | QianwanReaderTests | 可与不碰这些文件的翻译补齐并行。R02 等本步 |
+| R02 | 已完成 | R01 | `OtherAppImport.swift`、`LedgerBackend+OtherApps.swift`、`OtherAppInspectTests.swift` | 统一试导、建账户、计数，覆盖重导和撤销 | 验收 1–7 的账户、校准、流水和统计相符 | OtherAppInspectTests、OtherAppImportTests、OtherAppRecoveryTests、BackupImportTests | 与 PR #11 同改导入测试，错开修改。R03 等本步 |
+| R03 | 已完成 | R02 | `DataImportView.swift`、`OtherAppImportViews.swift`、`Localization/translations.py`、`Bookkeeping/Localizable.xcstrings`、`docs/product/screens.md`、`docs/guides/ios-swift-device-checklist.md`、`docs/decisions/0032-ios-swift-other-apps-import-export.md`、`docs/INDEX.md`、`docs/progress/TODO.md`、本计划 | 接通提交、显示新增账户数和整理标题，更新 S5、L6、清单 | 验收 8–9 能按状态表逐项检查，按钮与试导一致 | 源码检查、BKCore、iOS Swift Build、拟增 K15–K17 | 和 PR #12 的翻译源表、其他导入页改动错开。真机不并用 |
 
 ## 验收
 
@@ -62,7 +62,7 @@
 
 ## 界面和状态
 
-沿用 [S5-A1–A6、L6](../product/screens.md)。以下清单编号在 R03 新增，尚未真机验收。
+沿用 [S5-A1–A6、L6](../product/screens.md)。R03 已补[真机清单 K15–K17](../guides/ios-swift-device-checklist.md)，尚未真机验收。
 
 | 状态 | 什么时候出现 | 用户看到什么 | 怎么验收 |
 |---|---|---|---|
@@ -82,3 +82,7 @@
 - 开工时核对 PR #11、#12 的实际状态。#11 已合并就更新旧断言，未合并就在当前分支用同样场景写测试，合并两边时保留新预期及两家的重导覆盖。#12 尚未合并时，生成目录后逐键对比，保留源表外原有翻译，不顺带改其他文案。
 - Mac 跑 `bash ios-swift/ci/source-checks.sh && swift test --package-path ios-swift/Packages/BKCore`，Windows 跑 `bash ios-swift/ci/check-local.sh`。无外部样本时记录跳过项。R03 用 `python3 ios-swift/Localization/build_catalog.py --check` 对照改前和改后未翻译项。
 - 代码推分支开 PR，由 iOS Swift Build 检查编译和打包。K15 核对仅账户和混合导入，K16 核对隐藏、删后重建、撤销与错误，K17 核对排版和连续操作。用户要求真机时在 Windows 执行，未测就保留未测状态。
+
+## 实施结果
+
+2026-12-22 分支完成 R01（`6007d3c`）、R02（`4570dbc`）和 R03（`1033abf`）。源码检查、BKCore 和三语目录编译通过。Xcode 26.6 原样编译限制及未测项见[实施文档](tasks/2026-12-22-import-balance-only-accounts.md)。尚未合并、发布。

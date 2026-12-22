@@ -74,6 +74,47 @@ final class QianwanReaderTests: XCTestCase {
         return try QianwanReader.read(db, currency: currency)
     }
 
+    func testInvalidAdjustmentsDoNotLeavePartialBalances() throws {
+        let sql = """
+        INSERT INTO BillRecord (account, money, categoryName, type, isDelete, transactionTimestamp) VALUES
+        ('空金额', 20, '余额变更', 3, 0, 1), ('空金额', NULL, '余额变更', 3, 0, 2),
+        ('非数字', 30, '余额变更', 3, 0, 1), ('非数字', 'abc', '余额变更', 3, 0, 2),
+        ('超范围', 1e30, '余额变更', 3, 0, 1), ('正常', 12, '余额变更', 3, 0, 1);
+        """
+        let file = try ledger(sql)
+        XCTAssertEqual(file.accounts.count, 4)
+        for account in file.accounts {
+            XCTAssertEqual(account.balance(at: Self.importedAt), account.name == "正常" ? 1200 : nil, account.name)
+        }
+    }
+
+    func testBalanceOnlyUsesAllOriginalRowsAndHiddenFlags() throws {
+        let file = try ledger("""
+        INSERT INTO AccountNames (account, isNeedHidden) VALUES ('甲', 0), (' 乙 ', 1), ('乙', 0), ('丙', NULL);
+        INSERT INTO BillRecord (account, money, categoryName, type, isDelete, transactionTimestamp) VALUES
+        (' 甲 ', 12, '余额变更', 3, 0, 1000), ('甲', 5, '余额变更', 3, 0, 2000),
+        ('甲', 9, '工资', 2, 1, 1000), ('乙', 20, '余额变更', 3, 0, 1),
+        ('丙', -80, '余额变更', 3, 0, 1), ('未列', 10, '余额变更', 3, 0, 1),
+        (' ', 9, '余额变更', 3, 0, 1), ('缺时间', 9, '余额变更', 3, 0, NULL),
+        ('坏时间', 9, '余额变更', 3, 0, 1e30), ('非整数', 9, '余额变更', 3, 0, 1.5),
+        ('转出', 8, '余额变更', 3, 0, 1), ('转出', -3, '转账', 3, 0, 2),
+        ('收入', 8, '余额变更', 3, 0, 1), ('收入', 3, '工资', 2, 0, 9000),
+        ('未知', 8, '余额变更', 3, 0, 1), ('未知', 3, '余额变更', 4, 0, 2);
+        """)
+        let candidates = file.accounts.filter(\.isVisibleBalanceOnly)
+        XCTAssertEqual(candidates.map(\.name), ["甲", "丙", "未列"])
+        XCTAssertEqual(candidates.map { $0.balance(at: Date(timeIntervalSince1970: 1)) }, [1200, -8000, 1000])
+        XCTAssertEqual(candidates.first?.balance(at: Date(timeIntervalSince1970: 2)), 1700)
+    }
+
+    func testBalanceOverflowIsUnknown() {
+        let now = Self.importedAt
+        let account = ForeignAccount(name: "溢出", cardType: nil, flows: [
+            .init(time: now, amountMinor: Int64.max), .init(time: now, amountMinor: 1)
+        ])
+        XCTAssertNil(account.balance(at: now))
+    }
+
     func testEntries() throws {
         let ledger = try ledger()
         XCTAssertEqual(ledger.app, .qianwan)
@@ -206,6 +247,8 @@ final class QianwanReaderTests: XCTestCase {
         let data = try OtherAppFixtures.qianwan(url, schema: schema, """
         INSERT INTO BillRecord VALUES (1, '现金', 3.5, '餐饮', 1, 0, \(Self.ms(1)));
         INSERT INTO BillRecord VALUES (2, '测试卡', 3.5, '转账', 3, 0, \(Self.ms(2)));
+        INSERT INTO AccountNames VALUES (1, '旧格式');
+        INSERT INTO BillRecord VALUES (4, '旧格式', 5, '余额变更', 3, 0, 1000);
         INSERT INTO BillRecord VALUES (3, '现金', -3.5, '转账', 3, 0, \(Self.ms(2)));
         """)
         guard case .qianwan(let db) = OtherAppFile.recognize(try ForeignFile.content(data, work: folder.appendingPathComponent("work.db"))) else {
@@ -213,6 +256,7 @@ final class QianwanReaderTests: XCTestCase {
         }
         let ledger = try QianwanReader.read(db, currency: .cny)
         XCTAssertEqual(ledger.entries.map(\.kind), [.expense, .transfer])
+        XCTAssertEqual(ledger.accounts.filter(\.isVisibleBalanceOnly).map(\.name), ["旧格式"])
         XCTAssertEqual(ledger.entries.first?.note, "")
         XCTAssertNil(ledger.entries.last?.feeMinor)
     }

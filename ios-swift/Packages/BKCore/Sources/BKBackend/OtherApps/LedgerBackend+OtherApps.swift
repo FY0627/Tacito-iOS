@@ -37,8 +37,14 @@ public struct OtherAppPreview: Hashable, Sendable {
     /// 能导的那几笔最早、最晚的时间
     public var firstDate: Date?
     public var lastDate: Date?
-    /// 用到几个账户（没选账户的算一个）
-    public var accounts: Int
+    /// 保留完整文件的流水账户数，另加试导中实际会建的仅余额账户。
+    private let entryAccountCount: Int
+    public var accounts: Int { accountCount(for: summary) }
+
+    public func accountCount(for trial: OtherAppImportSummary) -> Int {
+        entryAccountCount + trial.balanceOnlyCount
+    }
+
     /// 开始用 Tacito 的时间（R10）；Tacito 里只有导入的流水（新用户）是 nil，不分段
     public var startedAt: Date?
     /// 开始用 Tacito 以后、还没导过的几笔，不跟着导，让用户勾。`summary` 是不算它们时的
@@ -60,7 +66,7 @@ public struct OtherAppPreview: Hashable, Sendable {
             names.insert(entry.account.trimmingCharacters(in: .whitespacesAndNewlines))
             if entry.kind == .transfer, let to = entry.toAccount { names.insert(to.trimmingCharacters(in: .whitespacesAndNewlines)) }
         }
-        accounts = names.count
+        entryAccountCount = names.count
     }
 
     /// 保留文件全部账户和余额。整笔已删的同号行只留一份，不同内容的全部列为不能导入。

@@ -94,7 +94,7 @@ struct DataImportView: View {
             if let preview, otherResult == nil {
                 OtherAppPreviewSection(fileName: fileName, preview: preview, trial: currentTrial,
                                        checked: $selection.checked, recovering: $selection.recovering) {
-                    Task { await runOther(preview) }
+                    Task { await runOther() }
                 }
             }
             if let otherResult {
@@ -243,8 +243,8 @@ struct DataImportView: View {
         }
     }
 
-    private func runOther(_ preview: OtherAppPreview) async {
-        guard !busy, otherResult == nil, let currentTrial, currentTrial.imported + currentTrial.recovered > 0 else { return }
+    private func runOther() async {
+        guard !busy, otherResult == nil, let preview, currentTrial?.canImport == true else { return }
         busy = true
         defer { busy = false }
         do {

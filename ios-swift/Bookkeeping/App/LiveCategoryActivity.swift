@@ -87,7 +87,7 @@ enum LiveCategoryActivity {
     @MainActor
     static func show(recordID: String, suggestions: CategorySuggestions, header: Header) async -> DiagnosticReason {
         // 岛上放按钮：有灵动岛、通知设置里选的是「全部」。选「仅提醒」的和没有灵动岛的一样只放提醒
-        let buttons = DynamicIsland.isPresent(model: modelIdentifier) && IngestNotifier.islandMode == .all
+        let buttons = DynamicIsland.isPresent(model: modelIdentifier) && IngestNotifier.prompt.islandMode == .all
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             note(L("实时活动已关闭"))
             return .activityDisabled
@@ -425,7 +425,7 @@ enum LiveCategoryActivity {
     }
 
     /// 分类名称和固定的字按 App 里选的语言写好，扩展照着显示
-    private static func makePicker(_ suggestions: CategorySuggestions) -> LiveCategoryPicker {
+    static func makePicker(_ suggestions: CategorySuggestions) -> LiveCategoryPicker {
         let type = suggestions.groups.first?.parent.type ?? .expense
         // 「只记%@」：插进去的就是「%@」，留给 `LiveCategoryPicker` 换成大类名称
         let labels = LiveCategoryPicker.Labels(all: L("全部"), more: L("更多"), only: L("只记\("%@")"), type: type.displayName.loc)

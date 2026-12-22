@@ -386,6 +386,22 @@ final class OtherAppImportTests: XCTestCase {
         try await backend.tidyImportedAccount(id: account.id, ImportedAccountTidy(name: name, cardType: account.cardType, last4: "", balanceMinor: balance))
     }
 
+    func testReceiptBalanceAgreesWithWalletAndDistinguishesUnknownFromZero() async throws {
+        let backend = try makeBackend(Clock(day(20)))
+        _ = try await backend.importOtherApp(jia, currency: .cny)
+        let id = try await account(backend, "甲").id
+        let original = try await backend.receiptBalance(accountID: id)
+        let wallet = try await backend.balanceSummaries()[id]?.display
+        XCTAssertEqual(original, wallet)
+        XCTAssertEqual(original?.ledgerDerivedMinor, 12_000)
+        try await backend.setOpeningBalance(accountID: id, amountMinor: nil)
+        let missing = try await backend.receiptBalance(accountID: id)
+        XCTAssertNil(missing?.ledgerDerivedMinor)
+        try await backend.setOpeningBalance(accountID: id, amountMinor: 0)
+        let zero = try await backend.receiptBalance(accountID: id)
+        XCTAssertEqual(zero?.ledgerDerivedMinor, 0)
+    }
+
     /// R03 验收 1：不开整理页就是千万记账的数；整理时没改的不动它；之后记的一笔照常加减
     func testBalanceIsSavedWhenImported() async throws {
         let clock = Clock(day(20))

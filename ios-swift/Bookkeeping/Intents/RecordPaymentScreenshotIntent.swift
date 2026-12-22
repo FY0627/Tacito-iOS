@@ -8,7 +8,7 @@ import BKModel
 ///
 /// 用法：快捷指令「截屏 → 记录付款截图」，设到轻点背面，付完款敲两下背面。以前的截图在 App 的「记一笔」里从相册选。
 /// 也接受「从图像中提取文本」得到的文字，一行一行，和截图一样解析。
-/// 和「记录银行动账通知」一样在后台执行，不打开 App、不弹对话框；结果发记账结果通知（「我的 › 通知」）。
+/// 和「记录银行动账通知」一样在后台执行，不打开 App。选用摘要卡片后可在原页面确认分类，其余结果发记账结果通知（「我的 › 通知」）。
 /// 认出来记上账的截图识别完就丢掉，只保存识别出的文字（和短信一样按保留期限清理）；
 /// 没认出付款、进了待处理的截图留在 App 里（`ScreenshotInbox`），做成截图模板或删掉后清除，最多留到保留期限。
 /// 遵循 `LiveActivityIntent`：和「记录银行动账通知」一样，要从后台开启灵动岛选分类（ADR 0024）
@@ -42,6 +42,58 @@ struct RecordPaymentScreenshotIntent: LiveActivityIntent {
 
     init() {}
 
+    /// 仅在真实截图动作完成入账后调用。每次确认使用独立选择，不在刷新时重复识别或写账。
+    @MainActor private func presentCard(_ snapshot: RecordDetail, picker: LiveCategoryPicker, balance: String?,
+                                        backend: LedgerBackend) async throws -> Bool {
+        let token = UUID().uuidString
+        let draft = ReceiptDraft(row: snapshot.row, picker: picker, balance: balance)
+        ReceiptDraft.sessions[token] = draft
+        defer { ReceiptDraft.sessions.removeValue(forKey: token) }
+        var retry = false
+        while true {
+            let start = ContinuousClock.now
+            do {
+                try await requestConfirmation(
+                    actionName: retry
+                        ? .custom(acceptLabel: "重试", acceptAlternatives: [], denyLabel: "取消", denyAlternatives: [])
+                        : .custom(acceptLabel: "完成", acceptAlternatives: [], denyLabel: "取消", denyAlternatives: []),
+                    showDialogAsPrompt: false,
+                    snippetIntent: ReceiptSnippet(token)
+                )
+            } catch {
+                return retry || DiagnosticDelivery.cardWasShown(elapsed: start.duration(to: .now))
+            }
+            guard let option = draft.choice else { return true }
+            do {
+                if try await backend.confirmCardCategory(for: snapshot, categoryID: option) {
+                    NotificationCenter.default.post(name: .ledgerDidChange, object: nil)
+                }
+                return true
+            } catch {
+                // 仅在写事务失败时再次请求确认，不重新识别、不重新入账。过期卡片直接收起。
+                if Task.isCancelled { return true }
+                retry = true
+            }
+        }
+    }
+
+    private func tryCard(_ result: IngestResult, backend: LedgerBackend) async throws -> Bool {
+        guard result.outcome != .duplicateInput,
+              result.items.count == 1, let item = result.items.first, item.result == .recorded || item.result == .merged,
+              let id = item.recordID, let detail = try? await backend.recordDetail(id: id),
+              DiagnosticDelivery.firstScreenshot(detail.evidence, ingestID: result.ingestID)
+        else { return false }
+        let row = detail.row
+        guard row.record.categoryID == nil, row.record.orderGroupID == nil, row.record.transferGroupID == nil,
+              row.record.status == .posted, row.record.kind == .purchase, row.record.direction == .outflow,
+              let suggestions = try? await backend.categorySuggestions(recordID: id), !suggestions.groups.isEmpty
+        else { return false }
+        let summary = try? await backend.receiptBalance(accountID: row.record.accountID)
+        let balance = summary.flatMap { $0.ledgerDerivedMinor == nil ? nil : $0.cardText }
+        return try await presentCard(detail, picker: LiveCategoryActivity.makePicker(suggestions),
+                                     balance: balance, backend: backend)
+    }
+
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         let signposter = AppServices.signposter
         let state = signposter.beginInterval("Screenshot")
@@ -70,7 +122,14 @@ struct RecordPaymentScreenshotIntent: LiveActivityIntent {
             await input.finish([[.noNotification]])
             return .result(value: result.summary)
         }
-        let delivery = await IngestNotifier.post(result, backend: backend, screenshot: true)
+        // 同一次输入使用同一个偏好快照，卡片失败后只允许普通通知。
+        let prompt = IngestNotifier.prompt
+        if prompt.delivery == .summary, try await tryCard(result, backend: backend) {
+            await LiveCategoryActivity.reconcile()
+            await input.finish([[.noNotification]])
+            return .result(value: result.summary)
+        }
+        let delivery = await IngestNotifier.post(result, backend: backend, screenshotPrompt: prompt)
         await input.finish(delivery)
         return .result(value: result.summary)
     }

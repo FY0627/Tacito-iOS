@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import BKModel
 
 /// 「我的」里的设置，跟着「导出数据」走（zip 里的 `设置.json`，ADR 0019）：换手机、换 App 后导入就恢复成原来的样子。
 /// 只放用户自己选的；开发与调试、汇率缓存（账本里有每天的汇率）不放。没有的项导入时不动
@@ -10,6 +11,7 @@ struct AppSettingsBackup: Codable, Equatable {
     var language: String?
     var primaryCurrency: String?
     var notifyIngest: String?
+    var pendingPrompt: PendingPrompt?
     var notifyRates: Bool?
     var statsScope: String?
 
@@ -25,6 +27,7 @@ struct AppSettingsBackup: Codable, Equatable {
             language: d.string(forKey: AppLanguage.key),
             primaryCurrency: d.string(forKey: ExchangeRateStore.primaryKey),
             notifyIngest: d.string(forKey: IngestNotifier.modeKey),
+            pendingPrompt: IngestNotifier.prompt,
             notifyRates: d.object(forKey: ImportExchangeRatesIntent.notifyKey) as? Bool,
             statsScope: d.string(forKey: statsScopeKey)
         )
@@ -63,6 +66,11 @@ struct AppSettingsBackup: Codable, Equatable {
         }
         ThemeColor.applyToWindows()
 
+        // 旧备份缺少该字段时保留本机偏好，撤销导入使用导入前快照。
+        if let pendingPrompt, pendingPrompt != IngestNotifier.prompt {
+            IngestNotifier.savePrompt(pendingPrompt)
+            await LiveCategoryActivity.endAll()
+        }
         let wantsNotifications = (notifyIngest.flatMap(IngestNotifier.Mode.init).map { $0 != .off } ?? false) || notifyRates == true
         let allowed = wantsNotifications ? await IngestNotifier.requestAuthorization() : true
         if let notifyIngest, IngestNotifier.Mode(rawValue: notifyIngest) != nil {

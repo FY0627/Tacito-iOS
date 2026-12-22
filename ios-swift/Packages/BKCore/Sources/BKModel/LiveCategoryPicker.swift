@@ -390,3 +390,24 @@ public enum DynamicIsland {
         return major >= 15
     }
 }
+
+/// 主选择和岛内模式独立保存。旧版仅在普通通知为全部时才会启动活动。
+public struct PendingPrompt: Codable, Equatable, Sendable {
+    public enum Delivery: String, Codable, Sendable { case off, island, summary }
+    public enum IslandMode: String, Codable, Sendable { case all, reminder }
+
+    public var delivery: Delivery
+    public var islandMode: IslandMode
+
+    public init(delivery: Delivery, islandMode: IslandMode) {
+        self.delivery = delivery
+        self.islandMode = islandMode
+    }
+
+    public init(ordinary: String?, oldMode: String?, legacy: Bool?) {
+        let mode = oldMode.flatMap(IslandMode.init(rawValue:))
+        let enabled = oldMode == nil ? legacy == true : mode != nil
+        delivery = ordinary == "all" && enabled ? .island : .off
+        islandMode = mode ?? .all
+    }
+}

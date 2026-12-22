@@ -12,8 +12,8 @@
 
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
-| P1 | [截图摘要卡片 PR #9](https://github.com/FY0627/Tacito-iOS/pull/9) | `RecordPaymentScreenshotIntent.swift`、`NotificationSettingsView.swift` | R01 已通过，R01–R07 已实施，等用户同意合并。合并前复查最新打包结果。 |
-| P1 | 真机复核 | [真机清单](../guides/ios-swift-device-checklist.md)、[利息收入计划](../plans/interest-income.md) | 用户安排后逐项测，不能同时用手机。旧账熟店 P1–P6、利息收入快捷指令和通知、摘要卡片 Q1–Q4 的真机部分。Q 在 PR #9 分支。 |
+| P1 | [截图摘要卡片 PR #9](https://github.com/FY0627/Tacito-iOS/pull/9) | `RecordPaymentScreenshotIntent.swift`、`NotificationSettingsView.swift` | R01 已通过，R01–R07 已实施。用户同意最新检查全部成功后合并，TestFlight 由用户发布。 |
+| P1 | 真机复核 | [真机清单](../guides/ios-swift-device-checklist.md)、[利息收入计划](../plans/interest-income.md) | 用户已要求验证。需 Windows 连接手机，逐项测旧账熟店 P1–P6、利息收入快捷指令和通知、摘要卡片 Q1–Q4 的真机部分。合并前用 PR #9 分支。 |
 | 待定 | 漏记账 | [理解文档](../intent/missed-records-and-interest.md)问题 10、11 | 等用户决定是否先按余额差额补一笔、余额手填还是截图、微信和支付宝表格补漏是否后做。可独立讨论。 |
 
 **其他已确认、等待开发的任务**

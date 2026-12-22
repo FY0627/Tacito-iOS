@@ -1,5 +1,9 @@
 # 进度
 
+## 2026-12-22：import-balance-only-accounts R01–R03 分支实现完成
+
+- [计划](../plans/2026-12-22-import-balance-only-accounts.md)、[实施文档](../plans/tasks/2026-12-22-import-balance-only-accounts.md)。R01 `6007d3c`、R02 `4570dbc`、R03 `1033abf`。有流水且余额为零照常导入。Mac 源码检查通过，BKCore 688 项通过、7 项缺样本跳过。原样编译限制见下条，仓库外临时处理两处截图代码后未签名 App 和扩展编过，未提交临时改动。未测签名打包、K15–K17、排版和性能。下一步等 PR 检查和用户决定是否合并。
+
 ## 2026-12-22：import-balance-only-accounts R03 零笔可提交，整理页显示账户数
 
 - 接续 R02（4570dbc）。按钮和提交共用试导判断，补齐三语、S5、L6、K15–K17 和 ADR 0032。Mac 源码检查通过，BKCore 695 项，7 项缺样本跳过，0 失败。目录新增两条，原有 1,011 条不变，xcstringstool 编译通过。Xcode 26.6 未签名编译卡在既有 ScreenshotReader.swift:53，未测真机、排版、性能和签名打包。下一步记录三步提交和验证结果。

@@ -1,6 +1,6 @@
 # 从千万记账导入只有余额的账户
 
-状态：**已确认**（2026-12-22）。计划名 `import-balance-only-accounts`。依据[理解文档 F1–F6 和问题 1、2](../intent/import-balance-only-accounts.md)、[导入余额 R01–R04](import-balance.md)、[ADR 0032](../decisions/0032-ios-swift-other-apps-import-export.md) 和 [S5、L6](../product/screens.md)。用户已确认 import-balance-only-accounts R01–R03，强调余额为零且没有记录才跳过，有记录仍照常导入。见[实施文档](tasks/2026-12-22-import-balance-only-accounts.md)。
+状态：**已完成**（2026-12-22）。计划名 `import-balance-only-accounts`。依据[理解文档 F1–F6 和问题 1、2](../intent/import-balance-only-accounts.md)、[导入余额 R01–R04](import-balance.md)、[ADR 0032](../decisions/0032-ios-swift-other-apps-import-export.md) 和 [S5、L6](../product/screens.md)。用户已确认 import-balance-only-accounts R01–R03，强调余额为零且没有记录才跳过，有记录仍照常导入。见[实施文档](tasks/2026-12-22-import-balance-only-accounts.md)。
 
 ## 用户会看到什么
 
@@ -62,7 +62,7 @@
 
 ## 界面和状态
 
-沿用 [S5-A1–A6、L6](../product/screens.md)。以下清单编号在 R03 新增，尚未真机验收。
+沿用 [S5-A1–A6、L6](../product/screens.md)。R03 已补[真机清单 K15–K17](../guides/ios-swift-device-checklist.md)，尚未真机验收。
 
 | 状态 | 什么时候出现 | 用户看到什么 | 怎么验收 |
 |---|---|---|---|
@@ -82,3 +82,7 @@
 - 开工时核对 PR #11、#12 的实际状态。#11 已合并就更新旧断言，未合并就在当前分支用同样场景写测试，合并两边时保留新预期及两家的重导覆盖。#12 尚未合并时，生成目录后逐键对比，保留源表外原有翻译，不顺带改其他文案。
 - Mac 跑 `bash ios-swift/ci/source-checks.sh && swift test --package-path ios-swift/Packages/BKCore`，Windows 跑 `bash ios-swift/ci/check-local.sh`。无外部样本时记录跳过项。R03 用 `python3 ios-swift/Localization/build_catalog.py --check` 对照改前和改后未翻译项。
 - 代码推分支开 PR，由 iOS Swift Build 检查编译和打包。K15 核对仅账户和混合导入，K16 核对隐藏、删后重建、撤销与错误，K17 核对排版和连续操作。用户要求真机时在 Windows 执行，未测就保留未测状态。
+
+## 实施结果
+
+2026-12-22 分支完成 R01（`6007d3c`）、R02（`4570dbc`）和 R03（`1033abf`）。源码检查、BKCore 和三语目录编译通过。Xcode 26.6 原样编译限制及未测项见[实施文档](tasks/2026-12-22-import-balance-only-accounts.md)。尚未合并、发布。

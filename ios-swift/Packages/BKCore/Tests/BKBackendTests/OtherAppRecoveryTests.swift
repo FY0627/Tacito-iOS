@@ -63,3 +63,35 @@ final class OtherAppRecoveryTests: XCTestCase {
         XCTAssertTrue(stillLinked.isEmpty)
     }
 }
+
+extension OtherAppRecoveryTests {
+    func erase(_ backend: LedgerBackend, _ ledger: ForeignLedger) async throws {
+        _ = try await backend.importOtherApp(ledger, currency: .cny)
+        for row in try await backend.records(limit: 200) { try await backend.deleteRecord(id: row.record.id) }
+    }
+
+    func testSelectionDryRunAndConflicts() async throws {
+        let backend = try LedgerBackend.inMemory()
+        let ledger = ForeignLedger(app: .qianji, entries: [item("1"), item("2")])
+        try await erase(backend, ledger)
+        var file = ledger
+        file.entries += [item("1"), item("2", 80)]
+        let preview = try await backend.previewOtherApp(file, currency: .cny)
+        XCTAssertEqual(preview.recoverable.map(\.entry), [item("1")])
+        XCTAssertEqual(preview.summary.skipped.count, 2)
+        XCTAssertEqual(preview.summary.alreadyImported, 0)
+        XCTAssertEqual(preview.summary.imported, 0)
+        XCTAssertEqual(preview.summary.recovered, 0)
+        let trial = try await backend.previewSelection(preview, checked: [], recovering: preview.selectableRecovery, currency: .cny)
+        XCTAssertEqual(trial.imported, 0)
+        XCTAssertEqual(trial.recovered, 1)
+        XCTAssertEqual(trial.skipped.count, 2)
+        let absent = try await missing(backend)
+        XCTAssertEqual(absent.count, 2)
+        let rows = try await backend.records()
+        XCTAssertTrue(rows.isEmpty)
+        let other = try await backend.previewOtherApp(ForeignLedger(app: .qianwan, entries: [item("1")]), currency: .cny)
+        XCTAssertEqual(other.summary.imported, 1)
+        XCTAssertTrue(other.recoverable.isEmpty)
+    }
+}

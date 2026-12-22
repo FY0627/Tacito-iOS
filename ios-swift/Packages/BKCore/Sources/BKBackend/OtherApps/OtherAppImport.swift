@@ -40,6 +40,8 @@ public struct OtherAppImportSummary: Hashable, Sendable {
     public var app: OtherApp
     /// 这次进账本的几笔（转帐两边算一笔）
     public var imported: Int
+    /// 从当前文件补回的笔数，与新增分开。
+    public var recovered: Int = 0
     /// 以前导过、这次跳过的几笔
     public var alreadyImported: Int
     /// 导不了的几笔：读的时候就认出导不了的（余额变更、借入借出），加上写进来时发现不对的（转帐两边是同一个账户）
@@ -74,8 +76,20 @@ enum OtherAppImport {
 
     static func fingerprint(app: OtherApp, originalID: String) -> String { "import|\(app.rawValue)|\(originalID)" }
 
+    static func selected(
+        _ db: SQLiteConnection, preview: OtherAppPreview, checked: Set<Int>, recovering: Set<String>,
+        currency: CurrencyCode, now: Date, calendar: Calendar, newID: @escaping () -> String
+    ) throws -> OtherAppImportSummary {
+        let chosen = preview.recoverable.filter { recovering.contains($0.id) }
+        guard chosen.count == recovering.count else { throw OtherAppRecoveryError.staleSelection }
+        let sources = Dictionary(uniqueKeysWithValues: chosen.map { ($0.id, $0.sourceID) })
+        return try run(db, ledger: preview.ledgerToImport(checked: checked, recovering: recovering),
+                       currency: currency, now: now, calendar: calendar, newID: newID, recovering: sources)
+    }
+
     static func run(
-        _ db: SQLiteConnection, ledger: ForeignLedger, currency defaultCurrency: CurrencyCode, now: Date, calendar: Calendar, newID: @escaping () -> String
+        _ db: SQLiteConnection, ledger: ForeignLedger, currency defaultCurrency: CurrencyCode, now: Date, calendar: Calendar, newID: @escaping () -> String,
+        recovering: [String: String] = [:]
     ) throws -> OtherAppImportSummary {
         var categories = try ImportCategoryResolver(db: db, app: ledger.app, now: now, newID: newID)
         var accounts = ImportAccountResolver(
@@ -83,6 +97,8 @@ enum OtherAppImport {
             openingAt: min(ledger.entries.map(\.time).min() ?? now, now).addingTimeInterval(-1), now: now, newID: newID
         )
         let feeCategory = categories.all.first { $0.autoKey == CategoryKey.fee && $0.type == .expense }?.id
+        let missing = recovering.isEmpty ? [:] : try IngestDAO.deletedImports(db)
+        var recovered = 0
         var imported = 0
         var already = 0
         var skipped = ledger.skipped
@@ -90,8 +106,12 @@ enum OtherAppImport {
 
         for entry in ledger.entries {
             let fingerprint = entry.originalID.map { Self.fingerprint(app: ledger.app, originalID: $0) }
+            let originalSource = fingerprint.flatMap { recovering[$0] }
             if let fingerprint {
-                guard try IngestDAO.exists(db, fingerprint: fingerprint) == nil, seen.insert(fingerprint).inserted else {
+                let existing = try IngestDAO.exists(db, fingerprint: fingerprint)
+                if let originalSource, existing != originalSource { throw OtherAppRecoveryError.staleSelection }
+                let canRecover = originalSource != nil && missing[fingerprint] == originalSource
+                if !seen.insert(fingerprint).inserted || (existing != nil && !canRecover) {
                     already += 1
                     continue
                 }
@@ -104,10 +124,12 @@ enum OtherAppImport {
                 continue
             }
 
-            let ingestID = newID()
-            try IngestDAO.insertImported(
-                db, id: ingestID, fingerprint: fingerprint ?? "import|\(ledger.app.rawValue)|-\(ingestID)", receivedAt: entry.time, processedAt: now
-            )
+            let ingestID = originalSource ?? newID()
+            if originalSource == nil {
+                try IngestDAO.insertImported(
+                    db, id: ingestID, fingerprint: fingerprint ?? "import|\(ledger.app.rawValue)|-\(ingestID)", receivedAt: entry.time, processedAt: now
+                )
+            }
             let c = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: entry.time)
             let time = WallClock(year: c.year, month: c.month, day: c.day, hour: c.hour, minute: c.minute, second: c.second)
             let merchant = entry.merchant.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : String($0.prefix(200)) }
@@ -147,14 +169,17 @@ enum OtherAppImport {
                 records.append(record(from, .outflow, .fee, part: 1, amount: fee, category: feeCategory))
             }
             for r in records {
-                _ = try RecordDAO.insertIfAbsent(db, r, dedupeKey: "i|" + r.id, now: now)
+                let key = originalSource == nil ? "i|" + r.id : recoveryKey(source: ingestID, part: r.partIndex)
+                guard try RecordDAO.insertIfAbsent(db, r, dedupeKey: key, now: now) else { throw OtherAppRecoveryError.writeFailed }
                 try RecordDAO.addEvidence(db, recordID: r.id, ingestID: ingestID, source: .imported, at: now)
             }
-            imported += 1
+            if originalSource == nil { imported += 1 } else { recovered += 1 }
         }
-        return OtherAppImportSummary(
+        var summary = OtherAppImportSummary(
             app: ledger.app, imported: imported, alreadyImported: already, skipped: skipped, newAccounts: accounts.created, newCategories: categories.created
         )
+        summary.recovered = recovered
+        return summary
     }
 }
 

@@ -14,9 +14,23 @@ public enum ImportFileKind: Hashable, Sendable {
     case tooLarge
 }
 
+public enum OtherAppRecoveryError: Error, Sendable {
+    case staleSelection
+    case writeFailed
+}
+
+/// 界面按指纹选。保留来源 id 供写入时复查，不能从文件直接指定本机来源。
+public struct RecoveryEntry: Hashable, Sendable, Identifiable {
+    public let id: String
+    public let entry: ForeignEntry
+    public let possibleDuplicate: PossibleDuplicate?
+    let sourceID: String
+    let index: Int
+}
+
 /// 认出别家的文件、还没导入：给用户看的
 public struct OtherAppPreview: Hashable, Sendable {
-    public var ledger: ForeignLedger
+    public let ledger: ForeignLedger
     /// 现在导的话会怎样：进几笔、导过的几笔、导不了的是哪几笔、新建哪些账户、几个新分类。
     /// 在一个不提交的写事务里照样导一遍算的，和真导的一样
     public var summary: OtherAppImportSummary
@@ -28,7 +42,11 @@ public struct OtherAppPreview: Hashable, Sendable {
     /// 开始用 Tacito 的时间（R10）；Tacito 里只有导入的流水（新用户）是 nil，不分段
     public var startedAt: Date?
     /// 开始用 Tacito 以后、还没导过的几笔，不跟着导，让用户勾。`summary` 是不算它们时的
-    public var later: [LaterEntry]
+    public let later: [LaterEntry]
+    public private(set) var recoverable: [RecoveryEntry] = []
+    public var selectableRecovery: Set<String> {
+        Set(recoverable.lazy.filter { $0.possibleDuplicate == nil }.map(\.id))
+    }
 
     public init(ledger: ForeignLedger, summary: OtherAppImportSummary, startedAt: Date? = nil, later: [LaterEntry] = []) {
         self.ledger = ledger
@@ -45,9 +63,53 @@ public struct OtherAppPreview: Hashable, Sendable {
         accounts = names.count
     }
 
+    /// 保留文件全部账户和余额。整笔已删的同号行只留一份，不同内容的全部列为不能导入。
+    static func prepare(_ db: SQLiteConnection, ledger: ForeignLedger, currency: CurrencyCode) throws -> OtherAppPreview {
+        let missing = try IngestDAO.deletedImports(db)
+        var file = ledger
+        var candidates: [LaterEntry] = []
+        var seen = Set<String>()
+        var keys: [String] = []
+        if !missing.isEmpty {
+            let keyed = ledger.entries.map { entry in
+                entry.originalID.map { OtherAppImport.fingerprint(app: ledger.app, originalID: $0) }
+            }
+            var first: [String: ForeignEntry] = [:]
+            var conflicts = Set<String>()
+            for (index, entry) in ledger.entries.enumerated() {
+                guard let key = keyed[index], missing[key] != nil else { continue }
+                if let prior = first[key], prior != entry { conflicts.insert(key) }
+                first[key] = entry
+            }
+            file.entries = []
+            for (index, entry) in ledger.entries.enumerated() {
+                if let key = keyed[index], missing[key] != nil {
+                    guard !conflicts.contains(key), OtherAppLater.importable(entry) else {
+                        file.skipped.append(ForeignSkip(time: entry.time, type: entry.kind.label, account: entry.account,
+                                                        amountMinor: entry.amountMinor, currency: entry.currency ?? currency))
+                        continue
+                    }
+                    guard seen.insert(key).inserted else { continue }
+                    keys.append(key)
+                    candidates.append(LaterEntry(id: file.entries.count, entry: entry))
+                }
+                file.entries.append(entry)
+            }
+        }
+        try OtherAppLater.markDuplicates(db, entries: &candidates, currency: currency)
+        let found = try OtherAppLater.find(db, ledger: file, currency: currency)
+        let empty = OtherAppImportSummary(app: file.app, imported: 0, alreadyImported: 0, skipped: [], newAccounts: [], newCategories: 0)
+        var result = OtherAppPreview(ledger: file, summary: empty, startedAt: found.startedAt, later: found.later)
+        result.recoverable = zip(keys, candidates).compactMap { key, row in
+            guard let source = missing[key] else { return nil }
+            return RecoveryEntry(id: key, entry: row.entry, possibleDuplicate: row.possibleDuplicate, sourceID: source, index: row.id)
+        }
+        return result
+    }
+
     /// 点「导入」时导的：开始用 Tacito 以前的全部，以后的只导勾上的（`LaterEntry.id`）
-    public func ledgerToImport(checked: Set<Int>) -> ForeignLedger {
-        var held = Set<Int>()
+    public func ledgerToImport(checked: Set<Int>, recovering: Set<String> = []) -> ForeignLedger {
+        var held = Set(recoverable.lazy.filter { !recovering.contains($0.id) }.map(\.index))
         for item in later where !checked.contains(item.id) {
             held.insert(item.id)
             held.formUnion(item.repeats)
@@ -126,18 +188,33 @@ extension LedgerBackend {
         let newID = newID
         do {
             try await database.write { db -> Void in
-                let found = try OtherAppLater.find(db, ledger: ledger, currency: currency)
-                let empty = OtherAppImportSummary(app: ledger.app, imported: 0, alreadyImported: 0, skipped: [], newAccounts: [], newCategories: 0)
-                var preview = OtherAppPreview(ledger: ledger, summary: empty, startedAt: found.startedAt, later: found.later)
-                preview.summary = try OtherAppImport.run(
-                    db, ledger: preview.ledgerToImport(checked: []), currency: currency, now: now, calendar: calendar, newID: newID
-                )
+                var preview = try OtherAppPreview.prepare(db, ledger: ledger, currency: currency)
+                preview.summary = try OtherAppImport.run(db, ledger: preview.ledgerToImport(checked: []), currency: currency,
+                                                          now: now, calendar: calendar, newID: newID)
                 throw DryRun(preview: preview)
             }
         } catch let result as DryRun {
             return result.preview
         }
         throw BackendError.notFound
+    }
+
+    /// 每次试导和正式导入都使用同一份不可变文件，选择改变只影响要写的流水。
+    public func previewSelection(_ preview: OtherAppPreview, checked: Set<Int>, recovering: Set<String>,
+                                 currency: CurrencyCode) async throws -> OtherAppImportSummary {
+        let now = clock()
+        let calendar = calendar
+        let newID = newID
+        do {
+            return try await database.write { db -> OtherAppImportSummary in
+                var result = preview
+                result.summary = try OtherAppImport.selected(db, preview: preview, checked: checked, recovering: recovering,
+                                                             currency: currency, now: now, calendar: calendar, newID: newID)
+                throw DryRun(preview: result)
+            }
+        } catch let result as DryRun {
+            return result.preview.summary
+        }
     }
 
     /// 把别的记账 App 读出来的账写进账本（搬旧账 R03，`OtherAppImport`）。整份一个写事务，出错整份不导。

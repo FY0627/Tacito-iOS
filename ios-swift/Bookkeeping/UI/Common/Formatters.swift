@@ -90,10 +90,17 @@ enum Fmt {
         return time(r.effectiveAt)
     }
 
+    /// 只有日期的截图用当天起点排账，不能把这个排序时间显示为交易发生在零点。
+    static func recordDateTime(_ r: LedgerRecord) -> String {
+        if r.source == .screenshot, let t = r.transactionTime, t.hasDate, !t.hasTime { return wallClock(t) }
+        return dateTime(r.effectiveAt)
+    }
+
     /// 按收到那天分组的列表里（首页）只写时间，日期在分组标题上；
     /// 通知写的交易日期不是收到那天时（例如隔天才发通知）仍写上日期，免得看错是哪天
     static func recordClock(_ r: LedgerRecord) -> String {
         guard let t = r.transactionTime else { return time(r.effectiveAt) }
+        if r.source == .screenshot, t.hasDate, !t.hasTime { return shortDate(r.effectiveAt) }
         if let month = t.month, let day = t.day {
             let received = calendar.dateComponents([.month, .day], from: r.effectiveAt)
             if received.month != month || received.day != day { return wallClock(t) }

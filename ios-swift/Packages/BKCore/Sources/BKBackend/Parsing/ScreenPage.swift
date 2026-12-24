@@ -170,6 +170,19 @@ enum BankPage {
     private static let transferWords = Rx(#"转账|转帐|汇款|汇兑|汇入|汇出|转入|转出|跨行|行内|(?<![A-Za-z])(?:transfer|remittance)"#)
     private static let salaryWords = Rx(#"工资|代发|薪"#)
     private static let interestWords = Rx(#"利息|结息"#)
+    private static let interestTail = Rx(#"^(?:利息存入|结息入账)\s*[(（]\s*尾号\s*(\d{4})\s*[)）]$"#)
+    private static let dateOnly = Rx(#"^(20\d{2})\s*[年/.-]\s*(\d{1,2})\s*[月/.-]\s*(\d{1,2})\s*日?$"#)
+
+    /// 只读交易时间栏里的完整日期，避免把提醒的发送时间或页面上的其他日期当成交易时间。
+    private static func interestDate(_ value: String, calendar: Calendar) -> WallClock? {
+        let text = value as NSString
+        guard let match = dateOnly.first(text),
+              let year = match.group(1, in: text).flatMap(Int.init),
+              let month = match.group(2, in: text).flatMap(Int.init),
+              let day = match.group(3, in: text).flatMap(Int.init),
+              DateComponents(year: year, month: month, day: day).isValidDate(in: calendar) else { return nil }
+        return WallClock(year: year, month: month, day: day, hour: nil, minute: nil)
+    }
     private static let failedWords = Rx(#"失败|已撤销|已退回|未成功"#)
     private static let titleName = Rx(#"^(?:转给|转账给|来自|付款给)\s*(.{1,24})$"#)
     private static let amountInText = Rx(#"([-+])?\s*([¥Y$]|[A-Z]{3})?\s*([-+])?\s*(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})"#, caseInsensitive: false)
@@ -276,12 +289,17 @@ enum BankPage {
         let mySide = direction == .inflow ? fields[.payee] : direction == .outflow ? fields[.payer] : nil
         let otherSide = direction == .inflow ? fields[.payer] : direction == .outflow ? fields[.payee] : nil
         if ownTail == nil { ownTail = tail(mySide?.value, cardLike: true) }
+        let noticeTail = fields[.type].flatMap { field -> String? in
+            let text = field.value as NSString
+            return interestTail.first(text)?.group(1, in: text)
+        }
+        if ownTail == nil { ownTail = noticeTail }
         let counterpartyTail = tail(otherSide?.value, cardLike: false)
 
         // 银行：对方那几行不算；写了自己的卡号就按卡号找，不看银行
         let otherRows = Set([Key.payer, .payee, .otherBank, .counterparty].compactMap { fields[$0]?.row })
         let ownText = rows.enumerated().filter { !otherRows.contains($0.offset) }.map { $0.element.map(\.text).joined(separator: " ") }.joined(separator: "\n")
-        let bankHint = ownTail == nil ? bank(in: ownText) : nil
+        let bankHint = ownTail == nil || noticeTail != nil ? bank(in: ownText) : nil
 
         if requireOwnCard {
             guard ownTail != nil else { return nil }
@@ -316,6 +334,7 @@ enum BankPage {
         }
         let timeText = fields[.time]?.value ?? pageText
         let time = ScreenshotParser.clock(in: timeText, reference: referenceDate, calendar: calendar)
+            ?? (kind == .interestIncome ? fields[.time].flatMap { interestDate($0.value, calendar: calendar) } : nil)
             ?? ScreenshotParser.clock(in: pageText, reference: referenceDate, calendar: calendar)
         let reference = fields[.reference].map { $0.value.replacingOccurrences(of: " ", with: "") }.flatMap { $0.count >= 8 ? $0 : nil }
         let status: SettlementStatus = failedWords.test(typeText) ? .failed : .posted

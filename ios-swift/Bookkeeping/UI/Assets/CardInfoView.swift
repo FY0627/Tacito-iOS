@@ -6,7 +6,8 @@ import BKBackend
 /// 卡片信息：银行、卡类型、币种、每个币种的余额和校准余额、完整卡号（选填，默认遮住）、账号。
 /// 编辑时可以改账户名称、卡类型、主币种、多币种账户的其他币种、校准余额、卡号和账号（银行和尾号不能改）；
 /// 停用、删除不在这里，在「管理账户」里左滑一行（`AccountManagerView`）。
-/// 校准余额（参考 MOZE 的余额调整）：App 里的余额和实际对不上时，填「现在」实际有多少，之后的流水从这里接着算。
+/// 校准余额（参考 MOZE 的余额调整）：App 里的余额和实际对不上时，填「现在」实际有多少，之后的流水从这里接着算，
+/// 差额自动记成「没记上」（`BalanceGap`，计划 balance-gap），不弹框、不写说明（用户 12-26）。
 /// 放在这里不显眼的地方，平时用不到。现金、电子钱包没有银行和卡号。
 struct CardInfoView: View {
     let accountID: String
@@ -183,8 +184,6 @@ struct CardInfoView: View {
             }
         } header: {
             Text("币种与校准余额")
-        } footer: {
-            Text("余额对不上时，填现在实际有多少。")
         }
     }
 
@@ -215,8 +214,8 @@ struct CardInfoView: View {
         multiCurrency = account.isMultiCurrency
         extras = account.extraCurrencies
         var inputs: [CurrencyCode: BalanceInput] = [:]
-        for opening in account.openingBalances {
-            inputs[opening.currency] = .existing(opening.amountMinor)
+        for code in account.currencies {
+            if let minor = store.balances[account.id]?.item(code)?.ledgerDerivedMinor { inputs[code] = .existing(minor) }
         }
         balances = inputs
         number = account.cardNumber ?? ""
@@ -263,21 +262,15 @@ struct CardInfoView: View {
     private func save(_ account: Account) async {
         guard let currency else { return }
         let held = [currency] + heldExtras
-        // 只有改过的初始余额才重新记（记为「现在」的余额）；没动的保持原来的时间点。
-        // 输入框空着表示保持原来的金额，只换了余额 / 欠款就按原来的金额换方向
+        // 填了的才存，记为「现在」的余额；空着、没动的不存，余额照旧
         var changes: [OpeningBalanceChange] = []
         for code in held {
-            let value = balance(code).wrappedValue.value(code)
-            let entered: Int64?
-            switch value {
+            switch balance(code).wrappedValue.edited(code) {
             case .invalid:
                 errorText = L("\(code.localizedName)的校准余额格式不对，例如 1234.56")
                 return
-            case .empty: entered = nil
-            case .valid(let minor): entered = minor
-            }
-            if entered != account.openingBalance(code)?.amountMinor {
-                changes.append(OpeningBalanceChange(currency: code, amountMinor: entered))
+            case .empty: continue
+            case .valid(let minor): changes.append(OpeningBalanceChange(currency: code, amountMinor: minor))
             }
         }
         saving = true

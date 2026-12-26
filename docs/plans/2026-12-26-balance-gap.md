@@ -1,6 +1,6 @@
 # 余额对不上时填现在的数，差额记成「没记上」
 
-状态：**提议中**（2026-12-26）。计划名 `balance-gap`。依据[理解文档](../intent/missed-records-and-interest.md)「漏记：12-26 再核一遍」F1–F5、问题 10、11、13–15（用户 12-26 答「补差额，全照推荐」）。入口用户 12-26 晚上又定了：用现有的，不另加，见「入口」。
+状态：**已确认**（2026-12-26，用户「确认 R01–R03，每月一笔」）。[实施文档](tasks/2026-12-26-balance-gap.md)。计划名 `balance-gap`。依据[理解文档](../intent/missed-records-and-interest.md)「漏记：12-26 再核一遍」F1–F5、问题 10、11、13–15（用户 12-26 答「补差额，全照推荐」）。入口用户 12-26 晚上又定了：用现有的，不另加，见「入口」。
 
 ## 用户会看到什么
 
@@ -10,14 +10,11 @@
 
 想起其中 ¥12 是买水果，补记一笔、日期填那天：「没记上」自动变成 ¥33，余额和这个月的支出合计都不变。
 
-## 要用户定的
+## 合成几笔
 
-**跨月的修正合不合。** 用户 12-26 定了「所有修正操作合并为一笔记录」。同一个月里没有疑问；跨月有两种：
+用户 12-26 定：同一个月里的修正合成一笔，下个月另起一笔，每个月的支出各算各的。没选「永远只有一笔」：1 月再修正会把 12 月那笔挪走，已经看过的月份会变。
 
-- **每个月一笔**：12 月的修正合成一笔，1 月的另起一笔。每个月的支出各算各的。（推荐，下面照这个写）
-- **永远只有一笔**：1 月再修正，12 月那笔挪到 1 月，12 月的支出会变少，1 月变多，已经看过的月份会变。
-
-两种都是一个账户、一个币种一笔。不同账户、不同币种合不到一起，一笔流水只能记在一个账户、一个币种上。
+不同账户、不同币种合不到一起，一笔流水只能记在一个账户、一个币种上。
 
 ## 入口
 
@@ -85,9 +82,9 @@
 
 | 步骤 | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能否同时做 |
 |---|---|---|---|---|---|---|---|
-| R01 | 未开始 | 用户确认；[PR #16](https://github.com/FY0627/Tacito-iOS/pull/16) 合并 | `BKDatabase/Migrations.swift`、`BKDatabase/DAO.swift`、`BKModel/Records.swift`、`BKModel/Categories.swift`、`BKModel/Account.swift`、`BKBackend/BalanceGap.swift`（新建）、`BKBackend/LedgerBackend.swift`、`BKBackend/CategoryLearner.swift`、`BKBackend/BackupImport.swift`，测试 `BalanceGapTests.swift`（新建）、`DatabaseTests.swift`、`BackupImportTests.swift` | 差额记成一笔，加分类和表 | 验收 1–4、8、9 的数逐项相符 | BalanceGapTests、DatabaseTests、BackupImportTests | 跟 PR #16 改同两个文件，等它合并。能跟翻译核对同时做 |
-| R02 | 未开始 | R01 | `BKDatabase/Migrations.swift`、`BKDatabase/Database.swift`、`BKBackend/BalanceGap.swift`、`BKBackend/LedgerBackend.swift`、`BalanceGapTests.swift` | 触发器和提交前重算 | 验收 5–7 的数逐项相符 | BalanceGapTests，加全部 BKCore 测试 | 不能，跟 R01 改同样的文件 |
-| R03 | 未开始 | R02 | `Bookkeeping/UI/Assets/CardInfoView.swift`、`Bookkeeping/UI/Common/MoneyInput.swift`、`Bookkeeping/App/LedgerStore.swift`、`Localization/translations.py`、`Bookkeeping/Localizable.xcstrings`，文档 `docs/product/screens.md`、`docs/decisions/0014-ios-swift-entry-types-and-categories.md`、`docs/guides/ios-swift-device-checklist.md`、`docs/INDEX.md` | 灰字换成账上的数，去掉说明 | 验收 10、11 能照状态表逐项看 | 源码检查、BKCore、iOS Swift Build、真机清单新加的一节 | 跟翻译核对改同一个翻译表，排先后 |
+| R01 | 未开始，已确认 | [PR #16](https://github.com/FY0627/Tacito-iOS/pull/16) 合并 | `BKDatabase/Migrations.swift`、`BKDatabase/DAO.swift`、`BKModel/Records.swift`、`BKModel/Categories.swift`、`BKModel/Account.swift`、`BKBackend/BalanceGap.swift`（新建）、`BKBackend/LedgerBackend.swift`、`BKBackend/CategoryLearner.swift`、`BKBackend/BackupImport.swift`，测试 `BalanceGapTests.swift`（新建）、`DatabaseTests.swift`、`BackupImportTests.swift` | 差额记成一笔，加分类和表 | 验收 1–4、8、9 的数逐项相符 | BalanceGapTests、DatabaseTests、BackupImportTests | 跟 PR #16 改同两个文件，等它合并。能跟翻译核对同时做 |
+| R02 | 未开始，已确认 | R01 | `BKDatabase/Migrations.swift`、`BKDatabase/Database.swift`、`BKBackend/BalanceGap.swift`、`BKBackend/LedgerBackend.swift`、`BalanceGapTests.swift` | 触发器和提交前重算 | 验收 5–7 的数逐项相符 | BalanceGapTests，加全部 BKCore 测试 | 不能，跟 R01 改同样的文件 |
+| R03 | 未开始，已确认 | R02 | `Bookkeeping/UI/Assets/CardInfoView.swift`、`Bookkeeping/UI/Common/MoneyInput.swift`、`Bookkeeping/App/LedgerStore.swift`、`Localization/translations.py`、`Bookkeeping/Localizable.xcstrings`，文档 `docs/product/screens.md`、`docs/decisions/0014-ios-swift-entry-types-and-categories.md`、`docs/guides/ios-swift-device-checklist.md`、`docs/INDEX.md` | 灰字换成账上的数，去掉说明 | 验收 10、11 能照状态表逐项看 | 源码检查、BKCore、iOS Swift Build、真机清单新加的一节 | 跟翻译核对改同一个翻译表，排先后 |
 
 R01、R02 都在同一个迁移 20 里加东西，一起合并、一起发布，不会有只升到一半的数据库。
 
@@ -109,7 +106,7 @@ R01、R02 都在同一个迁移 20 里加东西，一起合并、一起发布，
 
 ## 界面和状态
 
-新编号（提议中，页面是现有的）：S12 卡片信息，`Assets/CardInfoView.swift`；S12-A1 编辑里填现在的余额；L12 对一次余额，验收见上面第 10 条。
+新编号（页面是现有的）：S12 卡片信息，`Assets/CardInfoView.swift`；S12-A1 编辑里填现在的余额；L12 对一次余额，验收见上面第 10 条。
 
 | 状态 | 什么时候出现 | 用户看到什么 | 怎么验收 |
 |---|---|---|---|
@@ -125,7 +122,7 @@ R01、R02 都在同一个迁移 20 里加东西，一起合并、一起发布，
 
 ## 执行和验证
 
-- 用户确认后先写同名[实施文档](tasks/README.md)，等 PR #16 合并，从 `origin/ios-swift` 建 `plan/2026-12-26-balance-gap`。每步先写会失败的测试，再改，做完一步提交一次。
+- 照[实施文档](tasks/2026-12-26-balance-gap.md)做。等 PR #16 合并，从 `origin/ios-swift` 建 `plan/2026-12-26-balance-gap`。每步先写会失败的测试，再改，做完一步提交一次。
 - 每步跑 `bash ios-swift/ci/check-local.sh`。App 的编译和打包推上去由 CI 查。
 - 记账多了触发器，这次不量快慢，也不写快慢的结论。
 - 真机和截图检查等用户叫。没测就写没测。

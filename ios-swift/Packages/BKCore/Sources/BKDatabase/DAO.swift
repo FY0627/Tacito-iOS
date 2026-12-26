@@ -187,7 +187,7 @@ public enum RecordDAO {
     c.id, c.name, c.symbol, cp.name, pa.name, pa.bank_name, pa.last4, pa.card_type, \
     (SELECT f.amount_minor FROM records f WHERE r.part_index % 2 = 0 AND f.ingest_id = r.ingest_id AND f.part_index = r.part_index + 1 AND f.kind = 'fee' LIMIT 1), \
     (SELECT SUM(x.amount_minor) FROM records x WHERE x.related_record_id = r.id AND x.status = 'posted'), \
-    a.deleted_at IS NOT NULL, pa.deleted_at IS NOT NULL, pr.amount_minor, pr.currency
+    a.deleted_at IS NOT NULL, pa.deleted_at IS NOT NULL, pr.amount_minor, pr.currency, a.bank_id
     """
     static let rowFrom = """
     FROM records r JOIN accounts a ON a.id = r.account_id
@@ -231,7 +231,7 @@ public enum RecordDAO {
             )
         }
         return RecordRow(
-            record: map(row), accountName: row.string(27), bankName: row.string(28), last4: row.string(29), paletteID: row.string(30),
+            record: map(row), accountName: row.string(27), bankID: row.optionalString(48), bankName: row.string(28), last4: row.string(29), paletteID: row.string(30),
             accountCurrencies: currencies, cardType: CardType(rawValue: row.string(33)) ?? .other, accountDeleted: row.bool(44),
             category: category, peer: peer,
             peerMoney: row.optionalInt(46).flatMap { minor in row.optionalString(47).map { Money(minorUnits: minor, currency: CurrencyCode($0)) } },

@@ -1026,7 +1026,8 @@ struct IngestEngine {
     ///   金额币种一样、方向相反、30 分钟内、只有一笔对得上、还没配对的，不管两边各记成了什么都合。
     ///   两边本来都是转账的只配成一组；有一边不是的，和手动「合并 › 转帐」一样改成转帐，拆开回到原来的样子；
     /// - 两边都是转账、没有截图（两条通知）：只有一笔对得上就配，写了尾号的那张卡优先；
-    /// - 截图没写另一边是哪张卡的，只看金额和时间不合：别人正好转来同样多的钱会合错；
+    /// - 微信「充值成功」「提现成功」页没写卡号的，和银行卡上的一笔按金额和时间配（`wechatMovePeers`）；
+    /// - 别的截图没写另一边是哪张卡的，只看金额和时间不合：别人正好转来同样多的钱会合错；
     /// - 写明了是自己的另一张卡、那边还没来：先单边算转帐，那边来了再配上
     func linkTransfer(_ record: LedgerRecord, counterpartyTail: String?, accounts: [Account]) throws {
         guard try transferPairable(record) else { return }
@@ -1050,6 +1051,13 @@ struct IngestEngine {
         }
         if stated.count == 1 { return try pairTransfer(record, stated[0]) }
         guard stated.isEmpty else { current.transfer = .ambiguousPeer; return }
+        if counterpartyTail == nil {
+            let moves = try wechatMovePeers(of: record, in: candidates, accounts: accounts)
+            // 银行那笔自己也是转账、又和别的通知对得上：说不清是哪一边，不配
+            let others = record.source != .screenshot && record.kind.isTransferLike && candidates.contains { $0.kind.isTransferLike && $0.source != .screenshot }
+            if moves.count == 1, !others { return try pairTransfer(record, moves[0]) }
+            guard moves.isEmpty else { current.transfer = .ambiguousPeer; return }
+        }
         guard record.kind.isTransferLike else { return }
         current.transfer = .missingPeer
 
@@ -1068,6 +1076,35 @@ struct IngestEngine {
             current.transfer = .waitingPeer
         }
     }
+
+    /// 微信「充值成功」「提现成功」页一定是自己的银行卡和微信之间挪钱，没写卡号也能按金额和时间配（用户 12-26，只管微信账户，
+    /// 改掉 12-17「没有卡号时不凭金额和时间猜」）。`candidates` 已经是金额币种一样、方向相反、30 分钟内、还没配对的
+    private func wechatMovePeers(of record: LedgerRecord, in candidates: [LedgerRecord], accounts: [Account]) throws -> [LedgerRecord] {
+        if try isWechatMovePage(record, accounts: accounts) { return candidates.filter { Self.isWalletMoveOnCard($0, accounts: accounts) } }
+        guard Self.isWalletMoveOnCard(record, accounts: accounts) else { return [] }
+        return try candidates.filter { try isWechatMovePage($0, accounts: accounts) }
+    }
+
+    /// 微信账户上、「充值成功」「提现成功」截图记的一笔，页面上没写卡号（写了的照卡号配）
+    private func isWechatMovePage(_ record: LedgerRecord, accounts: [Account]) throws -> Bool {
+        guard record.source == .screenshot, record.transferParty == .own,
+              let account = accounts.first(where: { $0.id == record.accountID }), WalletDirectory.provider(of: account) == "wechatpay",
+              let draft = try screenReading(ingestID: record.ingestID)?.reading.message.events.first?.draft else { return false }
+        // 解析时只有这两种成功页会直接写成本人转账
+        return draft.transferParty == .own && draft.counterpartyTail == nil
+    }
+
+    /// 银行卡上可能是微信充值、提现的一笔：信用卡不能充值；没写对方，或者写的只是财付通、微信零钱这类渠道。写了别的商户、人名的不算
+    private static func isWalletMoveOnCard(_ record: LedgerRecord, accounts: [Account]) -> Bool {
+        guard record.source == .screenshot || messageSources.contains(record.source),
+              [.purchase, .other, .income, .transferIn, .transferOut].contains(record.kind),
+              let account = accounts.first(where: { $0.id == record.accountID }), account.isCard, account.cardType != .credit else { return false }
+        guard let name = record.counterparty else { return true }
+        return !wechatChannel.replace(TextNormalizer.normalize(name), with: "").contains { $0.isLetter || $0.isNumber }
+    }
+
+    /// 银行写微信充值、提现时用的名称，去掉以后什么都不剩才是渠道：「财付通-微信支付-微信零钱充值账户」是，「财付通-微信支付-示例小馆」不是
+    private static let wechatChannel = Rx(#"财付通支付科技有限公司|财付通|微信支付|(?:微信)?零钱(?:充值|提现)?(?:账户)?|微信|快捷支付|充值|提现|tenpay|wechat\s*pay"#)
 
     /// 能配成转帐的一笔：已入账、不在合成的一单里、还没和别的配上（只有自己一笔的转帐组算没配上）。
     /// 转账没被用户说成是转给别人的；别的交易只算普通的收入、支出（退款这类不算）

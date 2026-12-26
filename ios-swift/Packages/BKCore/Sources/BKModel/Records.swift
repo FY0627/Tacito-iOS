@@ -382,6 +382,8 @@ public struct OrderPart: Hashable, Sendable {
 public struct RecordRow: Identifiable, Hashable, Sendable {
     public var record: LedgerRecord
     public var accountName: String
+    /// 账户的银行，或者添加时选的电子钱包
+    public var bankID: String?
     public var bankName: String
     public var last4: String
     public var paletteID: String
@@ -406,13 +408,14 @@ public struct RecordRow: Identifiable, Hashable, Sendable {
     public var orderParts: [OrderPart]
 
     public init(
-        record: LedgerRecord, accountName: String, bankName: String, last4: String, paletteID: String,
+        record: LedgerRecord, accountName: String, bankID: String? = nil, bankName: String, last4: String, paletteID: String,
         accountCurrencies: [CurrencyCode] = [], charge: RecordCharge? = nil, cardType: CardType = .debit, accountDeleted: Bool = false,
         category: CategoryLabel? = nil, peer: AccountLabel? = nil, peerMoney: Money? = nil, feeMinor: Int64? = nil, refundedMinor: Int64? = nil,
         orderParts: [OrderPart] = []
     ) {
         self.record = record
         self.accountName = accountName
+        self.bankID = bankID
         self.bankName = bankName
         self.last4 = last4
         self.paletteID = paletteID
@@ -426,6 +429,17 @@ public struct RecordRow: Identifiable, Hashable, Sendable {
         self.feeMinor = feeMinor
         self.refundedMinor = refundedMinor
         self.orderParts = orderParts
+    }
+
+    /// 可以和另一个账户方向相反的一笔合成转帐：普通的支出、收入，或者微信「充值成功」「提现成功」截图记的、还没配上银行那笔的
+    public var canMergeIntoTransfer: Bool { record.canMergeIntoTransfer || isLoneWechatMove }
+
+    /// 微信「充值成功」「提现成功」截图记的本人转账，银行那笔还没配上（用户 12-26：只管微信账户）。
+    /// 这种页面不写对方；写了对方的是微信普通转账，不算
+    private var isLoneWechatMove: Bool {
+        record.source == .screenshot && record.status == .posted && record.orderGroupID == nil && record.transferGroupID == nil
+            && record.transferParty == .own && (record.kind == .transferIn || record.kind == .transferOut) && record.counterparty == nil
+            && WalletDirectory.provider(cardType: cardType, bankID: bankID, name: accountName, bankName: bankName) == "wechatpay"
     }
 
     public var id: String { record.id }

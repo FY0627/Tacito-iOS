@@ -628,6 +628,152 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
+    // MARK: 微信「充值成功」「提现成功」页没写卡号，按金额和时间配（用户 12-26）
+
+    /// 银行推送。`counterparty` 是「在…」里写的对方，nil 是只写了支出、收入的
+    private func bankNotice(_ amount: String, out: Bool, counterparty: String? = nil, last4: String = "0427", at time: Date) -> IngestRequest {
+        let clock = calendar.dateComponents([.hour, .minute], from: time)
+        let when = String(format: "10月24日%02d:%02d", clock.hour!, clock.minute!)
+        let text = counterparty.map { "您账户\(last4)于\(when)在【\($0)】发生快捷支付扣款，人民币\(amount)" }
+            ?? "动账提醒\n您尾号\(last4)的储蓄账户\(when)\(out ? "支出" : "收入")人民币\(amount)元。点击查看>>"
+        return IngestRequest(text: text, source: .auto, receivedAt: time)
+    }
+
+    private func movePage(_ title: String, _ amount: String) -> String { "13:00\n\(title)\n¥\(amount)\n完成" }
+
+    func testWechatMovePagePairsWithTheBankNoticeInEitherOrder() async throws {
+        for inbound in [true, false] {
+            for bankFirst in [true, false] {
+                let backend = try makeBackend()
+                let wallet = try await addWechat(backend, name: "零花")
+                let card = try await addCard(backend)
+                let page = movePage(inbound ? "充值成功" : "提现成功", "38.00")
+                let notice = bankNotice("38.00", out: inbound, at: at(13, 0, bankFirst ? 0 : 20))
+                if bankFirst { _ = try await backend.ingest(notice) }
+                _ = try await backend.ingestScreenshot(text: page, capturedAt: at(13, 0, 10), iconApp: "wechatpay")
+                if !bankFirst { _ = try await backend.ingest(notice) }
+                let walletRows = try await backend.records(accountID: wallet.id)
+                let cardRows = try await backend.records(accountID: card.id)
+                XCTAssertEqual(walletRows.count, 1)
+                XCTAssertEqual(cardRows.count, 1)
+                let group = try XCTUnwrap(walletRows.first?.record.transferGroupID, "充值 \(inbound) 银行先到 \(bankFirst)")
+                XCTAssertEqual(cardRows.first?.record.transferGroupID, group)
+                let stats = try await backend.monthStats(year: 2026, month: 10)
+                XCTAssertEqual(stats.currencies.first?.expenseMinor ?? 0, 0)
+                XCTAssertEqual(stats.currencies.first?.incomeMinor ?? 0, 0)
+
+                // 合错了能拆开：银行那笔回到支出、收入，微信那笔还是本人转账，可以再手动合
+                try await backend.splitTransfer(recordID: walletRows[0].id)
+                let split = try await backend.records(accountID: wallet.id)[0].record
+                XCTAssertNil(split.transferGroupID)
+                XCTAssertEqual(split.transferParty, .own)
+                let bank = try await backend.records(accountID: card.id)[0].record
+                XCTAssertEqual(bank.entryType, inbound ? .expense : .income)
+            }
+        }
+    }
+
+    func testWechatTopUpPairsWithPaymentChannelNamesOnly() async throws {
+        for (name, pairs) in [("财付通", true), ("财付通-微信支付-微信零钱充值账户", true), ("财付通-微信支付-示例小馆", false), ("财付通-微信支付-微信转账", false), ("示例超市", false)] {
+            let backend = try makeBackend()
+            let wallet = try await addWechat(backend)
+            try await addCard(backend)
+            _ = try await backend.ingestScreenshot(text: movePage("充值成功", "38.00"), capturedAt: at(13, 0), iconApp: "wechatpay")
+            _ = try await backend.ingest(bankNotice("38.00", out: true, counterparty: name, at: at(13, 0, 5)))
+            let record = try await backend.records(accountID: wallet.id)[0].record
+            XCTAssertEqual(record.transferGroupID != nil, pairs, name)
+        }
+    }
+
+    func testWechatTopUpIsNotPairedWhenUnsure() async throws {
+        // 两张卡上都有一样多的支出：不猜
+        var backend = try makeBackend()
+        var wallet = try await addWechat(backend)
+        try await addCard(backend)
+        try await addCard(backend, last4: "0001", bank: "ccb", bankName: "中国建设银行")
+        _ = try await backend.ingest(bankNotice("38.00", out: true, at: at(13, 0)))
+        _ = try await backend.ingest(bankNotice("38.00", out: true, last4: "0001", at: at(13, 1)))
+        _ = try await backend.ingestScreenshot(text: movePage("充值成功", "38.00"), capturedAt: at(13, 2), iconApp: "wechatpay")
+        var record = try await backend.records(accountID: wallet.id)[0].record
+        XCTAssertNil(record.transferGroupID)
+
+        // 金额不一样、方向一样、差 30 分钟以上
+        for (amount, out, minute) in [("39.00", true, 1), ("38.00", false, 1), ("38.00", true, 31)] {
+            backend = try makeBackend()
+            wallet = try await addWechat(backend)
+            try await addCard(backend)
+            _ = try await backend.ingestScreenshot(text: movePage("充值成功", "38.00"), capturedAt: at(13, 0), iconApp: "wechatpay")
+            _ = try await backend.ingest(bankNotice(amount, out: out, at: at(13, minute)))
+            record = try await backend.records(accountID: wallet.id)[0].record
+            XCTAssertNil(record.transferGroupID, "\(amount) \(out) \(minute)")
+        }
+    }
+
+    func testTwoEqualWechatTopUpsPairOneByOne() async throws {
+        let backend = try makeBackend()
+        let wallet = try await addWechat(backend)
+        try await addCard(backend)
+        for minute in [0, 10] {
+            _ = try await backend.ingestScreenshot(text: movePage("充值成功", "38.00"), capturedAt: at(13, minute), iconApp: "wechatpay")
+            _ = try await backend.ingest(bankNotice("38.00", out: true, at: at(13, minute, 20)))
+        }
+        let groups = try await backend.records(accountID: wallet.id).compactMap(\.record.transferGroupID)
+        XCTAssertEqual(groups.count, 2)
+        XCTAssertEqual(Set(groups).count, 2)
+    }
+
+    /// 只改微信：支付宝的充值、提现页和微信普通转账照旧，不凭金额和时间配，也不多给手动合并
+    func testAlipayMovePagesAndPlainWechatTransfersKeepTheOldRule() async throws {
+        let backend = try makeBackend()
+        let alipay = try await addAlipay(backend)
+        let card = try await addCard(backend)
+        _ = try await backend.ingestScreenshot(text: movePage("充值成功", "38.00"), capturedAt: at(13, 0), iconApp: "alipay")
+        _ = try await backend.ingest(bankNotice("38.00", out: true, at: at(13, 0, 5)))
+        let shot = try await backend.records(accountID: alipay.id)[0]
+        XCTAssertNil(shot.record.transferGroupID)
+        XCTAssertFalse(shot.canMergeIntoTransfer)
+        let bank = try await backend.records(accountID: card.id)[0]
+        let candidates = try await backend.transferMergeCandidates(recordID: bank.id)
+        XCTAssertTrue(candidates.isEmpty)
+        do {
+            try await backend.mergeTransfer(recordID: shot.id, with: bank.id)
+            XCTFail("支付宝照旧不能合")
+        } catch BackendError.invalidTransfer {}
+
+        let other = try makeBackend()
+        let wallet = try await addWechat(other)
+        try await addCard(other)
+        _ = try await other.ingestScreenshot(
+            text: "你已收款，资金已存入零钱\n¥50.00\n转账时间  2026年10月24日 13:00:00\n收款时间  2026年10月24日 13:00:05", capturedAt: at(13, 1), iconApp: "wechatpay"
+        )
+        _ = try await other.ingest(bankNotice("50.00", out: true, at: at(13, 1, 5)))
+        let received = try await other.records(accountID: wallet.id)[0].record
+        XCTAssertNil(received.transferGroupID)
+        XCTAssertEqual(received.entryType, .income)
+    }
+
+    func testWechatMovePageMergesByHand() async throws {
+        let backend = try makeBackend()
+        let wallet = try await addWechat(backend, name: "零花")
+        let card = try await addCard(backend)
+        _ = try await backend.ingestScreenshot(text: movePage("充值成功", "38.00"), capturedAt: at(13, 0), iconApp: "wechatpay")
+        // 隔了 40 分钟才来：自动不配
+        _ = try await backend.ingest(bankNotice("38.00", out: true, at: at(13, 40)))
+        let shot = try await backend.records(accountID: wallet.id)[0]
+        let bank = try await backend.records(accountID: card.id)[0]
+        XCTAssertNil(shot.record.transferGroupID)
+        XCTAssertTrue(shot.canMergeIntoTransfer)
+        let fromShot = try await backend.transferMergeCandidates(recordID: shot.id)
+        XCTAssertEqual(fromShot.map(\.id), [bank.id])
+        let fromBank = try await backend.transferMergeCandidates(recordID: bank.id)
+        XCTAssertEqual(fromBank.map(\.id), [shot.id])
+        try await backend.mergeTransfer(recordID: bank.id, with: shot.id)
+        let merged = try await backend.recordDetail(id: bank.id)
+        XCTAssertTrue(merged.mergedTransfer)
+        XCTAssertEqual(merged.transferPeer?.id, shot.id)
+        XCTAssertFalse(merged.row.canMergeIntoTransfer)
+    }
+
     func testWalletSuccessFollowsWalletSideAndPageWords() throws {
         for (page, sender, wallet, direction) in [
             ("微信零钱充值成功\n充值金额  -¥12.00", "支付宝", "wechatpay", FlowDirection.inflow),

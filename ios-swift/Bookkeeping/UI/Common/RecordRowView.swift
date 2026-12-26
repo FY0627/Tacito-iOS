@@ -195,7 +195,7 @@ struct RecordDetailView: View {
         .toolbar {
             // 和系统的一样：两个按钮在同一块胶囊玻璃里；图标用文字颜色（浅色外观黑色），不跟主题色
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if let record = detail?.row.record ?? initialRow?.record, canMerge(record) {
+                if let row = detail?.row ?? initialRow, canMerge(row) {
                     Button { merging = true } label: {
                         // 系统的合并图标箭头朝上，转成朝右：几笔并到右边一笔
                         Image(systemName: "arrow.triangle.merge").rotationEffect(.degrees(90))
@@ -406,10 +406,12 @@ struct RecordDetailView: View {
         .environment(\.defaultMinListHeaderHeight, 14)
     }
 
-    /// 能合并（右上角「合并」）：不在合成的一单里、已入账的支出或收入（手动合成的转帐也是转帐）。
+    /// 能合并（右上角「合并」）：不在合成的一单里、已入账的支出或收入（手动合成的转帐也是转帐），
+    /// 或者还没配上银行那笔的微信充值、提现（只能合成转帐）。
     /// 只看这一笔自己，列表里点进来的那一笔就能算，不用等详情读出来
-    private func canMerge(_ record: LedgerRecord) -> Bool {
-        record.orderGroupID == nil && record.entryType != .transfer && record.status == .posted
+    private func canMerge(_ row: RecordRow) -> Bool {
+        let record = row.record
+        return row.canMergeIntoTransfer || (record.orderGroupID == nil && record.entryType != .transfer && record.status == .posted)
     }
 
     /// 右上角「拆开」做什么：合成的一单弹出选要拆出去的几笔；一笔支出和一笔收入手动合成的转帐直接拆回原来的两笔。
@@ -749,15 +751,16 @@ struct OrderMergeView: View {
 
     init(row: RecordRow) {
         self.row = row
-        _mode = State(initialValue: row.record.isRefund ? .refund : .order)
+        _mode = State(initialValue: row.record.isRefund ? .refund : row.record.entryType == .transfer ? .transfer : .order)
     }
 
-    /// 这一笔能怎么合：退款只能关联到原交易；支出（流出）可以合成一单、合成转帐、关联它的退款；收入合成一单、合成转帐
+    /// 这一笔能怎么合：退款只能关联到原交易；没配上的微信充值、提现只能合成转帐；支出（流出）可以合成一单、合成转帐、关联它的退款；收入合成一单、合成转帐
     private var modes: [Mode] {
         let r = row.record
         if r.isRefund { return [.refund] }
+        if r.entryType == .transfer { return [.transfer] }
         var modes: [Mode] = [.order]
-        if r.canMergeIntoTransfer { modes.append(.transfer) }
+        if row.canMergeIntoTransfer { modes.append(.transfer) }
         if r.entryType == .expense, r.direction == .outflow { modes.append(.refund) }
         return modes
     }

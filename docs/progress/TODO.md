@@ -11,7 +11,7 @@
 | P0 | 微信账单详情的「已退款¥xx」记成一笔退款，关联到原付款（用户 12-26） | `ScreenshotParser.swift`、`IngestEngine.swift` | 不用等，PR #15 已合并。分支 `fix/2026-12-26-wechat-refund-screenshot` 已有对话在做，不另开。下一次发版等它。 |
 | P1 | 真机复核：利息收入 U1–U4、旧账熟店 P1–P6、摘要卡片 Q1–Q4 的真机部分、关于页 I4、补回流水 K11–K14、仅余额账户 K15–K17 | [真机清单](../guides/ios-swift-device-checklist.md) | 用户自己测，手机要装构建 411（K11–K17 在 401 上没有）。手机只有一台，一项一项来。 |
 | P1 | 补构建 411 的收尾：更新日志加一节、K11–K17 标构建号；官网更新日志也没有 411，用户说了再改 | [CHANGELOG](../../CHANGELOG.md)、[真机清单](../guides/ios-swift-device-checklist.md)、工作区的 `website/assets/changelog.js` | 不用等。官网只在 Windows 上改。 |
-| P1 | 漏记账，先定做法 | [理解文档](../intent/missed-records-and-interest.md)「漏记：12-26 再核一遍」和问题 10、11、13、14 | 12-26 在讨论，等用户回答。只讨论，不改代码。 |
+| P1 | 漏记账，先定做法 | [理解文档](../intent/missed-records-and-interest.md)「漏记：12-26 再核一遍」和问题 10、11、13–15 | 12-26 在讨论，等用户回答。只讨论，不改代码。 |
 | P2 | 核对翻译表剩下的 17 处提示（见下面「翻译表」） | `Localization/translations.py`、`Bookkeeping/Localizable.xcstrings` | 不用等。 |
 
 **要等别的做完**（发布、验收和待定事项）

@@ -302,6 +302,15 @@ public enum RecordDAO {
         for id in ids { try db.run("UPDATE records SET category_id = ?, category_auto = ? WHERE id = ?", [categoryID, auto, id]) }
     }
 
+    /// 选分类时跟着一起选的：付款那笔的退款、退款的付款那笔（和它别的退款），还没分类的才跟着
+    public static func uncategorizedRefundPeers(_ db: SQLiteConnection, of record: LedgerRecord) throws -> [String] {
+        guard record.entryType == .expense else { return [] }
+        let originID = record.isRefund ? record.relatedRecordID : record.id
+        guard let originID else { return [] }
+        let family = try [find(db, id: originID)].compactMap { $0 } + refunds(db, of: originID).map(\.record).filter(\.isRefund)
+        return family.filter { $0.id != record.id && $0.categoryID == nil && $0.entryType == .expense }.map(\.id)
+    }
+
     /// 分类删除或合并：原来记在这些分类上的流水改记到 `to`（nil 为待分类，不再算自动归类）。
     /// 合成转帐的记着的合成前的分类也一起改，拆开时回到改过的分类
     public static func reassignCategory(_ db: SQLiteConnection, from ids: [String], to: String?) throws {

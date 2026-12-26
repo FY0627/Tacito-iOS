@@ -77,6 +77,14 @@ struct IngestEngine {
         case recorded(String)
         case merged(String)
         case pending(PendingReason, candidates: [String], duplicateOf: String?)
+
+        /// 记上的、或者并进去的那一笔
+        var recordID: String? {
+            switch self {
+            case let .recorded(id), let .merged(id): id
+            case .pending: nil
+            }
+        }
     }
 
     static let retentionKey = "raw_retention_days"
@@ -301,6 +309,17 @@ struct IngestEngine {
                 }
                 if let item = items.last {
                     decisions.parts.append(DiagnosticPart(item.result, transfer: current.transfer, category: current.category))
+                }
+                // 微信账单详情写着这笔已经退了多少：付款记好了，再记退款
+                if !templateHit, let refunded = screenshot?.refunded, let origin = outcome.recordID {
+                    current.transfer = nil
+                    current.category = nil
+                    if let id = try recordPageRefund(refunded, of: origin, meta: meta) {
+                        recorded += 1
+                        let refund = try item(recordID: id, draft: draft, result: .recorded, accounts: accounts)
+                        items.append(refund)
+                        decisions.parts.append(DiagnosticPart(refund.result, transfer: nil, category: current.category))
+                    }
                 }
             }
             if exchangeIDs.count == 2, exchangeIDs[0] != exchangeIDs[1], try pairExchange(exchangeIDs) {
@@ -1145,6 +1164,48 @@ struct IngestEngine {
             )
             return reading.message.events.first { $0.draft.partIndex == record.partIndex }?.draft.counterpartyTail
         }
+    }
+
+    /// 微信账单详情写着「已退款¥11.30」（用户 12-26）：另记一笔退款，关联到付款的那笔，付款的金额不变。返回新记的那笔。
+    /// 页面上的是合计：已经关联到这笔的退款（以前截的、手动记的）先减掉，只补差的；差的正好有一笔还没关联的退款（手动记的），关联它，不再记。
+    /// 退款比付的还多（认错了字）、付款不在电子钱包里的不记
+    func recordPageRefund(_ refunded: ScreenshotReading.PageRefund, of originID: String, meta: IngestMeta) throws -> String? {
+        guard let origin = try RecordDAO.find(db, id: originID), origin.status == .posted, origin.direction == .outflow, origin.entryType == .expense,
+              let account = try AccountDAO.find(db, id: origin.accountID), account.cardType == .wallet, origin.currency == .cny,
+              case let .success(total) = AmountParser.minorUnits(refunded.digits, exponent: origin.currency.minorUnitExponent),
+              total > 0, total <= origin.amountMinor else { return nil }
+        let known = try RecordDAO.refunds(db, of: originID).filter(\.record.isRefund).reduce(0) { $0 + $1.record.amountMinor }
+        let missing = total - known
+        guard missing > 0 else { return nil }
+        let time = date(of: refunded.time) ?? meta.receivedAt ?? meta.processedAt
+        let day: TimeInterval = 86_400
+        let loose = try RecordDAO.refundLinkRows(
+            db, refunds: true, currency: origin.currency, amount: missing, from: time.addingTimeInterval(-day), to: time.addingTimeInterval(day), excluding: originID
+        ).map(\.record).filter {
+            $0.amountMinor == missing && $0.accountID == origin.accountID && !Self.differentParties($0.counterparty, origin.counterparty)
+        }
+        if let found = loose.min(by: { abs($0.effectiveAt.timeIntervalSince(time)) < abs($1.effectiveAt.timeIntervalSince(time)) }) {
+            try RecordDAO.setRelated(db, id: found.id, relatedID: originID)
+            if found.categoryID == nil, let category = origin.categoryID { try RecordDAO.setCategory(db, ids: [found.id], categoryID: category) }
+            return nil
+        }
+        // partIndex 是双数：单数留给拆出来的手续费
+        let refund = LedgerRecord(
+            id: newID(), accountID: origin.accountID, amountMinor: missing, currency: origin.currency, direction: .inflow, kind: .refund, status: .posted,
+            counterparty: origin.counterparty, transactionTime: refunded.time, receivedAt: time, processedAt: meta.processedAt, source: meta.source,
+            ingestID: meta.ingestID, partIndex: 2, bankReference: nil, balanceAfterMinor: nil, includedFeeMinor: nil, note: "",
+            transferGroupID: nil, relatedRecordID: originID
+        )
+        guard try RecordDAO.insertIfAbsent(db, refund, dedupeKey: ["refund", originID, String(total)].joined(separator: "|"), now: now) else { return nil }
+        try RecordDAO.addEvidence(db, recordID: refund.id, ingestID: meta.ingestID, source: meta.source, at: now)
+        current.category = try Categorizer(db: db, calendar: calendar).categorize(recordID: refund.id)
+        return refund.id
+    }
+
+    /// 付款先进了待处理，后来用户选了账户、或者说和已有的是同一笔：重新读一遍截图，把页面上写的退款补上
+    func recordPageRefund(ingestID: String, of originID: String) throws {
+        guard let refunded = try screenReading(ingestID: ingestID)?.reading.refunded, let meta = try IngestDAO.meta(db, id: ingestID) else { return }
+        _ = try recordPageRefund(refunded, of: originID, meta: .init(ingestID: ingestID, source: meta.source, receivedAt: meta.receivedAt, processedAt: meta.processedAt))
     }
 
     /// 退款 / 冲正：能唯一找到原交易时建立关联，原交易保持不变。

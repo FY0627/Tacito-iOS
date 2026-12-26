@@ -38,7 +38,7 @@ extension LedgerBackend {
             guard tree.nodes(.expense).contains(where: { node in
                 !node.category.locked && (node.id == categoryID || node.children.contains { $0.id == categoryID && !$0.locked })
             }) else { return false }
-            try RecordDAO.setCategory(db, ids: [current.id], categoryID: categoryID)
+            try RecordDAO.setCategory(db, ids: [current.id] + RecordDAO.uncategorizedRefundPeers(db, of: current), categoryID: categoryID)
             try CategoryLearner(db: db, calendar: self.calendar).learn(current, categoryID: categoryID, replacing: nil, at: now)
             return true
         }

@@ -559,6 +559,7 @@ public final class LedgerBackend: Sendable {
             guard category.type == CategoryType(record.entryType) else { throw BackendError.invalidCategory }
             var ids = [record.id]
             if let group = record.orderGroupID { ids = try RecordDAO.inOrderGroup(db, groups: [group]).map(\.id) }
+            ids += try RecordDAO.uncategorizedRefundPeers(db, of: record)
             try RecordDAO.setCategory(db, ids: ids, categoryID: categoryID)
             if record.categoryID != categoryID {
                 try CategoryLearner(db: db, calendar: self.calendar).learn(record, categoryID: categoryID, replacing: record.categoryID, at: now)
@@ -1226,6 +1227,7 @@ public final class LedgerBackend: Sendable {
             }
             // 截图：同一种页面记住这次选的账户、收支（截图计划 R01）
             if meta.source == .screenshot {
+                if let recordID = outcome.recordID { try engine.recordPageRefund(ingestID: item.ingestID, of: recordID) }
                 try engine.learnScreenChoice(ingestID: item.ingestID, reason: item.reason, accountID: account.id, direction: draft.direction)
             } else {
                 try engine.learnMessageAccount(item: item, draft: draft, accountID: account.id, outcome: outcome)
@@ -1256,12 +1258,17 @@ public final class LedgerBackend: Sendable {
 
     public func ignorePending(id: String) async throws {
         let now = clock()
+        let calendar = calendar
+        let newID = newID
         try await database.write { db in
             guard let item = try PendingDAO.find(db, id: id) else { throw BackendError.notFound }
             guard try PendingDAO.resolve(db, id: id, status: .ignored, at: now) else { throw BackendError.alreadyResolved }
             // 用户确认是重复：把这条通知记为原流水的另一份来源证据
             if item.reason == .possibleDuplicate, let original = item.duplicateOfRecordID {
                 try RecordDAO.addEvidence(db, recordID: original, ingestID: item.ingestID, source: item.source, at: now)
+                if item.source == .screenshot {
+                    try IngestEngine(db: db, now: now, calendar: calendar, newID: newID).recordPageRefund(ingestID: item.ingestID, of: original)
+                }
             }
         }
     }

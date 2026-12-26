@@ -133,9 +133,13 @@ public enum WalletDirectory {
 
     /// 电子钱包账户是哪个钱包：添加时选的，没选就按名称猜（以前添加的账户没有选）
     public static func provider(of account: Account) -> String? {
-        guard account.cardType == .wallet else { return nil }
-        if let id = account.bankID, profile(id: id) != nil { return id }
-        let names = [account.name, account.bankName].map { $0.lowercased() }
+        provider(cardType: account.cardType, bankID: account.bankID, name: account.name, bankName: account.bankName)
+    }
+
+    public static func provider(cardType: CardType, bankID: String?, name: String, bankName: String) -> String? {
+        guard cardType == .wallet else { return nil }
+        if let bankID, profile(id: bankID) != nil { return bankID }
+        let names = [name, bankName].map { $0.lowercased() }
         return all.first { wallet in wallet.accountNames.contains { key in names.contains { $0.contains(key) } } }?.id
     }
 }

@@ -1040,11 +1040,11 @@ public final class LedgerBackend: Sendable {
         return try await database.read { db in
             guard let row = try RecordDAO.findRow(db, id: recordID) else { throw BackendError.notFound }
             let r = row.record
-            guard r.canMergeIntoTransfer else { return [] }
+            guard row.canMergeIntoTransfer else { return [] }
             let window: TimeInterval = 3 * 86_400
             let rows = try RecordDAO.postedRows(db, from: r.effectiveAt.addingTimeInterval(-window), to: r.effectiveAt.addingTimeInterval(window), limit: 1000)
                 .filter { other in
-                    other.record.accountID != r.accountID && other.record.direction == r.direction.opposite && other.record.canMergeIntoTransfer
+                    other.record.accountID != r.accountID && other.record.direction == r.direction.opposite && other.canMergeIntoTransfer
                 }
                 .sorted { abs($0.record.effectiveAt.timeIntervalSince(r.effectiveAt)) < abs($1.record.effectiveAt.timeIntervalSince(r.effectiveAt)) }
             return try Self.decorate(Array(rows.prefix(30)), db: db, calendar: calendar)
@@ -1057,10 +1057,10 @@ public final class LedgerBackend: Sendable {
     public func mergeTransfer(recordID: String, with otherID: String) async throws {
         let newID = newID
         try await database.write { db in
-            guard let a = try RecordDAO.find(db, id: recordID), let b = try RecordDAO.find(db, id: otherID) else { throw BackendError.notFound }
-            let (out, into) = a.direction == .outflow ? (a, b) : (b, a)
+            guard let a = try RecordDAO.findRow(db, id: recordID), let b = try RecordDAO.findRow(db, id: otherID) else { throw BackendError.notFound }
+            guard a.canMergeIntoTransfer, b.canMergeIntoTransfer else { throw BackendError.invalidTransfer }
+            let (out, into) = a.record.direction == .outflow ? (a.record, b.record) : (b.record, a.record)
             guard out.direction == .outflow, into.direction == .inflow, out.accountID != into.accountID,
-                  out.canMergeIntoTransfer, into.canMergeIntoTransfer,
                   let target = try AccountDAO.find(db, id: into.accountID) else { throw BackendError.invalidTransfer }
             let repayment = target.cardType == .credit
             try RecordDAO.mergeIntoTransfer(

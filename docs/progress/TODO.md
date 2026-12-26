@@ -8,7 +8,7 @@
 
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
-| P1 | 微信「充值成功」「提现成功」和银行那笔自动配成转帐，没配上的能手动合并（用户 12-26 定，只管微信账户） | `IngestEngine.swift`、`LedgerBackend.swift`、`Records.swift`、`RecordRowView.swift` | 可以开工，分支 `fix/2026-12-26-wechat-topup-pairing`。 |
+| P1 | 微信「充值成功」「提现成功」和银行那笔自动配成转帐，没配上的能手动合并（用户 12-26 定，只管微信账户） | `IngestEngine.swift`、`LedgerBackend.swift`、`Records.swift`、`RecordRowView.swift` | 代码已写完，等用户决定合并 `fix/2026-12-26-wechat-topup-pairing`。真机验收见清单 V。 |
 | P1 | 构建 401 真机复核 | [真机清单](../guides/ios-swift-device-checklist.md) | 已装好，用户自己测。利息收入 U1–U4、旧账熟店 P1–P6、摘要卡片 Q1–Q4 的真机部分、关于页版本显示和开发入口 I4。 |
 
 **要等别的做完**（发布、验收和待定事项）

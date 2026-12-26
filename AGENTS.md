@@ -89,7 +89,10 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
     - 还有 pending：跟用户说「PR #xx 的打包还在跑（大约 6 分钟），跑完才能合」，然后停。用户之后说合并，先再看一次。
     - 有 fail：不问合并，去看失败的日志，在这条分支上修好、推上去，等新的检查。
     - 用户说「合并」时，动手前也再跑一次 `gh pr checks <号>`。这时不是全 pass 就不合，跟用户说是哪一项、什么状态。
-  - **合并**：问用户「合并 PR #xx（计划名）进 ios-swift、合完删掉这条分支吗？」，用户说了再 `gh pr merge <号> --merge --delete-branch`（保留每次提交，STATUS 里记的提交号还能找到）。`origin/ios-swift` 在这期间往前走了，就把它 merge 进分支，有冲突解决，重跑检查；推上去的分支不 rebase，免得要强推。
+  - **合并**：问用户「合并 PR #xx（计划名）进 ios-swift、合完删掉这条分支吗？」，用户说了再 `gh pr merge <号> --merge --delete-branch`（保留每次提交，STATUS 里记的提交号还能找到）。推上去的分支不 rebase，免得要强推。
+  - **合并前 `origin/ios-swift` 往前走了**（用户 12-26 定；PR #16 那天别的对话只推文档，PR 也跟着反复重新打包）：先 `git fetch origin`，在分支上看两样：`git diff --name-only HEAD...origin/ios-swift` 列出它多改了哪些文件，`gh pr view <号> --json mergeable` 看有没有冲突（`UNKNOWN` 是 GitHub 还没算完，过几秒再看一次）。
+    - 多改的全是文档（`.md`、`docs/` 下的文件），又是 `MERGEABLE`：不用 merge 进分支，原来的检查结果算数，直接合。
+    - 有冲突（`CONFLICTING`），或者多改的里有代码、测试、CI、工程文件：把它 merge 进分支，有冲突解决，重跑本机检查，推上去等新的打包过了再合。
   - **收尾**：合并以后回到主文件夹 `git pull --ff-only`，删掉这条分支的 worktree 和本地分支（见「worktree 用完怎么删」）。再把进度补上，不问：`STATUS.md` 顶上加一条（照 PR 正文写，带上 PR 号），`TODO.md` 里这件事划掉、等它的事改成能开工、PR 正文里顺手发现的问题记进去，放在一个 `docs` 提交里推到 `ios-swift`。
 - **几个对话同时往 `ios-swift` 推文档**：以 GitHub 上的 `ios-swift` 为准。
   - 推之前先 `git fetch origin`，把自己的提交 rebase 到 `origin/ios-swift` 上。有冲突就解决：`STATUS.md` 两边的条目都留下，新的在上。推不上去，就再 fetch、rebase 一次，不要强推。

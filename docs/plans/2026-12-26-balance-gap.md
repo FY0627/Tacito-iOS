@@ -78,7 +78,7 @@
 
 ## 每一步的七问
 
-路径以 `ios-swift/` 为起点，后端在 `Packages/BKCore/Sources/`，测试在 `Packages/BKCore/Tests/`。每步同步 `docs/progress/STATUS.md`。
+路径以 `ios-swift/` 为起点，后端在 `Packages/BKCore/Sources/`，测试在 `Packages/BKCore/Tests/`。每步的进度写在 PR 正文里，`STATUS.md`、`TODO.md` 合并以后再补。
 
 | 步骤 | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能否同时做 |
 |---|---|---|---|---|---|---|---|

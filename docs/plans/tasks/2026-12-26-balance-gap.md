@@ -1,6 +1,6 @@
 # 余额对不上时填现在的数，差额记成「没记上」
 
-状态：**未开始**，等 [PR #16](https://github.com/FY0627/Tacito-iOS/pull/16) 合并。用户 2026-12-26 确认 [balance-gap R01–R03](../2026-12-26-balance-gap.md)，跨月每月一笔。
+状态：**未开始**，可以开工（[PR #16](https://github.com/FY0627/Tacito-iOS/pull/16) 已合并）。用户 2026-12-26 确认 [balance-gap R01–R03](../2026-12-26-balance-gap.md)，跨月每月一笔。
 
 ## 结果
 
@@ -25,7 +25,7 @@
 
 ## 约束
 
-- PR #16 合并后，从 `origin/ios-swift` 建 `plan/2026-12-26-balance-gap`，在 worktree 里做。只动计划七问列出的文件，加上 `docs/progress/STATUS.md`、`docs/progress/TODO.md`、计划和本文档。
+- PR #16 合并后，从 `origin/ios-swift` 建 `plan/2026-12-26-balance-gap`，在 worktree 里做。只动计划七问列出的文件，加上计划和本文档。`STATUS.md`、`TODO.md` 不在分支上改，合并以后再补。
 - 按 R01、R02、R03 的顺序做，三步在同一个 PR 里合并。R01、R02 共用迁移 20，合并前不发 TestFlight。
 - 开工时先看最新迁移还是不是 19；别的改动先占了 20，就往后顺延，在这里记下来。
 - 不弹框，不加说明文字，不加新入口，不改点卡面收起详情的手势。
@@ -33,7 +33,7 @@
 
 ## 输出
 
-- 每步先写会失败的测试，再改代码，跑 `bash ios-swift/ci/check-local.sh`，过了提交一次，`STATUS.md` 同一个提交里更新。
+- 每步先写会失败的测试，再改代码，跑 `bash ios-swift/ci/check-local.sh`，过了提交一次，进度写在 PR 正文里。
 - 第一次推就开 PR，标题带「balance-gap R01–R03」，正文写做了哪几条、检查了什么、没验证什么。
 - 文档：ADR 0014 加修订，`screens.md` 加 S12、S12-A1、L12，真机清单加一节，`INDEX.md` 加新文件。
 

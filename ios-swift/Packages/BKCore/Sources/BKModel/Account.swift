@@ -152,6 +152,11 @@ public struct Account: Identifiable, Hashable, Sendable, Codable {
     public var currencies: [CurrencyCode] { [currency] + extraCurrencies }
     public var isMultiCurrency: Bool { !extraCurrencies.isEmpty }
 
+    /// 填过的余额。添加、导入账户时没填余额也存一条 0，时间不晚于添加账户的时间，这种不算填过（计划 balance-gap）
+    public func filledBalance(_ currency: CurrencyCode) -> OpeningBalance? {
+        openingBalance(currency).flatMap { $0.amountMinor == 0 && $0.at <= createdAt ? nil : $0 }
+    }
+
     public func openingBalance(_ currency: CurrencyCode) -> OpeningBalance? {
         openingBalances.first { $0.currency == currency }
     }
@@ -295,7 +300,7 @@ public struct AccountEdit: Sendable, Hashable {
     public var cardNumber: String?
     /// 选填的账号；nil 或空白清除
     public var accountNumber: String?
-    /// 改了的初始余额。改过的记为「现在」的余额；没列出的币种不变
+    /// 填了的校准余额，记为「现在」的余额，和账上的差额记成「没记上」（`BalanceGap`）；没列出的币种不变
     public var openingBalanceChanges: [OpeningBalanceChange]
 
     public init(

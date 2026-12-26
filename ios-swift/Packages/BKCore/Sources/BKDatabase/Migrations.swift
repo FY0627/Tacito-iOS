@@ -5,7 +5,7 @@
 /// - 每个迁移在一个事务里执行，失败整体回滚，版本号不变；
 /// - 每次修改表结构都要在 `DatabaseTests` 里补迁移测试。
 public enum Migrations {
-    public static let latestVersion = 19
+    public static let latestVersion = 20
 
     static let steps: [(version: Int, sql: String)] = [
         (1, """
@@ -303,6 +303,32 @@ public enum Migrations {
             captured_at REAL NOT NULL,
             PRIMARY KEY (account_id, product, captured_at)
         );
+        """),
+        // 校准余额的差额（计划 balance-gap）：「没记上」两个锁定的分类，排在同类最后；一次校准一行
+        (20, """
+        INSERT INTO categories (id, type, parent_id, name, symbol, sort_order, auto_key, locked, created_at)
+        SELECT 'sys.gap.expense', 'expense', NULL, '没记上', 'questionmark.square.dashed', COALESCE(MAX(sort_order), -1) + 1, 'gap.expense', 1, 0
+        FROM categories WHERE type = 'expense' AND parent_id IS NULL;
+        INSERT INTO categories (id, type, parent_id, name, symbol, sort_order, auto_key, locked, created_at)
+        SELECT 'sys.gap.income', 'income', NULL, '没记上', 'questionmark.square.dashed', COALESCE(MAX(sort_order), -1) + 1, 'gap.income', 1, 0
+        FROM categories WHERE type = 'income' AND parent_id IS NULL;
+        CREATE TABLE balance_checks (
+            id TEXT PRIMARY KEY NOT NULL,
+            account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+            currency TEXT NOT NULL,
+            month TEXT NOT NULL,
+            start_minor INTEGER NOT NULL,
+            start_at REAL NOT NULL,
+            end_minor INTEGER NOT NULL,
+            end_at REAL NOT NULL,
+            original_gap_minor INTEGER NOT NULL,
+            gap_minor INTEGER NOT NULL,
+            record_id TEXT,
+            active INTEGER NOT NULL DEFAULT 1,
+            stale INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX balance_checks_account ON balance_checks(account_id, currency, month);
+        CREATE INDEX balance_checks_record ON balance_checks(record_id);
         """),
     ]
 

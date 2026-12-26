@@ -59,6 +59,39 @@ final class DatabaseTests: XCTestCase {
         XCTAssertNil(cleared.openingBalanceAt, "清除时时间一起清除")
     }
 
+    /// 迁移 20（计划 balance-gap）：流水、分类、余额一笔不变，多两个「没记上」
+    func testMigrationFromVersion19AddsGapCategoriesAndKeepsData() throws {
+        let path = tempPath()
+        func dump(_ db: SQLiteConnection, _ sql: String) throws -> [String] {
+            try db.query(sql, []) { row in (0..<row.columnCount).map { "\(row.value($0))" }.joined(separator: "|") }
+        }
+        let queries = [
+            "SELECT * FROM records ORDER BY id", "SELECT * FROM opening_balances ORDER BY account_id",
+            "SELECT * FROM categories WHERE auto_key IS NULL OR auto_key NOT LIKE 'gap.%' ORDER BY id",
+        ]
+        var before: [[String]] = []
+        do {
+            let old = try SQLiteConnection(path: path)
+            for step in Migrations.steps where step.version <= 19 { try old.execute(step.sql) }
+            try old.setUserVersion(19)
+            try AccountDAO.insert(old, account("0427", id: "a1"))
+            _ = try AccountDAO.setOpeningBalance(old, id: "a1", currency: .cny, amountMinor: 600_00, at: Date(timeIntervalSince1970: 1_790_000_000))
+            try old.execute("""
+            INSERT INTO categories (id, type, parent_id, name, symbol, sort_order, created_at) VALUES ('mine', 'expense', NULL, '没记上', 'pawprint', 40, 0);
+            INSERT INTO ingests (id, fingerprint, source, processed_at, classification, outcome, parser_version) VALUES ('i', 'f', 'manual', 0, 'transaction', 'recorded', 0);
+            INSERT INTO records (id, account_id, amount_minor, currency, direction, kind, status, processed_at, effective_at, source, ingest_id, part_index, dedupe_key, created_at, category_id)
+            VALUES ('r', 'a1', 6500, 'CNY', 'outflow', 'purchase', 'posted', 0, 0, 'manual', 'i', 0, 'k', 0, 'mine');
+            """)
+            before = try queries.map { try dump(old, $0) }
+        }
+        let db = try Database(path: path)
+        XCTAssertEqual(try db.readSync { $0.userVersion }, Migrations.latestVersion)
+        XCTAssertEqual(try db.readSync { connection in try queries.map { try dump(connection, $0) } }, before)
+        let added = try db.readSync { try CategoryDAO.all($0) }.filter { $0.autoKey?.hasPrefix("gap.") == true }
+        XCTAssertEqual(Set(added.map(\.type)), [.expense, .income])
+        XCTAssertEqual(added.first { $0.type == .expense }?.sortOrder, 41, "排在用户自己加的后面")
+    }
+
     func testMigrationFromVersion2AddsCardNumberAndFace() throws {
         let path = tempPath()
         do {
@@ -213,7 +246,7 @@ final class DatabaseTests: XCTestCase {
         let tree = CategoryTree(categories)
         XCTAssertEqual(tree.nodes(.expense).first?.category.name, "饮食")
         XCTAssertEqual(tree.nodes(.expense).first?.children.map(\.name), ["早餐", "午餐", "晚餐", "饮料零食"])
-        XCTAssertEqual(tree.nodes(.income).map(\.category.name), ["工资", "奖金", "利息理财", "红包和转来的钱", "其他"])
+        XCTAssertEqual(tree.nodes(.income).map(\.category.name), ["工资", "奖金", "利息理财", "红包和转来的钱", "其他", "没记上"])
         XCTAssertTrue(tree.nodes(.income).allSatisfy(\.children.isEmpty), "收入默认只有一层")
         XCTAssertEqual(tree.nodes(.transfer).count, 3)
         XCTAssertTrue(tree.nodes(.transfer).allSatisfy(\.category.locked))

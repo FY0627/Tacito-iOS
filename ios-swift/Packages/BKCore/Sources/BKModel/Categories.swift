@@ -83,6 +83,9 @@ public enum CategoryKey {
     public static let transferOwn = "transfer.own"
     public static let repayment = "transfer.repayment"
     public static let cash = "transfer.cash"
+    /// 没记上：校准余额时的差额（系统，支出、收入各一个，迁移 20 写入）
+    public static let gapExpense = "gap.expense"
+    public static let gapIncome = "gap.income"
 
     /// 转帐按交易性质对应的分类
     public static func transfer(for kind: TransactionKind) -> String {

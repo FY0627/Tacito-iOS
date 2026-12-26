@@ -8,14 +8,14 @@
 
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
-| P1 | 微信「充值成功」「提现成功」和银行那笔自动配成转帐，没配上的能手动合并（用户 12-26 定，只管微信账户） | `IngestEngine.swift`、`LedgerBackend.swift`、`Records.swift`、`RecordRowView.swift` | 代码已写完，等用户决定合并 `fix/2026-12-26-wechat-topup-pairing`。真机验收见清单 V。 |
 | P1 | 构建 401 真机复核 | [真机清单](../guides/ios-swift-device-checklist.md) | 已装好，用户自己测。利息收入 U1–U4、旧账熟店 P1–P6、摘要卡片 Q1–Q4 的真机部分、关于页版本显示和开发入口 I4。 |
 
 **要等别的做完**（发布、验收和待定事项）
 
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
-| P1 | 微信账单详情的「已退款¥xx」记成一笔退款，关联到原付款（用户 12-26） | `ScreenshotParser.swift`、`IngestEngine.swift` | 等上面的微信充值配对合并（都改 `IngestEngine.swift`）。 |
+| P1 | 微信账单详情的「已退款¥xx」记成一笔退款，关联到原付款（用户 12-26） | `ScreenshotParser.swift`、`IngestEngine.swift` | 代码已写完，等用户决定合并 `fix/2026-12-26-wechat-refund-screenshot`。 |
+| P1 | 微信充值、提现配对和退款截图真机验收 | [真机清单 V、W](../guides/ios-swift-device-checklist.md) | 充值配对 PR #15 已合并。等装上含改动的构建后核对，与其他手机复核错开。 |
 | P1 | 发含补回流水和仅余额账户导入的 TestFlight 构建 | [CHANGELOG](../../CHANGELOG.md)、[真机清单](../guides/ios-swift-device-checklist.md) | 等用户决定发布时间。构建 401 不含 PR #10 和 #13。 |
 | P1 | [补回流水](../plans/2026-12-22-reimport-deleted-records.md)真机验收 | [真机清单 K11–K14](../guides/ios-swift-device-checklist.md) | 等装上含 PR #10 的构建，与其他手机复核错开。核对勾选、去重、撤销和三语排版。 |
 | 暂缓 | [无岛机型取消实时活动提醒](../decisions/0024-ios-swift-dynamic-island-category-picker.md#无岛机型取消实时活动提醒2026-12-22) | `CategorySnippetView.swift`、`IngestNotifier.swift`、`LiveCategoryActivity.swift` | 12-22 用户只要求记录，暂不改代码。实施前确认已选实时活动的旧设置如何迁移。 |

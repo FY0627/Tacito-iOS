@@ -115,6 +115,13 @@ struct ScreenshotReading: Sendable {
     var methodName: String?
     /// 银行 App 的换汇页：两笔（卖出、买入）记在同一个账户，配成一对（`IngestEngine.exchangeRoute`）
     var exchange = false
+    /// 微信账单详情：零钱付的这笔已经退了多少（几次退的是合计），最近一次是什么时候退的（`IngestEngine.recordPageRefund`）
+    var refunded: PageRefund?
+
+    struct PageRefund: Sendable, Equatable {
+        var digits: String
+        var time: WallClock?
+    }
 }
 
 /// 微信、支付宝付款页截图的规则解析（ADR 0021）：纯函数，不访问数据库。
@@ -183,6 +190,8 @@ enum ScreenshotParser {
     private static let withdraw = Rx(#"(?:零钱|余额)提现|提现-到|提现到|^提现"#)
     private static let topUp = Rx(#"(?:零钱|余额)充值|充值-来自|充值到(?:零钱|余额)"#)
     private static let refund = Rx(#"退款"#)
+    /// 微信账单详情上的「退款记录  已退款¥11.30」「当前状态  已退款(¥11.30)」
+    private static let refundedAmount = Rx(#"已退款\s*[(（]?\s*[¥￥Y]?\s*(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})"#, caseInsensitive: false)
     /// 收款页底部「联系顾客 | 退款 | 帮助中心」里单独的「退款」是按钮，不是这笔退了款
     private static let refundButton = Rx(#"(?:^|\s|[|｜丨])退款(?=$|\s|[|｜丨])"#)
     /// 收到的钱存进了钱包：「已存入零钱」，聊天里点开顾客转来的钱是「资金将存入经营账户」（用户 12-18）
@@ -489,10 +498,30 @@ enum ScreenshotParser {
             partIndex: 0, bankHint: bankHint, walletHint: walletHint, evidenceSnippet: snippet, transferParty: party
         )
         let issue: PendingReason? = direction == nil ? .uncertainKind : nil
-        return result(
+        var reading = result(
             .transaction, [ParsedEvent(draft: draft, issue: issue)], wallet: walletHint, bank: bankHint, tails: [cardTail, counterpartyTail].compactMap { $0 },
             time: time, reference: ref, hasAmount: true, stated: stated, name: methodName
         )
+        // 用卡付的退回卡上，银行自己会来通知，不从截图记
+        if app == "wechatpay", kind == .purchase, direction == .outflow, settlement == .posted, method?.contains("零钱") == true {
+            reading.refunded = pageRefund(rows: rows, status: status, paid: digits, reference: referenceDate, calendar: calendar)
+        }
+        return reading
+    }
+
+    /// 付款的账单详情上写着已经退了多少：先看「当前状态」，再看「退款记录」；「已全额退款」是整笔。退款时间在「退款记录」那一行或下一行
+    private static func pageRefund(rows: [String], status: String, paid: String, reference: Date, calendar: Calendar) -> ScreenshotReading.PageRefund? {
+        func amount(in text: String) -> String? {
+            let ns = NSString(string: text)
+            guard let m = refundedAmount.first(ns) else { return nil }
+            return (m.group(1, in: ns) ?? "") + "." + (m.group(2, in: ns) ?? "00")
+        }
+        let record = rows.indices.first { label(of: rows[$0]) == nil && amount(in: rows[$0]) != nil }
+        guard let digits = amount(in: status) ?? record.flatMap({ amount(in: rows[$0]) }) ?? (status.contains("已全额退款") ? paid : nil) else { return nil }
+        let time = record.flatMap { index in
+            rows[index...].prefix(2).first { label(of: $0) == nil && fullDate.test($0) }.flatMap { clock(in: $0, reference: reference, calendar: calendar) }
+        }
+        return ScreenshotReading.PageRefund(digits: digits, time: time)
     }
 
     /// 页面写没写用什么付的（入账时判断以前那笔截图的钱包是不是猜的）

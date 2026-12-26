@@ -628,6 +628,142 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
+    // MARK: 微信账单详情写着已退款多少（用户 12-26）
+
+    /// 微信账单详情：付了 60.00，退了一部分（照真机截图的版式，商户、金额、时间、单号都是编的）
+    private func refundedDetail(_ refunded: String = "11.30", clock: String = "13:09", at time: String = "13:05:09", method: String = "零钱") -> String {
+        """
+        \(clock)
+        全部账单
+        示例商城
+        -60.00
+        退款记录  已退款￥\(refunded)＞
+        2026年10月24日 \(time)
+        当前状态  已退款（¥\(refunded)）
+        支付时间  2026年10月24日 13:00:31
+        商户简称  示例商城
+        收单机构  财付通支付科技有限公司
+        支付方式  \(method)
+        交易单号  4200000000202610240000000088
+        商户单号  20261024000088
+        账单服务
+        """
+    }
+
+    func testWechatDetailRecordsTheRefundBesideThePayment() async throws {
+        let backend = try makeBackend()
+        let wallet = try await addWechat(backend)
+        _ = try await backend.ingestScreenshot(text: "13:00\n支付成功\n示例商城\n¥60.00\n返回商家", capturedAt: at(13, 0, 40), iconApp: "wechatpay")
+        let result = try await backend.ingestScreenshot(text: refundedDetail(), capturedAt: at(13, 9))
+        XCTAssertEqual(result.mergedCount, 1, "付款还是那一笔")
+        XCTAssertEqual(result.recordedCount, 1, "多记一笔退款")
+        XCTAssertEqual(result.items.count, 2)
+
+        let rows = try await backend.records(accountID: wallet.id)
+        XCTAssertEqual(rows.count, 2)
+        let paid = try XCTUnwrap(rows.first { $0.record.direction == .outflow })
+        let refund = try XCTUnwrap(rows.first { $0.record.isRefund })
+        XCTAssertEqual(paid.record.amountMinor, 60_00)
+        XCTAssertEqual(paid.refundedMinor, 11_30)
+        XCTAssertEqual(refund.record.amountMinor, 11_30)
+        XCTAssertEqual(refund.record.kind, .refund)
+        XCTAssertEqual(refund.record.relatedRecordID, paid.id)
+        XCTAssertEqual(refund.record.counterparty, "示例商城")
+        XCTAssertEqual(refund.record.effectiveAt, at(13, 5, 9))
+        let stats = try await backend.monthStats(year: 2026, month: 10)
+        XCTAssertEqual(stats.currencies.first?.netExpenseMinor, 48_70)
+        XCTAssertEqual(stats.currencies.first?.incomeMinor, 0)
+
+        // 同一笔退款再截几次只记一次；后来又退了，只补上多退的
+        let again = try await backend.ingestScreenshot(text: refundedDetail(clock: "13:20"), capturedAt: at(13, 20))
+        XCTAssertEqual(again.recordedCount, 0)
+        _ = try await backend.ingestScreenshot(text: refundedDetail("20.00", clock: "14:30", at: "14:20:00"), capturedAt: at(14, 30))
+        let after = try await backend.records(accountID: wallet.id)
+        XCTAssertEqual(after.filter(\.record.isRefund).map(\.record.amountMinor).sorted(), [8_70, 11_30])
+        XCTAssertEqual(after.first { $0.id == paid.id }?.refundedMinor, 20_00)
+    }
+
+    func testWechatFullRefundIsTheWholePayment() async throws {
+        let backend = try makeBackend()
+        let wallet = try await addWechat(backend)
+        let page = wechatDetail.replacingOccurrences(of: "当前状态  支付成功", with: "当前状态  已全额退款")
+        _ = try await backend.ingestScreenshot(text: page, capturedAt: now)
+        let rows = try await backend.records(accountID: wallet.id)
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(rows.first { $0.record.direction == .outflow }?.refundedMinor, 12_00)
+        let stats = try await backend.monthStats(year: 2026, month: 10)
+        XCTAssertEqual(stats.currencies.first?.netExpenseMinor, 0)
+    }
+
+    /// 用卡付的退回卡上，银行自己会来通知：不从截图再记一笔
+    func testRefundOfACardPaymentIsLeftToTheBank() async throws {
+        let backend = try makeBackend()
+        try await addWechat(backend)
+        let card = try await addCard(backend)
+        _ = try await backend.ingestScreenshot(text: refundedDetail(method: "招商银行储蓄卡(0427)"), capturedAt: at(13, 9))
+        let rows = try await backend.records(accountID: card.id)
+        XCTAssertEqual(rows.map(\.record.amountMinor), [60_00])
+        XCTAssertFalse(rows[0].record.isRefund)
+    }
+
+    /// 自己已经手动记了这笔退款：关联上，不再记一笔
+    func testRefundAlreadyEnteredByHandIsNotRecordedTwice() async throws {
+        for linked in [true, false] {
+            let backend = try makeBackend()
+            let wallet = try await addWechat(backend)
+            _ = try await backend.ingestScreenshot(text: "13:00\n支付成功\n示例商城\n¥60.00\n返回商家", capturedAt: at(13, 0, 40), iconApp: "wechatpay")
+            let paid = try await backend.records(accountID: wallet.id)[0]
+            let manual = try await backend.addRecord(ManualEntry(
+                type: .expense, accountID: wallet.id, amountMinor: 11_30, currency: .cny, isRefund: true, time: at(13, 6)
+            ))[0]
+            if linked { try await backend.linkRefunds([manual], to: paid.id) }
+            _ = try await backend.ingestScreenshot(text: refundedDetail(), capturedAt: at(13, 9))
+            let rows = try await backend.records(accountID: wallet.id)
+            XCTAssertEqual(rows.count, 2, "\(linked)")
+            XCTAssertEqual(rows.first { $0.id == paid.id }?.refundedMinor, 11_30)
+        }
+    }
+
+    /// 付款先进了待处理：选了账户、或者确认和手动记的是同一笔以后，退款跟着记上
+    func testRefundFollowsAPendingPayment() async throws {
+        let backend = try makeBackend()
+        let wallet = try await addWechat(backend, name: "微信甲")
+        try await addWechat(backend, name: "微信乙")
+        _ = try await backend.ingestScreenshot(text: refundedDetail(), capturedAt: at(13, 9))
+        let item = try await backend.openPendingItems()
+        XCTAssertEqual(item.count, 1)
+        try await backend.confirmPending(id: item[0].id, accountID: wallet.id)
+        let rows = try await backend.records(accountID: wallet.id)
+        XCTAssertEqual(rows.first { $0.record.direction == .outflow }?.refundedMinor, 11_30)
+
+        let other = try makeBackend()
+        let mine = try await addWechat(other)
+        let manual = try await other.addRecord(ManualEntry(type: .expense, accountID: mine.id, amountMinor: 60_00, currency: .cny, time: at(13, 1)))[0]
+        _ = try await other.ingestScreenshot(text: refundedDetail(), capturedAt: at(13, 9))
+        let same = try await other.openPendingItems()
+        XCTAssertEqual(same.first?.reason, .possibleDuplicate)
+        try await other.ignorePending(id: same[0].id)
+        let kept = try await other.records(accountID: mine.id)
+        XCTAssertEqual(kept.count, 2)
+        XCTAssertEqual(kept.first { $0.id == manual }?.refundedMinor, 11_30)
+    }
+
+    /// 付款和退款都没分类时，选一次两笔都有
+    func testChoosingACategoryCoversThePaymentAndItsRefund() async throws {
+        for onRefund in [true, false] {
+            let backend = try makeBackend()
+            let wallet = try await addWechat(backend)
+            _ = try await backend.ingestScreenshot(text: refundedDetail(), capturedAt: at(13, 9))
+            let rows = try await backend.records(accountID: wallet.id)
+            let picked = try XCTUnwrap(rows.first { $0.record.isRefund == onRefund })
+            let options = try await backend.categorySuggestions(recordID: picked.id)
+            let category = try XCTUnwrap(options.groups.first?.parent.id)
+            try await backend.setCategory(recordID: picked.id, categoryID: category)
+            let after = try await backend.records(accountID: wallet.id)
+            XCTAssertEqual(after.map(\.record.categoryID), [category, category], "\(onRefund)")
+        }
+    }
+
     // MARK: 微信「充值成功」「提现成功」页没写卡号，按金额和时间配（用户 12-26）
 
     /// 银行推送。`counterparty` 是「在…」里写的对方，nil 是只写了支出、收入的

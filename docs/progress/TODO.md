@@ -10,9 +10,8 @@
 |---|---|---|---|
 | P1 | 真机复核：利息收入 U1–U4、旧账熟店 P1–P6、摘要卡片 Q1–Q4 的真机部分、关于页 I4、补回流水 K11–K14、仅余额账户 K15–K17 | [真机清单](../guides/ios-swift-device-checklist.md) | 用户自己测，手机要装构建 411（K11–K17 在 401 上没有）。手机只有一台，一项一项来。 |
 | P1 | 补构建 411 的收尾：更新日志加一节、K11–K17 标构建号；官网更新日志也没有 411，用户说了再改 | [CHANGELOG](../../CHANGELOG.md)、[真机清单](../guides/ios-swift-device-checklist.md)、工作区的 `website/assets/changelog.js` | 不用等。官网只在 Windows 上改。 |
-| P1 | 漏记账，先定做法 | [理解文档](../intent/missed-records-and-interest.md)问题 10、11 | 等用户回答是否先按余额差额补一笔、余额手填还是截图、微信和支付宝表格补漏是否后做。只讨论，不改代码。 |
+| P1 | 漏记账，先定做法 | [理解文档](../intent/missed-records-and-interest.md)「漏记：12-26 再核一遍」和问题 10、11、13–15 | 12-26 在讨论，等用户回答。只讨论，不改代码。 |
 | P2 | 核对翻译表剩下的 17 处提示（见下面「翻译表」） | `Localization/translations.py`、`Bookkeeping/Localizable.xcstrings` | 不用等。 |
-| P2 | Xcode 26.6 编译 `ScreenshotReader.swift:53` 失败（见下面「Mac 本机编译」） | `Bookkeeping/App/ScreenshotReader.swift` | 不用等别的事，只能在 Mac 上做。 |
 
 **要等别的做完**（发布、验收和待定事项）
 
@@ -31,7 +30,7 @@
 
 ## 2026-12-22　Mac 本机编译
 
-- [ ] 单独核对 Xcode 26.6 编译 `Bookkeeping/App/ScreenshotReader.swift:53` 的诊断失败。补回流水和仅余额账户两条分支都遇到，保留原代码，另行处理。
+- 不做（用户 12-26：现在没有 Mac 了）。原来要查 Xcode 26.6 编译 `Bookkeeping/App/ScreenshotReader.swift:53` 的诊断失败，补回流水和仅余额账户两条分支都遇到过。打包照旧走 GitHub 的 CI。
 
 ## 2026-12-22　翻译表
 

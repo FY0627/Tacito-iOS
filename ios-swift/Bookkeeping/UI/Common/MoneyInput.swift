@@ -31,7 +31,7 @@ enum MoneyInput {
 struct BalanceInput: Hashable {
     var text = ""
     var isDebt = false
-    /// 已经填过的初始余额（卡片信息里编辑时）：输入框空着，原来的金额灰色显示在框里；不填就保持原来的金额
+    /// 现在账上的余额（卡片信息里编辑时）：输入框空着，它灰色显示在框里；不填就不改
     var existing: Int64?
 
     func value(_ currency: CurrencyCode) -> MoneyInput.Value {
@@ -42,7 +42,13 @@ struct BalanceInput: Hashable {
         return MoneyInput.parse(text, negative: isDebt, currency: currency)
     }
 
-    /// 输入框里灰色的提示：原来的金额；没填过时是 `empty`
+    /// 卡片信息里这次要存的：填了数就是它（跟账上的、上次校准的一样也存），只换了余额 / 欠款就是灰字的数换方向，没动过是 `empty`
+    func edited(_ currency: CurrencyCode) -> MoneyInput.Value {
+        if text.allSatisfy(\.isWhitespace), let existing, existing == 0 || isDebt == (existing < 0) { return .empty }
+        return value(currency)
+    }
+
+    /// 输入框里灰色的提示：账上的余额；没填过时是 `empty`
     func placeholder(_ currency: CurrencyCode, empty: String) -> String {
         guard let existing else { return empty }
         return MoneyFormat.plain(existing == .min ? 0 : abs(existing), exponent: currency.minorUnitExponent)

@@ -58,6 +58,7 @@ public struct ImportSummary: Hashable, Sendable {
 ///   - 通知：同一个编号或同一条内容（指纹）就是同一条；这里已经处理过的通知，它的待处理和余额不再加；
 ///   - 流水：同一个编号，或者换成这里的账户、通知编号之后去重键一样（同一条通知记出来的同一笔）就是同一笔；
 ///   - 初始余额、学到的分类、识别模板、截图和文字通知记住的选择、某天的汇率、设置：这里已经有的不变。
+///   - 校准余额的差额：账户是这次加进来的才带。
 ///   配对的转帐、合成一单只剩一笔的（另一笔这里本来就有）不再算配对、合单。
 /// - 卡面图片在 zip 里另外放（`BackupExtras`），App 先存好再导入；图片不在这台手机上的（`keepFaceImage` 为 false），清掉图片标识，卡面用颜色。
 enum BackupImport {
@@ -65,7 +66,7 @@ enum BackupImport {
 
     /// 有外键的排在它引用的表后面：按这个顺序加，倒过来删
     static let tables = [
-        "accounts", "opening_balances", "interest_readings", "ingests", "records", "record_evidence", "balance_observations", "pending_items",
+        "accounts", "opening_balances", "interest_readings", "ingests", "records", "record_evidence", "balance_checks", "balance_observations", "pending_items",
         "categories", "merchant_categories", "message_templates", "screen_templates", "screen_choices", "message_account_choices",
         "exchange_rate_days", "exchange_rates", "settings",
     ]
@@ -137,6 +138,7 @@ enum BackupImport {
         var summary = ImportSummary(mode: .merge)
 
         var accountMap: [String: String] = [:]
+        var addedAccounts: Set<String> = []
         let localAccounts = try AccountDAO.all(db, includeArchived: true, includeDeleted: true)
         let accountColumns = try columns(db, "accounts")
         for var row in try rows(source, "accounts") {
@@ -149,6 +151,7 @@ enum BackupImport {
             clearMissingImage(&row, keepFaceImage)
             try insert(db, "accounts", row, columns: accountColumns)
             accountMap[id] = id
+            addedAccounts.insert(id)
             summary.accounts += 1
         }
         try copy(source, "opening_balances", into: db) { row in
@@ -230,6 +233,12 @@ enum BackupImport {
         try copy(source, "record_evidence", into: db) { row in
             row["record_id"] = remap(row["record_id"], recordMap)
             row["ingest_id"] = remap(row["ingest_id"], ingestMap)
+            return true
+        }
+        // 账户是这次加进来的才带：合到这里已有账户上的，校准的时间段对不上，那笔「没记上」当普通流水留着
+        try copy(source, "balance_checks", into: db) { row in
+            guard addedAccounts.contains(row.text("account_id")) else { return false }
+            row["record_id"] = remap(row["record_id"], recordMap)
             return true
         }
         try copy(source, "balance_observations", into: db) { row in

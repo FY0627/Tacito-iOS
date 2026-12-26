@@ -90,6 +90,8 @@ public enum SourceKind: String, Sendable, Codable, CaseIterable {
     case screenshot
     /// 从别的记账 App 导出的文件导入的（千万记账、钱迹）。只给人看：算统计、余额，不参加自动记账，不拿去学分类
     case imported = "import"
+    /// 校准余额时的差额（计划 balance-gap）。算统计，不参加自动记账，不拿去学分类
+    case balanceGap
 
     public var displayName: String {
         switch self {
@@ -101,11 +103,12 @@ public enum SourceKind: String, Sendable, Codable, CaseIterable {
         case .manual: "手动记账"
         case .screenshot: "截图"
         case .imported: "导入"
+        case .balanceGap: "没记上"
         }
     }
 
-    /// 有收到的原文（通知、短信、截图的字）。手动记的、导入的没有
-    public var hasMessage: Bool { self != .manual && self != .imported }
+    /// 有收到的原文（通知、短信、截图的字）。手动记的、导入的、校准余额的差额没有
+    public var hasMessage: Bool { self != .manual && self != .imported && self != .balanceGap }
 }
 
 /// 用户看到的记账类型（参考 MOZE 的基础记账）：支出、收入、转帐。

@@ -121,6 +121,11 @@ public enum AccountDAO {
             "DELETE FROM opening_balances WHERE account_id = ? AND currency NOT IN (\(placeholders))",
             ([id] + kept.map(\.rawValue)) as [SQLBindable]
         )
+        // 不再有这个币种：以前校准的差额停在现在的数，不再跟着流水变
+        try db.run(
+            "UPDATE balance_checks SET active = 0 WHERE account_id = ? AND currency NOT IN (\(placeholders))",
+            ([id] + kept.map(\.rawValue)) as [SQLBindable]
+        )
     }
 
     public static func setArchived(_ db: SQLiteConnection, id: String, archived: Bool) throws {
@@ -175,6 +180,9 @@ public enum AccountDAO {
 }
 
 public enum RecordDAO {
+    /// 不参加自动记账、不拿去学分类的来源：从别的 App 导入的、校准余额的差额
+    static let notAutomatic = [SourceKind.imported, .balanceGap].map { "'\($0.rawValue)'" }.joined(separator: ", ")
+
     static let columns = """
     r.id, r.account_id, r.amount_minor, r.currency, r.direction, r.kind, r.status, r.counterparty, r.txn_time, r.txn_year_inferred, \
     r.received_at, r.processed_at, r.source, r.ingest_id, r.part_index, r.bank_reference, r.balance_after_minor, r.included_fee_minor, \
@@ -334,7 +342,7 @@ public enum RecordDAO {
     public static func categorized(_ db: SQLiteConnection, includingAuto: Bool = false) throws -> [LedgerRecord] {
         try db.query(
             """
-            SELECT \(columns) FROM records r WHERE r.status = 'posted' AND r.category_id IS NOT NULL AND r.source <> 'import'\
+            SELECT \(columns) FROM records r WHERE r.status = 'posted' AND r.category_id IS NOT NULL AND r.source NOT IN (\(notAutomatic))\
             \(includingAuto ? "" : " AND r.category_auto = 0") ORDER BY r.effective_at, r.id
             """,
             [], map
@@ -348,13 +356,13 @@ public enum RecordDAO {
 
     /// 不是导入的流水里最早的时间（搬旧账 R10「开始用 Tacito」）；没有这样的流水是 nil
     public static func earliestNotImported(_ db: SQLiteConnection) throws -> Date? {
-        try db.queryOne("SELECT MIN(effective_at) FROM records WHERE source <> 'import'", []) { $0.optionalDate(0) } ?? nil
+        try db.queryOne("SELECT MIN(effective_at) FROM records WHERE source NOT IN (\(notAutomatic))", []) { $0.optionalDate(0) } ?? nil
     }
 
     /// 这段时间里不是导入的流水，从早到晚（搬旧账 R10 找「Tacito 里可能记过」）
     public static func notImportedRows(_ db: SQLiteConnection, from: Date, to: Date) throws -> [RecordRow] {
         try db.query(
-            "SELECT \(rowColumns) \(rowFrom) WHERE r.source <> 'import' AND r.effective_at BETWEEN ? AND ? ORDER BY r.effective_at, r.id",
+            "SELECT \(rowColumns) \(rowFrom) WHERE r.source NOT IN (\(notAutomatic)) AND r.effective_at BETWEEN ? AND ? ORDER BY r.effective_at, r.id",
             [from, to], mapRow
         )
     }
@@ -363,7 +371,7 @@ public enum RecordDAO {
     public static func recent(_ db: SQLiteConnection, categoryID: String, limit: Int) throws -> [LedgerRecord] {
         try db.query(
             """
-            SELECT \(columns) FROM records r WHERE r.status = 'posted' AND r.category_id = ? AND r.source <> 'import' \
+            SELECT \(columns) FROM records r WHERE r.status = 'posted' AND r.category_id = ? AND r.source NOT IN (\(notAutomatic)) \
             ORDER BY r.effective_at DESC, r.id DESC LIMIT ?
             """,
             [categoryID, limit], map
@@ -376,7 +384,7 @@ public enum RecordDAO {
         try db.query(
             """
             SELECT \(columns) FROM records r JOIN categories c ON c.id = r.category_id
-            WHERE r.status = 'posted' AND c.type = ? AND r.source <> 'import'
+            WHERE r.status = 'posted' AND c.type = ? AND r.source NOT IN (\(notAutomatic))
                 AND r.kind NOT IN ('fee', 'interestCharge', 'salary', 'interestIncome', 'refund', 'reversal')
             ORDER BY r.effective_at DESC, r.id DESC LIMIT ?
             """,
@@ -818,7 +826,7 @@ public enum RecordDAO {
             """
             SELECT \(columns) FROM records r
             WHERE r.amount_minor = ? AND r.currency = ? AND r.direction = ? AND r.effective_at BETWEEN ? AND ? AND r.ingest_id <> ? \
-                AND r.source <> 'import'
+                AND r.source NOT IN (\(notAutomatic))
             ORDER BY r.effective_at
             """,
             [amountMinor, currency.rawValue, direction.rawValue, effectiveFrom, effectiveTo, excludingIngest], map
@@ -836,7 +844,7 @@ public enum RecordDAO {
             """
             SELECT \(columns) FROM records r
             WHERE r.account_id IN (\(placeholders)) AND r.direction = ? AND r.effective_at BETWEEN ? AND ? AND r.ingest_id <> ? \
-                AND r.source <> 'import'
+                AND r.source NOT IN (\(notAutomatic))
             ORDER BY r.effective_at, r.id
             """,
             accountIDs.map { $0 as SQLBindable } + [direction.rawValue, effectiveFrom, effectiveTo, excludingIngest], map
@@ -863,7 +871,7 @@ public enum RecordDAO {
             """
             SELECT \(columns) FROM records r
             WHERE r.account_id = ? AND r.counterparty = ? AND r.direction = 'outflow' AND r.status = 'posted'
-              AND r.currency = ? AND r.amount_minor >= ? AND r.effective_at BETWEEN ? AND ? AND r.source <> 'import'
+              AND r.currency = ? AND r.amount_minor >= ? AND r.effective_at BETWEEN ? AND ? AND r.source NOT IN (\(notAutomatic))
             """,
             [accountID, counterparty, currency.rawValue, minAmount, after, before], map
         )
@@ -918,6 +926,108 @@ public enum RecordDAO {
         try db.query(
             "SELECT \(columns) FROM records r WHERE r.account_id = ? AND r.effective_at >= ? AND r.effective_at < ?", [accountID, from, to], map
         )
+    }
+}
+
+/// 一次校准余额的差额（计划 balance-gap）
+public struct BalanceCheck: Hashable, Sendable {
+    public var id: String
+    public var accountID: String
+    public var currency: CurrencyCode
+    /// 哪个月校准的，「2026-12」：同一个月的合成一笔
+    public var month: String
+    /// 上次校准的数和时间
+    public var startMinor: Int64
+    public var startAt: Date
+    /// 这次填的数和时间
+    public var endMinor: Int64
+    public var endAt: Date
+    /// 填的数减账上的：负数是少了
+    public var originalGapMinor: Int64
+    /// 现在还差多少，在 0 和 `originalGapMinor` 之间
+    public var gapMinor: Int64
+    /// 合到哪笔流水；合计是 0 时没有
+    public var recordID: String?
+
+    public init(
+        id: String, accountID: String, currency: CurrencyCode, month: String, startMinor: Int64, startAt: Date, endMinor: Int64, endAt: Date,
+        originalGapMinor: Int64, gapMinor: Int64, recordID: String? = nil
+    ) {
+        self.id = id
+        self.accountID = accountID
+        self.currency = currency
+        self.month = month
+        self.startMinor = startMinor
+        self.startAt = startAt
+        self.endMinor = endMinor
+        self.endAt = endAt
+        self.originalGapMinor = originalGapMinor
+        self.gapMinor = gapMinor
+        self.recordID = recordID
+    }
+}
+
+/// `active` 是还跟着算的：那笔流水被用户动过、账户不再有这个币种以后就不是了
+public enum BalanceCheckDAO {
+    private static let columns = """
+    id, account_id, currency, month, start_minor, start_at, end_minor, end_at, original_gap_minor, gap_minor, record_id
+    """
+
+    private static func map(_ row: SQLiteConnection.Row) -> BalanceCheck {
+        BalanceCheck(
+            id: row.string(0), accountID: row.string(1), currency: CurrencyCode(row.string(2)), month: row.string(3), startMinor: row.int(4),
+            startAt: row.date(5), endMinor: row.int(6), endAt: row.date(7), originalGapMinor: row.int(8), gapMinor: row.int(9),
+            recordID: row.optionalString(10)
+        )
+    }
+
+    public static func insert(_ db: SQLiteConnection, _ check: BalanceCheck) throws {
+        try db.run(
+            "INSERT INTO balance_checks (\(columns)) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                check.id, check.accountID, check.currency.rawValue, check.month, check.startMinor, check.startAt, check.endMinor, check.endAt,
+                check.originalGapMinor, check.gapMinor, check.recordID,
+            ]
+        )
+    }
+
+    /// 合成一笔的几次，早的在前
+    public static func active(_ db: SQLiteConnection, accountID: String, currency: CurrencyCode, month: String) throws -> [BalanceCheck] {
+        try db.query(
+            "SELECT \(columns) FROM balance_checks WHERE account_id = ? AND currency = ? AND month = ? AND active = 1 ORDER BY end_at, rowid",
+            [accountID, currency.rawValue, month], map
+        )
+    }
+
+    /// 动过那段时间里的流水、要重算的
+    public static func stale(_ db: SQLiteConnection) throws -> [BalanceCheck] {
+        try db.query("SELECT \(columns) FROM balance_checks WHERE active = 1 AND stale = 1 ORDER BY end_at, rowid", [], map)
+    }
+
+    public static func setGap(_ db: SQLiteConnection, id: String, _ minor: Int64) throws {
+        try db.run("UPDATE balance_checks SET gap_minor = ? WHERE id = ?", [minor, id])
+    }
+
+    /// 重算完了；`waiting` 是还算不出来的（外币没有汇率），下次再算
+    public static func clearStale(_ db: SQLiteConnection, waiting: Set<String>) throws {
+        try db.run("UPDATE balance_checks SET stale = 0 WHERE stale = 1", [])
+        for id in waiting { try db.run("UPDATE balance_checks SET stale = 1 WHERE id = ?", [id]) }
+    }
+
+    /// 那段时间里已入账的流水，不含起点那一刻、含终点。还跟着算的「没记上」不算在里面
+    public static func records(_ db: SQLiteConnection, in check: BalanceCheck) throws -> [LedgerRecord] {
+        try db.query(
+            """
+            SELECT \(RecordDAO.columns) FROM records r
+            WHERE r.account_id = ? AND r.status = 'posted' AND r.effective_at > ? AND r.effective_at <= ? \
+                AND r.id NOT IN (SELECT record_id FROM balance_checks WHERE active = 1 AND record_id IS NOT NULL)
+            """,
+            [check.accountID, check.startAt, check.endAt], RecordDAO.map
+        )
+    }
+
+    public static func setRecord(_ db: SQLiteConnection, _ ids: [String], _ recordID: String?) throws {
+        for id in ids { try db.run("UPDATE balance_checks SET record_id = ? WHERE id = ?", [recordID, id]) }
     }
 }
 
@@ -988,6 +1098,22 @@ public enum IngestDAO {
         )
     }
 
+    /// 校准余额的差额记成一笔时的来源，不写正文、不进接收日志
+    public static func insertBalanceGap(_ db: SQLiteConnection, id: String, at date: Date) throws {
+        try db.run(
+            """
+            INSERT INTO ingests (id, fingerprint, source, received_at, processed_at, classification, outcome, detail, parser_version) \
+            VALUES (?, ?, ?, ?, ?, ?, ?, '', 0)
+            """,
+            [id, "gap|" + id, SourceKind.balanceGap.rawValue, date, date, MessageClassification.transaction.rawValue, IngestOutcome.recorded.rawValue]
+        )
+    }
+
+    /// 差额抵掉了，那笔流水已经删掉：来源也不留
+    public static func delete(_ db: SQLiteConnection, id: String) throws {
+        try db.run("DELETE FROM ingests WHERE id = ?", [id])
+    }
+
     static let logColumns = "id, source, sender, subject, received_at, processed_at, classification, outcome, detail, raw_text, bound_account_id, raw_layout"
 
     static func mapLog(_ row: SQLiteConnection.Row) -> IngestLogEntry {
@@ -1000,12 +1126,12 @@ public enum IngestDAO {
     }
 
     public static func recent(_ db: SQLiteConnection, limit: Int) throws -> [IngestLogEntry] {
-        try db.query("SELECT \(logColumns) FROM ingests WHERE source NOT IN ('manual', 'import') ORDER BY processed_at DESC LIMIT ?", [limit], mapLog)
+        try db.query("SELECT \(logColumns) FROM ingests WHERE source NOT IN ('manual', 'import', 'balanceGap') ORDER BY processed_at DESC LIMIT ?", [limit], mapLog)
     }
 
     /// 收到过的全部通知，从早到晚（导出用）。手动记的、导入的一笔也有一条输入，但没有内容，不算
     public static func all(_ db: SQLiteConnection) throws -> [IngestLogEntry] {
-        try db.query("SELECT \(logColumns) FROM ingests WHERE source NOT IN ('manual', 'import') ORDER BY processed_at, id", [], mapLog)
+        try db.query("SELECT \(logColumns) FROM ingests WHERE source NOT IN ('manual', 'import', 'balanceGap') ORDER BY processed_at, id", [], mapLog)
     }
 
     public static func meta(_ db: SQLiteConnection, id: String) throws -> (source: SourceKind, sender: String?, receivedAt: Date?, processedAt: Date, rawText: String?)? {

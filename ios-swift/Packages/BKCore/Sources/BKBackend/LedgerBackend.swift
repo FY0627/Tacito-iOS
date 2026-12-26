@@ -47,6 +47,8 @@ public final class LedgerBackend: Sendable {
         self.calendar = calendar
         self.clock = clock
         self.newID = newID
+        // 不管流水从哪条路写进来，校准余额的差额都在提交前跟着算
+        database.setBeforeCommit { try BalanceGap(db: $0, calendar: calendar, newID: newID).refresh() }
     }
 
     public static func open(at url: URL, calendar: Calendar = .current) throws -> LedgerBackend {

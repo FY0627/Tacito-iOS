@@ -38,6 +38,46 @@ struct BalanceGap {
         return group
     }
 
+    /// 写事务提交前：那段时间里的流水动过的，差额重算，写回「没记上」。没动过的不算
+    func refresh() throws {
+        let stale = try BalanceCheckDAO.stale(db)
+        guard !stale.isEmpty else { return }
+        let charges = ChargeCalculator(db: db, calendar: calendar)
+        var waiting: Set<String> = []
+        var groups: Set<Group> = []
+        for check in stale {
+            guard let account = try AccountDAO.find(db, id: check.accountID), let gap = try currentGap(check, account: account, charges: charges) else {
+                waiting.insert(check.id)
+                continue
+            }
+            guard gap != check.gapMinor else { continue }
+            try BalanceCheckDAO.setGap(db, id: check.id, gap)
+            groups.insert(Group(accountID: check.accountID, currency: check.currency, month: check.month))
+        }
+        for group in groups { try sync(group) }
+        // 写「没记上」那笔也会标上；它不影响差额，一起清掉
+        try BalanceCheckDAO.clearStale(db, waiting: waiting)
+    }
+
+    /// 填的数减「上次校准的数加上中间的流水」，只在 0 和当初的差额之间。有外币没汇率时算不出来，是 nil
+    private func currentGap(_ check: BalanceCheck, account: Account, charges: ChargeCalculator) throws -> Int64? {
+        let currencies = account.currencies
+        var total = check.startMinor
+        for record in try BalanceCheckDAO.records(db, in: check) where record.chargedCurrency(in: currencies) == check.currency {
+            let amount: Int64
+            if record.currency == check.currency {
+                amount = record.amountMinor
+            } else if let value = try charges.charge(record, to: check.currency).amountMinor {
+                amount = value
+            } else {
+                return nil
+            }
+            total += record.direction == .inflow ? amount : -amount
+        }
+        let gap = check.endMinor - total
+        return check.originalGapMinor < 0 ? min(0, max(check.originalGapMinor, gap)) : max(0, min(check.originalGapMinor, gap))
+    }
+
     /// 这一组的差额加起来，写回那笔「没记上」：没有就新记，合计是 0 就删掉
     func sync(_ group: Group) throws {
         let checks = try BalanceCheckDAO.active(db, accountID: group.accountID, currency: group.currency, month: group.month)

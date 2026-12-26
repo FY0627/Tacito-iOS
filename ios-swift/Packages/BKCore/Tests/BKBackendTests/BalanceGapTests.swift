@@ -312,6 +312,273 @@ final class BalanceGapTests: XCTestCase {
         }
     }
 
+    // MARK: R02 差额跟着变
+
+    func testLateEntriesShrinkTheGap() async throws {
+        let ledger = try await makeLedger()
+        try await calibrate(ledger, 500_00)
+        func expect(_ gap: [Int64], expense: Int64, _ step: String) async throws {
+            let signed = try await signedGaps(ledger)
+            XCTAssertEqual(signed, gap, step)
+            let month = try await totals(ledger)
+            XCTAssertEqual(month.expense, expense, step)
+            XCTAssertEqual(month.income, 0, step)
+            let left = try await balance(ledger)
+            XCTAssertEqual(left, 500_00, step)
+        }
+        let fruit = try await spend(ledger, 12_00, at: day(12, 20))
+        try await expect([-23_00], expense: 100_00, "补记 12")
+        let dinner = try await spend(ledger, 30_00, at: day(12, 21))
+        try await expect([], expense: 107_00, "补记得比差额多：停在 0，不反过来记收入")
+        try await ledger.backend.deleteRecord(id: dinner)
+        try await expect([-23_00], expense: 100_00, "删掉 30")
+        try await ledger.backend.deleteRecord(id: fruit)
+        try await expect([-35_00], expense: 100_00, "回到当初的数")
+        let old = try await ledger.backend.records(limit: 10).first { $0.record.amountMinor == 65_00 }
+        try await ledger.backend.deleteRecord(id: try XCTUnwrap(old?.id))
+        try await expect([-35_00], expense: 35_00, "删旧账最多回到当初的数")
+        let after = try await gaps(ledger.backend)
+        let detail = try await ledger.backend.recordDetail(id: try XCTUnwrap(after.first?.id))
+        XCTAssertEqual(detail.evidence.count, 1)
+    }
+
+    func testMergedCorrectionsShrinkOnTheirOwn() async throws {
+        let ledger = try await makeLedger()
+        try await calibrate(ledger, 500_00)
+        try await spend(ledger, 20_00, at: day(12, 28, 9))
+        ledger.clock.now = day(12, 28)
+        try await calibrate(ledger, 470_00)
+        try await spend(ledger, 12_00, at: day(12, 20))
+        var signed = try await signedGaps(ledger)
+        XCTAssertEqual(signed, [-33_00])
+        let month = try await totals(ledger)
+        XCTAssertEqual(month.expense, 130_00)
+        // 第二段只差 10，补 50 也只抵 10；第一段的 23 不受影响
+        try await spend(ledger, 50_00, at: day(12, 27))
+        signed = try await signedGaps(ledger)
+        XCTAssertEqual(signed, [-23_00])
+        // 校准以后的新账不算
+        ledger.clock.now = day(12, 29)
+        try await spend(ledger, 5_00, at: day(12, 29))
+        signed = try await signedGaps(ledger)
+        XCTAssertEqual(signed, [-23_00])
+        let left = try await balance(ledger)
+        XCTAssertEqual(left, 465_00)
+    }
+
+    func testSurplusShrinksToo() async throws {
+        let ledger = try await makeLedger()
+        try await calibrate(ledger, 550_00)
+        _ = try await ledger.backend.addRecord(ManualEntry(type: .income, accountID: ledger.wallet.id, amountMinor: 6_00, currency: .cny, time: day(12, 20)))
+        let signed = try await signedGaps(ledger)
+        XCTAssertEqual(signed, [9_00])
+    }
+
+    /// 短信、截图、待处理里选账户、改时间、改账户、导入旧账：都走同一处
+    func testEveryPathShrinksTheGap() async throws {
+        let ledger = try await makeLedger()
+        let backend = ledger.backend
+        ledger.clock.now = day(12, 1)
+        let card = try await backend.addAccount(AccountDraft(
+            name: "", bankID: "cmb", bankName: "招商银行", last4: "0427", cardType: .debit, currency: .cny, paletteID: "ocean", openingBalanceMinor: 600_00
+        ))
+        ledger.clock.now = day(12, 26)
+        try await backend.updateAccount(id: card.id, edit(card, [.cny: 500_00]))
+        try await calibrate(ledger, 435_00)
+        func gap(_ account: Account) async throws -> Int64 {
+            try await gaps(backend).filter { $0.record.accountID == account.id }.reduce(0) { $0 + ($1.record.direction == .outflow ? $1.record.amountMinor : -$1.record.amountMinor) }
+        }
+        var left = try await gap(card)
+        XCTAssertEqual(left, 100_00)
+
+        // 短信：收到的时间在校准以前
+        _ = try await backend.ingest(IngestRequest(
+            text: "【招商银行】您尾号0427的储蓄卡于12月20日12:10在测试面馆消费人民币11.00元。", source: .sms, receivedAt: day(12, 20, 12, 10)
+        ))
+        left = try await gap(card)
+        XCTAssertEqual(left, 89_00, "短信")
+
+        // 截图：页面上写了交易时间，按它算
+        left = try await gap(ledger.wallet)
+        XCTAssertEqual(left, 100_00)
+        let shot = try await backend.ingestScreenshot(
+            text: """
+            15:02
+            <
+            测试小店
+            -13.00
+            当前状态  支付成功
+            支付时间  2026年12月21日 14:30:45
+            商品  测试小店消费
+            支付方式  零钱
+            交易单号  4200000000202612210000000001
+            """, capturedAt: day(12, 26, 13)
+        )
+        XCTAssertNotNil(shot.items.first?.recordID)
+        left = try await gap(ledger.wallet)
+        XCTAssertEqual(left, 87_00, "截图")
+
+        // 待处理里选账户：短信没写是哪张卡
+        _ = try await backend.addAccount(AccountDraft(
+            name: "", bankID: "cmb", bankName: "招商银行", last4: "5566", cardType: .debit, currency: .cny, paletteID: "ocean"
+        ))
+        _ = try await backend.ingest(IngestRequest(text: "【招商银行】您的储蓄卡于12月20日13:10在测试书店消费人民币3.00元。", source: .sms, receivedAt: day(12, 20, 13, 10)))
+        left = try await gap(card)
+        XCTAssertEqual(left, 89_00)
+        let pending = try await backend.openPendingItems()
+        XCTAssertEqual(pending.count, 1)
+        try await backend.confirmPending(id: try XCTUnwrap(pending.first?.id), accountID: card.id)
+        left = try await gap(card)
+        XCTAssertEqual(left, 86_00, "待处理里选账户")
+
+        // 新账改到校准以前
+        ledger.clock.now = day(12, 27)
+        let late = try await spend(ledger, 7_00, at: day(12, 27))
+        left = try await gap(ledger.wallet)
+        XCTAssertEqual(left, 87_00, "校准以后的新账不影响")
+        try await backend.updateRecord(id: late, RecordEdit(
+            accountID: ledger.wallet.id, amountMinor: 7_00, currency: .cny, direction: .outflow, kind: .purchase, counterparty: nil,
+            time: day(12, 20), note: ""
+        ))
+        left = try await gap(ledger.wallet)
+        XCTAssertEqual(left, 80_00, "改时间")
+
+        // 从银行卡改到微信：银行卡那边长回去，微信这边减
+        let moved = try await spend(ledger, 9_00, at: day(12, 22), account: card)
+        left = try await gap(card)
+        XCTAssertEqual(left, 77_00)
+        try await backend.updateRecord(id: moved, RecordEdit(
+            accountID: ledger.wallet.id, amountMinor: 9_00, currency: .cny, direction: .outflow, kind: .purchase, counterparty: nil, time: nil, note: ""
+        ))
+        left = try await gap(card)
+        XCTAssertEqual(left, 86_00, "改账户：原来的")
+        left = try await gap(ledger.wallet)
+        XCTAssertEqual(left, 71_00, "改账户：新的")
+
+        // 导入旧账
+        _ = try await backend.importOtherApp(ForeignLedger(app: .qianji, entries: [ForeignEntry(
+            originalID: "x1", kind: .expense, time: day(12, 23), amountMinor: 4_00, currency: .cny, account: "微信支付"
+        )]), currency: .cny)
+        left = try await gap(ledger.wallet)
+        XCTAssertEqual(left, 67_00, "导入旧账")
+        let shown = try await balance(ledger)
+        XCTAssertEqual(shown, 435_00, "余额一直是校准的数")
+    }
+
+    func testTouchedGapStaysAsTheUserLeftIt() async throws {
+        func changed(_ name: String, _ change: (Ledger, RecordRow) async throws -> Void) async throws {
+            let ledger = try await makeLedger()
+            try await calibrate(ledger, 500_00)
+            let first = try await gaps(ledger.backend).first
+            let row = try XCTUnwrap(first)
+            try await change(ledger, row)
+            let before = try? await ledger.backend.recordDetail(id: row.id).row.record
+            try await spend(ledger, 12_00, at: day(12, 20))
+            let after = try? await ledger.backend.recordDetail(id: row.id).row.record
+            XCTAssertEqual(after, before, name)
+            // 之后的修正另起一笔，不把原来的带回来
+            ledger.clock.now = day(12, 27)
+            let shown = try await balance(ledger)
+            try await calibrate(ledger, try XCTUnwrap(shown) - 10_00)
+            let fresh = try await gaps(ledger.backend).filter { $0.id != row.id }
+            XCTAssertEqual(fresh.map(\.record.amountMinor), [10_00], name)
+        }
+        func editing(_ row: RecordRow, amount: Int64? = nil, time: Date? = nil, note: String = "") -> RecordEdit {
+            RecordEdit(
+                accountID: row.record.accountID, amountMinor: amount ?? row.record.amountMinor, currency: .cny, direction: row.record.direction, kind: row.record.kind,
+                counterparty: nil, time: time, note: note, categoryID: row.record.categoryID, keepsCategory: true
+            )
+        }
+        try await changed("改分类") { ledger, row in
+            let food = try await ledger.backend.categories().first { $0.name == "饮食" }
+            try await ledger.backend.setCategory(recordID: row.id, categoryID: try XCTUnwrap(food?.id))
+        }
+        try await changed("改金额") { ledger, row in try await ledger.backend.updateRecord(id: row.id, editing(row, amount: 40_00)) }
+        try await changed("改时间") { ledger, row in try await ledger.backend.updateRecord(id: row.id, editing(row, time: self.day(12, 19))) }
+        try await changed("删掉") { ledger, row in
+            try await ledger.backend.deleteRecord(id: row.id)
+            let left = try await self.balance(ledger)
+            XCTAssertEqual(left, 500_00)
+            let month = try await self.totals(ledger)
+            XCTAssertEqual(month.expense, 65_00)
+        }
+        try await changed("合成转帐") { ledger, row in
+            let cash = try await ledger.backend.addAccount(.pocket(name: "现金", type: .cash, currency: .cny, paletteID: "sunset"))
+            let ids = try await ledger.backend.addRecord(ManualEntry(type: .income, accountID: cash.id, amountMinor: 35_00, currency: .cny, time: self.day(12, 26)))
+            try await ledger.backend.mergeTransfer(recordID: row.id, with: try XCTUnwrap(ids.first))
+        }
+        try await changed("合成一单") { ledger, row in
+            let other = try await self.spend(ledger, 8_00, at: self.day(12, 26, 11))
+            try await ledger.backend.mergeOrder(recordIDs: [row.id, other])
+        }
+        try await changed("关联了退款") { ledger, row in
+            let ids = try await ledger.backend.addRecord(ManualEntry(
+                type: .expense, accountID: ledger.wallet.id, amountMinor: 2_00, currency: .cny, isRefund: true, time: self.day(12, 26, 13)
+            ))
+            try await ledger.backend.linkRefunds([try XCTUnwrap(ids.first)], to: row.id)
+        }
+
+        // 只改备注：照样减
+        let ledger = try await makeLedger()
+        try await calibrate(ledger, 500_00)
+        let first = try await gaps(ledger.backend).first
+        let row = try XCTUnwrap(first)
+        try await ledger.backend.updateNote(recordID: row.id, note: "想不起来")
+        try await ledger.backend.updateRecord(id: row.id, editing(row, note: "真想不起来"))
+        try await spend(ledger, 12_00, at: day(12, 20))
+        let after = try await gaps(ledger.backend).first
+        XCTAssertEqual(after?.record.amountMinor, 23_00)
+        XCTAssertEqual(after?.record.note, "真想不起来")
+    }
+
+    /// 时间段里有外币没汇率：先不动，有了汇率再算
+    func testWaitsForTheExchangeRate() async throws {
+        let ledger = try await makeLedger()
+        try await calibrate(ledger, 500_00)
+        try await spend(ledger, 1_00, at: day(12, 20), currency: .usd)
+        var signed = try await signedGaps(ledger)
+        XCTAssertEqual(signed, [-35_00])
+        try await spend(ledger, 5_00, at: day(12, 21))
+        signed = try await signedGaps(ledger)
+        XCTAssertEqual(signed, [-35_00], "还有一笔算不出来")
+        try await ledger.backend.saveExchangeRates(ExchangeRates(base: .usd, rates: ["USD": 1, "CNY": 7], updatedAt: day(12, 20), fetchedAt: day(12, 20)))
+        signed = try await signedGaps(ledger)
+        XCTAssertEqual(signed, [-23_00], "7 + 5")
+    }
+
+    func testDroppedCurrencyStopsFollowing() async throws {
+        let ledger = try await makeLedger()
+        ledger.clock.now = day(12, 2)
+        let card = try await ledger.backend.addAccount(AccountDraft(
+            name: "", bankID: "hangseng", bankName: "恒生银行", last4: "0618", cardType: .debit, currency: .hkd, paletteID: "forest",
+            openingBalanceMinor: 800_00, extraCurrencies: [.usd], extraOpeningBalances: [.usd: 90_00]
+        ))
+        ledger.clock.now = day(12, 26)
+        try await ledger.backend.updateAccount(id: card.id, edit(card, [.usd: 70_00]))
+        try await ledger.backend.updateAccount(id: card.id, edit(card, [:], extras: []))
+        try await spend(ledger, 5_00, at: day(12, 20), account: card, currency: .usd)
+        let signed = try await signedGaps(ledger)
+        XCTAssertEqual(signed, [-20_00])
+    }
+
+    /// 重算和那笔流水在同一个事务里：写入失败时账本整个回到原来
+    func testFailedWriteLeavesTheLedgerUntouched() async throws {
+        let ledger = try await makeLedger()
+        try await calibrate(ledger, 500_00)
+        struct Boom: Error {}
+        do {
+            try await ledger.backend.database.write { db in
+                try db.run("UPDATE records SET amount_minor = 5000 WHERE amount_minor = 6500")
+                throw Boom()
+            }
+            XCTFail("应该失败")
+        } catch is Boom {}
+        let signed = try await signedGaps(ledger)
+        XCTAssertEqual(signed, [-35_00])
+        let month = try await totals(ledger)
+        XCTAssertEqual(month.expense, 100_00)
+    }
+
     // MARK: 备份
 
     func archive(_ backend: LedgerBackend) async throws -> Data {
@@ -336,6 +603,9 @@ final class BalanceGapTests: XCTestCase {
             try await calibrate(restored, 490_00)
             signed = try await signedGaps(restored)
             XCTAssertEqual(signed, [-45_00], "\(mode)")
+            try await spend(restored, 12_00, at: day(12, 20))
+            signed = try await signedGaps(restored)
+            XCTAssertEqual(signed, [-33_00], "\(mode)：还会自动减")
         }
     }
 

@@ -121,6 +121,11 @@ public enum AccountDAO {
             "DELETE FROM opening_balances WHERE account_id = ? AND currency NOT IN (\(placeholders))",
             ([id] + kept.map(\.rawValue)) as [SQLBindable]
         )
+        // 不再有这个币种：以前校准的差额停在现在的数，不再跟着流水变
+        try db.run(
+            "UPDATE balance_checks SET active = 0 WHERE account_id = ? AND currency NOT IN (\(placeholders))",
+            ([id] + kept.map(\.rawValue)) as [SQLBindable]
+        )
     }
 
     public static func setArchived(_ db: SQLiteConnection, id: String, archived: Bool) throws {
@@ -991,6 +996,33 @@ public enum BalanceCheckDAO {
         try db.query(
             "SELECT \(columns) FROM balance_checks WHERE account_id = ? AND currency = ? AND month = ? AND active = 1 ORDER BY end_at, rowid",
             [accountID, currency.rawValue, month], map
+        )
+    }
+
+    /// 动过那段时间里的流水、要重算的
+    public static func stale(_ db: SQLiteConnection) throws -> [BalanceCheck] {
+        try db.query("SELECT \(columns) FROM balance_checks WHERE active = 1 AND stale = 1 ORDER BY end_at, rowid", [], map)
+    }
+
+    public static func setGap(_ db: SQLiteConnection, id: String, _ minor: Int64) throws {
+        try db.run("UPDATE balance_checks SET gap_minor = ? WHERE id = ?", [minor, id])
+    }
+
+    /// 重算完了；`waiting` 是还算不出来的（外币没有汇率），下次再算
+    public static func clearStale(_ db: SQLiteConnection, waiting: Set<String>) throws {
+        try db.run("UPDATE balance_checks SET stale = 0 WHERE stale = 1", [])
+        for id in waiting { try db.run("UPDATE balance_checks SET stale = 1 WHERE id = ?", [id]) }
+    }
+
+    /// 那段时间里已入账的流水，不含起点那一刻、含终点。还跟着算的「没记上」不算在里面
+    public static func records(_ db: SQLiteConnection, in check: BalanceCheck) throws -> [LedgerRecord] {
+        try db.query(
+            """
+            SELECT \(RecordDAO.columns) FROM records r
+            WHERE r.account_id = ? AND r.status = 'posted' AND r.effective_at > ? AND r.effective_at <= ? \
+                AND r.id NOT IN (SELECT record_id FROM balance_checks WHERE active = 1 AND record_id IS NOT NULL)
+            """,
+            [check.accountID, check.startAt, check.endAt], RecordDAO.map
         )
     }
 

@@ -2,13 +2,13 @@
 
 ## 先后顺序（2026-12-26 核对）
 
-按课程第 7 课排：先看要等谁、改哪些文件，再定 P0、P1。P0 是做完能让别的事开工的。最近发出去的是构建 411（12-22，`testflight/411`，`0c62d7d`），含补回流水（PR #10）和仅余额账户（PR #13）。利息截图（[PR #14](https://github.com/FY0627/Tacito-iOS/pull/14)）和微信充值配对（[PR #15](https://github.com/FY0627/Tacito-iOS/pull/15)）12-26 已合并，还没发。做完一件或计划改了依赖，回来改这张表。
+按课程第 7 课排：先看要等谁、改哪些文件，再定 P0、P1。P0 是做完能让别的事开工的。最近发出去的是构建 411（12-22，`testflight/411`，`0c62d7d`），含补回流水（PR #10）和仅余额账户（PR #13）。利息截图（[PR #14](https://github.com/FY0627/Tacito-iOS/pull/14)）、微信充值配对（[PR #15](https://github.com/FY0627/Tacito-iOS/pull/15)）和微信退款（[PR #16](https://github.com/FY0627/Tacito-iOS/pull/16)）12-26 已合并，还没发。做完一件或计划改了依赖，回来改这张表。
 
 **可以同时做**（一件一个对话，各用自己的分支和 worktree）
 
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
-| P0 | 微信账单详情的「已退款¥xx」记成一笔退款，关联到原付款（用户 12-26） | `ScreenshotParser.swift`、`IngestEngine.swift` | 不用等，PR #15 已合并。分支 `fix/2026-12-26-wechat-refund-screenshot` 已有对话在做，不另开。下一次发版等它。 |
+| P1 | 漏记账：[balance-gap R01–R03](../plans/2026-12-26-balance-gap.md) 填现在的余额，差额记成「没记上」，补记自动减 | `Migrations.swift`、`DAO.swift`、`LedgerBackend.swift`、`CardInfoView.swift` | 已确认（用户 12-26）。不用再等，微信退款 PR #16 已合并。 |
 | P1 | 真机复核：利息收入 U1–U4、旧账熟店 P1–P6、摘要卡片 Q1–Q4 的真机部分、关于页 I4、补回流水 K11–K14、仅余额账户 K15–K17 | [真机清单](../guides/ios-swift-device-checklist.md) | 用户自己测，手机要装构建 411（K11–K17 在 401 上没有）。手机只有一台，一项一项来。 |
 | P1 | 补构建 411 的收尾：更新日志加一节、K11–K17 标构建号；官网更新日志也没有 411，用户说了再改 | [CHANGELOG](../../CHANGELOG.md)、[真机清单](../guides/ios-swift-device-checklist.md)、工作区的 `website/assets/changelog.js` | 不用等。官网只在 Windows 上改。 |
 | P2 | 核对翻译表剩下的 17 处提示（见下面「翻译表」） | `Localization/translations.py`、`Bookkeeping/Localizable.xcstrings` | 不用等。 |
@@ -17,9 +17,8 @@
 
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
-| P1 | 发下一个 TestFlight 构建，含 PR #14、#15 和微信退款 | [CHANGELOG](../../CHANGELOG.md)、[真机清单](../guides/ios-swift-device-checklist.md) | 等微信退款合并，再由用户决定发布时间。 |
-| P1 | 漏记账：[balance-gap R01–R03](../plans/2026-12-26-balance-gap.md) 填现在的余额，差额记成「没记上」，补记自动减 | `Migrations.swift`、`DAO.swift`、`LedgerBackend.swift`、`CardInfoView.swift` | 已确认（用户 12-26）。等微信退款 PR #16 合并（都改 `DAO.swift`、`LedgerBackend.swift`）。 |
-| P1 | 微信充值、提现配对真机验收 V1–V2 | [真机清单 V](../guides/ios-swift-device-checklist.md) | 等装上含 PR #15 的构建，411 不含。 |
+| P1 | 发下一个 TestFlight 构建，含 PR #14、#15、#16 | [CHANGELOG](../../CHANGELOG.md)、[真机清单](../guides/ios-swift-device-checklist.md) | 代码都已合并，等用户决定发布时间。 |
+| P1 | 微信充值、提现配对 V1–V2 和微信退款 W1–W3 真机验收 | [真机清单 V、W](../guides/ios-swift-device-checklist.md) | 等装上含 PR #15、#16 的构建，411 不含。 |
 | 暂缓 | [无岛机型取消实时活动提醒](../decisions/0024-ios-swift-dynamic-island-category-picker.md#无岛机型取消实时活动提醒2026-12-22) | `CategorySnippetView.swift`、`IngestNotifier.swift`、`LiveCategoryActivity.swift` | 12-22 用户只要求记录，暂不改代码。实施前确认已选实时活动的旧设置如何迁移。 |
 
 **其他已确认、等待开发的任务**

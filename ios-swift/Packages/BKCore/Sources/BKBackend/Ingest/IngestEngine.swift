@@ -661,6 +661,10 @@ struct IngestEngine {
             // 同一来源、内容不同但特征一致：可能是两笔真实交易，交给用户判断
             return .pending(.possibleDuplicate, candidates: [account.id], duplicateOf: existingID)
         }
+        if duplicateCheck, account.isCard, record.isInterestScreenshot, record.transactionTime?.hasDate == true,
+           let outcome = try matchInterestScreenshots(record, meta: meta) {
+            return outcome
+        }
         if duplicateCheck, let twin = try screenshotTwin(of: record, accounts: accounts, assumedAccount: assumedAccount) {
             return try mergeScreenshot(record, into: twin, meta: meta, assumedAccount: assumedAccount)
         }
@@ -727,7 +731,7 @@ struct IngestEngine {
         }
 
         // 截图上写了交易时间：按它排在那一天，不按截图的时间
-        let receivedAt = meta.source == .screenshot ? (date(of: draft.transactionTime) ?? meta.receivedAt) : meta.receivedAt
+        let receivedAt = meta.source == .screenshot ? (screenshotDate(draft.transactionTime) ?? meta.receivedAt) : meta.receivedAt
         var record = LedgerRecord(
             id: newID(), accountID: account.id, amountMinor: amountMinor, currency: currency, direction: direction,
             kind: draft.kind, status: draft.status, counterparty: draft.counterparty, transactionTime: draft.transactionTime,
@@ -1190,6 +1194,14 @@ struct IngestEngine {
 
     // MARK: 截图（ADR 0021）
 
+    /// 日期精确到天时仅用当天起点排流水、比较校准时间。交易时间本身不补时分。
+    private func screenshotDate(_ clock: WallClock?) -> Date? {
+        if let clock, !clock.hasTime, let year = clock.year, let month = clock.month, let day = clock.day {
+            return calendar.date(from: DateComponents(year: year, month: month, day: day))
+        }
+        return date(of: clock)
+    }
+
     struct ScreenshotRoute {
         /// 定下来的账户；nil 时按卡号尾号、钱包照常匹配
         var account: Account?
@@ -1275,10 +1287,34 @@ struct IngestEngine {
         return true
     }
 
+    /// 银行逐笔结息：只有一边缺时分时，找同一天唯一的另一张截图。累计收益没有交易日期，不参与。
+    private func matchInterestScreenshots(_ record: LedgerRecord, meta: IngestMeta) throws -> CommitOutcome? {
+        guard let time = record.transactionTime, let day = calendar.dateInterval(of: .day, for: record.effectiveAt) else { return nil }
+        let matches = try RecordDAO.candidates(
+            db, amountMinor: record.amountMinor, currency: record.currency, direction: record.direction,
+            effectiveFrom: day.start, effectiveTo: day.end, excludingIngest: record.ingestID
+        ).filter { other in
+            guard other.isInterestScreenshot, other.accountID == record.accountID, other.status == record.status,
+                  let otherTime = other.transactionTime, otherTime.hasDate,
+                  time.year == otherTime.year, time.month == otherTime.month, time.day == otherTime.day,
+                  !time.hasTime || !otherTime.hasTime,
+                  !Self.differentParties(record.counterparty, other.counterparty) else { return false }
+            if let a = record.bankReference, let b = other.bankReference, a != b { return false }
+            return true
+        }
+        guard let twin = matches.first else { return nil }
+        guard matches.count == 1, time.hasTime || twin.transactionTime?.hasTime == true else {
+            return .pending(.possibleDuplicate, candidates: [record.accountID], duplicateOf: matches.count == 1 ? twin.id : nil)
+        }
+        return try mergeScreenshot(record, into: twin, meta: meta, assumedAccount: false)
+    }
+
     /// 截图和银行通知（或者同一笔的另一张截图）是不是同一笔：金额、币种、方向、状态一样，时间对得上，在同一个账户；
     /// 或者一边是没写用什么付的截图（记到了猜的钱包），另一边是卡，只算付款、退款：收到钱的截图钱只在钱包里。只有一笔对得上才算；几笔都像时照常处理。
     /// 手动记的不在这里合并，照常问是不是同一笔
     func screenshotTwin(of record: LedgerRecord, accounts: [Account], assumedAccount: Bool) throws -> LedgerRecord? {
+        // 日期的排序起点不能当作零点附近付款的时间证据。
+        if record.isInterestScreenshot, record.transactionTime?.hasTime == false { return nil }
         let window: TimeInterval = 10 * 60
         let candidates = try RecordDAO.candidates(
             db, amountMinor: record.amountMinor, currency: record.currency, direction: record.direction,
@@ -1442,10 +1478,17 @@ struct IngestEngine {
         } else if twin.accountID != record.accountID {
             updated.accountID = record.accountID
         }
-        if updated != twin { try RecordDAO.update(db, updated) }
+        if twin.isInterestScreenshot, record.isInterestScreenshot {
+            updated.bankReference = twin.bankReference ?? record.bankReference
+            try save(updated, over: twin, dedupeKey: dedupeKey(updated))
+        } else if updated != twin {
+            try RecordDAO.update(db, updated)
+            if updated.counterparty != twin.counterparty, updated.categoryID == nil {
+                current.category = try Categorizer(db: db, calendar: calendar).categorize(recordID: twin.id)
+            }
+        }
         try RecordDAO.addEvidence(db, recordID: twin.id, ingestID: meta.ingestID, source: meta.source, at: now)
         try AccountDAO.noteSuccess(db, id: updated.accountID, at: now, source: meta.source)
-        if updated.counterparty != twin.counterparty, updated.categoryID == nil { current.category = try Categorizer(db: db, calendar: calendar).categorize(recordID: twin.id) }
         return .merged(twin.id)
     }
 }

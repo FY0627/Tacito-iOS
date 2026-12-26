@@ -151,6 +151,113 @@ final class ScreenPageTests: XCTestCase {
         XCTAssertEqual(stored[8]["height"] as? Double, 0.0512)
     }
 
+    private var interestNotice: [ScreenTextLine] {
+        [
+            line("服务号通知", y: 0.09), line("11:48", y: 0.13), line("招商银行", y: 0.17),
+            line("交易提醒", y: 0.24),
+            line("交易时间", y: 0.30, w: 0.2), line("2026年10月14日", x: 0.38, y: 0.30),
+            line("交易类型", y: 0.34, w: 0.2), line("利息存入（尾号 1234）", x: 0.38, y: 0.34),
+            line("交易金额", y: 0.38, w: 0.2), line("0.17", x: 0.38, y: 0.38),
+            line("交易说明", y: 0.42, w: 0.2), line("查看结息明细", x: 0.38, y: 0.42),
+        ]
+    }
+
+    private func interestDetail(_ time: String) -> String {
+        """
+        明细详情
+        利息存入
+        ¥0.17
+        交易账户  招商银行 9999***1234
+        交易时间  2026-10-14 \(time)
+        记账日  2026-10-14
+        账户余额  ¥321.17
+        """
+    }
+
+    private func interestLedger(openedOn day: Int) async throws -> (LedgerBackend, Account) {
+        let opened = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 10, day: day, hour: 12)))
+        let clock = ScreenshotSampleTests.Clock()
+        clock.now = opened
+        let backend = LedgerBackend(database: try Database.inMemory(), calendar: calendar, clock: { clock.now })
+        let card = try await backend.addAccount(AccountDraft(
+            name: "", bankID: "cmb", bankName: "招商银行", last4: "1234", cardType: .debit,
+            currency: .cny, paletteID: "ocean", openingBalanceMinor: 32100
+        ))
+        clock.now = start
+        return (backend, card)
+    }
+
+    func testInterestNoticeAndDetailInEitherOrderAcrossOpeningBalance() async throws {
+        for opened in [13, 15] {
+            for noticeFirst in [true, false] {
+                let (backend, card) = try await interestLedger(openedOn: opened)
+                for first in [true, false] {
+                    let notice = first == noticeFirst
+                    let result = notice
+                        ? try await backend.ingestScreenshot(lines: interestNotice, capturedAt: start)
+                        : try await backend.ingestScreenshot(text: interestDetail("03:15:23"), capturedAt: start)
+                    XCTAssertEqual(first ? result.recordedCount : result.mergedCount, 1, result.summary)
+                    let rows = try await backend.records()
+                    XCTAssertEqual(rows.count, 1)
+                    let record = try XCTUnwrap(rows.first?.record)
+                    XCTAssertEqual(record.kind, .interestIncome)
+                    XCTAssertEqual(record.transactionTime?.sortKey, first && notice ? "2026-10-14" : "2026-10-14T03:15:23")
+                    XCTAssertEqual(calendar.component(.day, from: record.effectiveAt), 14)
+                    let balances = try await backend.balanceSummaries()
+                    XCTAssertEqual(balances[card.id]?.primary?.ledgerDerivedMinor, opened == 13 ? 32117 : 32100)
+                    let detail = try await backend.recordDetail(id: record.id)
+                    XCTAssertEqual(detail.evidence.count, first ? 1 : 2)
+                }
+                let again = try await backend.ingestScreenshot(text: interestDetail("03:15:23"), capturedAt: start)
+                XCTAssertEqual(again.mergedCount, 1)
+            }
+        }
+    }
+
+    func testInterestNoticeUsesTailAndDoesNotGuessBetweenEqualCredits() async throws {
+        let (backend, card) = try await interestLedger(openedOn: 13)
+        _ = try await backend.addAccount(AccountDraft(
+            name: "", bankID: "cmb", bankName: "招商银行", last4: "5678", cardType: .debit, currency: .cny, paletteID: "ocean"
+        ))
+        for time in ["03:15:23", "16:45:39"] {
+            _ = try await backend.ingestScreenshot(text: interestDetail(time), capturedAt: start)
+        }
+        let notice = try await backend.ingestScreenshot(lines: interestNotice, capturedAt: start)
+        XCTAssertEqual(notice.mergedCount, 0)
+        XCTAssertEqual(notice.pendingCount, 1)
+        let rows = try await backend.records()
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(rows.filter { $0.record.transactionTime?.hasTime == true }.count, 2)
+        let reading = ScreenshotParser.parse(ScreenLayout.text(interestNotice), lines: interestNotice, referenceDate: start, calendar: calendar)
+        XCTAssertEqual(reading.message.events.first?.draft.cardTail, card.last4)
+    }
+
+    func testInterestDateOnlyNeverBorrowsAnotherDayOrConflictingReference() async throws {
+        for detail in [
+            interestDetail("23:59:20").replacingOccurrences(of: "10-14", with: "10-13"),
+            interestDetail("03:15:23") + "\n交易编号  REF100001",
+        ] {
+            let (backend, _) = try await interestLedger(openedOn: 13)
+            _ = try await backend.ingestScreenshot(text: detail, capturedAt: start)
+            let text = ScreenLayout.text(interestNotice) + "\n交易编号  REF100002"
+            let notice = try await backend.ingestScreenshot(text: text, capturedAt: start)
+            XCTAssertEqual(notice.recordedCount, 1, notice.summary)
+            let rows = try await backend.records()
+            XCTAssertEqual(rows.count, 2)
+            XCTAssertTrue(rows.contains { $0.record.transactionTime?.sortKey == "2026-10-14" })
+        }
+    }
+
+    func testInterestNoticeRejectsInvalidDateAndUnrelatedDates() throws {
+        for value in ["2026年2月30日", "未提供"] {
+            let text = ScreenLayout.text(interestNotice).replacingOccurrences(of: "2026年10月14日", with: value)
+                + "\n提醒日期  2026年10月15日"
+            let reading = ScreenshotParser.parse(text, referenceDate: start, calendar: calendar)
+            let draft = try XCTUnwrap(reading.message.events.first?.draft)
+            XCTAssertNil(draft.transactionTime)
+        }
+    }
+
     /// 快捷指令交的字没有位置：不存，照常按文字读
     func testTextOnlyScreenshotHasNoLayout() async throws {
         let backend = LedgerBackend(database: try Database.inMemory(), calendar: calendar, clock: { [start] in start })

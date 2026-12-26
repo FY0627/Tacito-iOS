@@ -306,7 +306,7 @@ struct RecordDetailView: View {
                     LabeledContent("手续费", value: Fmt.money(fee, r.currency))
                 }
                 editable {
-                    LabeledContent("时间", value: Fmt.dateTime(r.effectiveAt))
+                    LabeledContent("时间", value: Fmt.recordDateTime(r))
                 }
                 if let counterparty = r.counterparty {
                     editable {

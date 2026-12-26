@@ -18,7 +18,7 @@
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
 | P1 | 发下一个 TestFlight 构建，含 PR #14、#15 和微信退款 | [CHANGELOG](../../CHANGELOG.md)、[真机清单](../guides/ios-swift-device-checklist.md) | 等微信退款合并，再由用户决定发布时间。 |
-| P1 | 漏记账：[balance-gap R01–R03](../plans/2026-12-26-balance-gap.md) 填现在的余额，差额记成「没记上」，补记自动减 | `Migrations.swift`、`DAO.swift`、`LedgerBackend.swift`、`WalletController.swift` | 等用户确认，再等微信退款 PR #16 合并（都改 `DAO.swift`、`LedgerBackend.swift`）。 |
+| P1 | 漏记账：[balance-gap R01–R03](../plans/2026-12-26-balance-gap.md) 填现在的余额，差额记成「没记上」，补记自动减 | `Migrations.swift`、`DAO.swift`、`LedgerBackend.swift`、`CardInfoView.swift` | 等用户确认，再等微信退款 PR #16 合并（都改 `DAO.swift`、`LedgerBackend.swift`）。 |
 | P1 | 微信充值、提现配对真机验收 V1–V2 | [真机清单 V](../guides/ios-swift-device-checklist.md) | 等装上含 PR #15 的构建，411 不含。 |
 | 暂缓 | [无岛机型取消实时活动提醒](../decisions/0024-ios-swift-dynamic-island-category-picker.md#无岛机型取消实时活动提醒2026-12-22) | `CategorySnippetView.swift`、`IngestNotifier.swift`、`LiveCategoryActivity.swift` | 12-22 用户只要求记录，暂不改代码。实施前确认已选实时活动的旧设置如何迁移。 |
 

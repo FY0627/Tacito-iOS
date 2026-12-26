@@ -62,7 +62,8 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 
   CHANGELOG 和 STATUS 放在同一个提交里推。
 - **新增、移动或删除模块 / 文档 / 决策后**，同步更新 [docs/INDEX.md](docs/INDEX.md)。
-- **每次推到 `ios-swift`、`plan/` 或 `fix/` 分支**，都在 [docs/progress/STATUS.md](docs/progress/STATUS.md) 顶上加一条，跟改动放在同一个提交里：做了什么、哪几个提交、没验证什么、下一步。改文字、修一个小 bug 这类小改动，写一行做了什么就够。分支上的条目跟着 PR 一起合进去，合并时两边的条目都留，新的在上。
+- **每次推到 `ios-swift`**，都在 [docs/progress/STATUS.md](docs/progress/STATUS.md) 顶上加一条，跟改动放在同一个提交里：做了什么、哪几个提交、没验证什么、下一步。改文字、修一个小 bug 这类小改动，写一行做了什么就够。
+- **`plan/`、`fix/` 分支上不改 `STATUS.md`、`TODO.md`**（用户 12-26 定）：这两份几个对话都在改，放在分支上，别的对话一推就冲突，又要重新打包（PR #16 那天连着冲突了几次）。分支上的进度写在 PR 正文里，合并以后再补到 `ios-swift`（见「提交和推送」的「收尾」）。
 - **排先后**（课程第 7 课，用户 12-21 定）：没做的事的顺序写在 [docs/progress/TODO.md](docs/progress/TODO.md) 顶上的「先后顺序」，分「可以同时做」「要等别的做完」两张表，每件写优先级（P0 是做完能让别的事开工的）、主要改的文件、要等什么。改同一个文件的、都要用手机的，不能同时做。
   - 用户问还有什么没做、下一步做什么：先读这张表，照它回答，先说可以同时做的，再说要等谁做完的。表跟 STATUS、计划对不上（做完了、计划改了依赖），先说哪里对不上，改表、提交推送，再回答。
   - 用户一次说好几件事：先不动手，每件写出优先级、要等谁、改哪些文件、能不能同时做，在对话里列出来，问用户顺序对不对、先做哪件。用户认了再写进「先后顺序」。只说一件小事（改文字、修一个 bug）的照常直接做。
@@ -81,15 +82,15 @@ AI 编程助手的入口文件。Claude Code 通过 `CLAUDE.md` 引用本文件�
 - **`ios-swift` 只放检查过的东西**（课程第七课；用户 12-19 定，工作区 W8）。只改了文档（`.md`、`docs/` 下的文件）的，直接提交到 `ios-swift`、推上去，不问。改了代码、测试、CI、工程文件的，在自己的分支上做：
   - **分支**：确认过的计划用 `plan/<计划文件名去掉 .md>`（比如新计划 `2026-12-20-daily-reminder.md` 用 `plan/2026-12-20-daily-reminder`，12-19 以前的旧计划 `import-balance.md` 用 `plan/import-balance`），一份计划的几条 R 在同一条分支上按顺序做，做完一条检查一条、提交一次。不用写计划的小改动（改文字、修一个 bug、调一个界面细节）用 `fix/YYYY-MM-DD-<英文短名>`。都从 `origin/ios-swift` 拉。
   - **在 worktree 里做**：Claude App 在 `app/` 里开对话、选 worktree，再把它的分支改成上面的名字（`git branch -m`）；在主文件夹里开的对话，用 `git worktree add .claude/worktrees/<短名> -b <分支> origin/ios-swift` 建一个，在里面做。主文件夹留在 `ios-swift` 上，只看资料、改文档。
-  - **只做这一件**：只动这件事要改的文件；顺手发现的问题记进 [docs/progress/TODO.md](docs/progress/TODO.md)，另开一件，不在这条分支上改。这条分支上的 STATUS、文档改动也提交在这条分支上。
-  - **推**：`git push -u origin <分支>`，不问。第一次推上去就开 PR：`gh pr create --base ios-swift`，标题带「计划名 R0x」（fix 写做了什么），正文写做了哪几条、检查了什么、没验证什么，后面推的跟着更新正文。开 PR 会触发「iOS Swift Build」打包。
+  - **只做这一件**：只动这件事要改的文件；顺手发现的问题先写进 PR 正文，合并以后补进 [docs/progress/TODO.md](docs/progress/TODO.md)，另开一件，不在这条分支上改。讲这次改动的文档（功能说明、真机清单、ADR、计划）提交在这条分支上，`STATUS.md`、`TODO.md` 不动（见「文档和进度」）。
+  - **推**：`git push -u origin <分支>`，不问。第一次推上去就开 PR：`gh pr create --base ios-swift`，标题带「计划名 R0x」（fix 写做了什么），正文写做了哪几条、检查了什么、没验证什么、顺手发现的问题，后面推的跟着更新正文。开 PR 会触发「iOS Swift Build」打包。
   - **检查都过了才合**（用户 12-20 定；那天 PR #3 合并时打包还没跑完，没等）：几条 R 都做完、当前电脑的本机检查过了（见「验证」），再跑一次 `gh pr checks <号>`（只看一次，不轮询）。
     - 全是 pass：问用户合不合（见下一条）。
     - 还有 pending：跟用户说「PR #xx 的打包还在跑（大约 6 分钟），跑完才能合」，然后停。用户之后说合并，先再看一次。
     - 有 fail：不问合并，去看失败的日志，在这条分支上修好、推上去，等新的检查。
     - 用户说「合并」时，动手前也再跑一次 `gh pr checks <号>`。这时不是全 pass 就不合，跟用户说是哪一项、什么状态。
   - **合并**：问用户「合并 PR #xx（计划名）进 ios-swift、合完删掉这条分支吗？」，用户说了再 `gh pr merge <号> --merge --delete-branch`（保留每次提交，STATUS 里记的提交号还能找到）。`origin/ios-swift` 在这期间往前走了，就把它 merge 进分支，有冲突解决，重跑检查；推上去的分支不 rebase，免得要强推。
-  - **收尾**：合并以后回到主文件夹 `git pull --ff-only`，删掉这条分支的 worktree 和本地分支（见「worktree 用完怎么删」）。
+  - **收尾**：合并以后回到主文件夹 `git pull --ff-only`，删掉这条分支的 worktree 和本地分支（见「worktree 用完怎么删」）。再把进度补上，不问：`STATUS.md` 顶上加一条（照 PR 正文写，带上 PR 号），`TODO.md` 里这件事划掉、等它的事改成能开工、PR 正文里顺手发现的问题记进去，放在一个 `docs` 提交里推到 `ios-swift`。
 - **几个对话同时往 `ios-swift` 推文档**：以 GitHub 上的 `ios-swift` 为准。
   - 推之前先 `git fetch origin`，把自己的提交 rebase 到 `origin/ios-swift` 上。有冲突就解决：`STATUS.md` 两边的条目都留下，新的在上。推不上去，就再 fetch、rebase 一次，不要强推。
   - 别的对话没提交的改动挡住 rebase（`cannot rebase: You have unstaged changes`）时：不 stash（`--autostash` 也不用），不还原，也不改用 merge 绕过去。停下来告诉用户是哪几个文件，自己的提交先留在本地，等那个对话先提交，再 fetch、rebase、推。

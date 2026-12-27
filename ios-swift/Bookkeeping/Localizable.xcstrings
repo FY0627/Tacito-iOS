@@ -3257,28 +3257,6 @@
         }
       }
     },
-    "余额对不上时，填现在实际有多少。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "If the balance is off, enter what you actually have now."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "余额对不上时，填现在实际有多少。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "餘額對不上時，填入現在實際有多少。"
-          }
-        }
-      }
-    },
     "余额未知" : {
       "localizations" : {
         "en" : {
@@ -15003,6 +14981,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "沒認出的截圖"
+          }
+        }
+      }
+    },
+    "没记上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unrecorded"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没记上"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒記上"
           }
         }
       }

@@ -10,6 +10,8 @@ import Dispatch
 public final class Database: @unchecked Sendable {
     private let queue: DispatchQueue
     private let connection: SQLiteConnection
+    /// 只在队列上读写
+    private var beforeCommit: ((SQLiteConnection) throws -> Void)?
     public let path: String
 
     public init(path: String) throws {
@@ -39,18 +41,31 @@ public final class Database: @unchecked Sendable {
         }
     }
 
+    /// 每个写事务提交前跑一次，和这次写入在同一个事务里（差额跟着流水重算，`BalanceGap.refresh`）。再设一次就换成新的
+    public func setBeforeCommit(_ body: @escaping @Sendable (SQLiteConnection) throws -> Void) {
+        queue.sync { beforeCommit = body }
+    }
+
+    private func transaction<T>(_ body: (SQLiteConnection) throws -> T) throws -> T {
+        try connection.immediateTransaction {
+            let result = try body(connection)
+            try beforeCommit?(connection)
+            return result
+        }
+    }
+
     /// 在数据库队列上执行写事务（BEGIN IMMEDIATE ... COMMIT，失败回滚）。
     public func write<T: Sendable>(_ body: @escaping @Sendable (SQLiteConnection) throws -> T) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in
-            queue.async { [connection] in
-                continuation.resume(with: Result { try connection.immediateTransaction { try body(connection) } })
+            queue.async {
+                continuation.resume(with: Result { try self.transaction(body) })
             }
         }
     }
 
     /// 同步版本，只用于测试和迁移检查。不能在主线程调用。
     public func writeSync<T>(_ body: (SQLiteConnection) throws -> T) throws -> T {
-        try queue.sync { try connection.immediateTransaction { try body(connection) } }
+        try queue.sync { try transaction(body) }
     }
 
     public func readSync<T>(_ body: (SQLiteConnection) throws -> T) throws -> T {

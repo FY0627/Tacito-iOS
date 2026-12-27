@@ -1,6 +1,6 @@
 # 余额对不上时填现在的数，差额记成「没记上」
 
-状态：**未开始**，可以开工（[PR #16](https://github.com/FY0627/Tacito-iOS/pull/16) 已合并）。用户 2026-12-26 确认 [balance-gap R01–R03](../2026-12-26-balance-gap.md)，跨月每月一笔。
+状态：**三步都做完，等合并**（2026-12-27）。真机没测。用户 2026-12-26 确认 [balance-gap R01–R03](../2026-12-26-balance-gap.md)，跨月每月一笔。
 
 ## 结果
 
@@ -13,7 +13,7 @@
 - 余额怎么算、怎么存：`BKBackend/LedgerBackend.swift` 的 `balanceSummaries`、`updateAccount`、`setOpeningBalance`、`similarRecords`；`BKDatabase/DAO.swift` 的 `AccountDAO.setOpeningBalance`、`RecordDAO.forBalance`。
 - 哪些查询要排除这笔：`DAO.swift` 里写着 `source <> 'import'` 的每一处；`BKBackend/Ingest/IngestEngine.swift` 的 `possibleDuplicate`、`linkTransfer`（只读，排除写在 `DAO.swift` 的查询里）；`BKBackend/CategoryLearner.swift`。
 - 表和分类：`BKDatabase/Migrations.swift`（现在到 19）、`BKModel/Categories.swift` 的 `CategoryKey`、`BKModel/Records.swift` 的 `SourceKind`。
-- 写事务：`BKDatabase/Database.swift` 的 `write`、`writeSync`。`BKDatabase` 不能依赖 `BKBackend`，提交前要跑的重算由 `LedgerBackend` 交进去。
+- 写事务：`BKDatabase/Database.swift` 的 `write`、`writeSync`。`BKDatabase` 不能依赖 `BKBackend`，提交前要跑的重算由 `LedgerBackend` 交进去（`Database.setBeforeCommit`）。
 - 备份：`BKBackend/BackupImport.swift` 的 `tables`、整份恢复和 `merge`。
 - 界面：`Bookkeeping/UI/Assets/CardInfoView.swift`、`Bookkeeping/UI/Common/MoneyInput.swift` 的 `BalanceInput`、`OpeningBalanceRow`。后者在添加账户、导入后整理账户里也用，那两处不变。
 

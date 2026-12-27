@@ -5,7 +5,7 @@
 /// - 每个迁移在一个事务里执行，失败整体回滚，版本号不变；
 /// - 每次修改表结构都要在 `DatabaseTests` 里补迁移测试。
 public enum Migrations {
-    public static let latestVersion = 19
+    public static let latestVersion = 20
 
     static let steps: [(version: Int, sql: String)] = [
         (1, """
@@ -303,6 +303,67 @@ public enum Migrations {
             captured_at REAL NOT NULL,
             PRIMARY KEY (account_id, product, captured_at)
         );
+        """),
+        // 校准余额的差额（计划 balance-gap）：「没记上」两个锁定的分类，排在同类最后；一次校准一行
+        (20, """
+        INSERT INTO categories (id, type, parent_id, name, symbol, sort_order, auto_key, locked, created_at)
+        SELECT 'sys.gap.expense', 'expense', NULL, '没记上', 'questionmark.square.dashed', COALESCE(MAX(sort_order), -1) + 1, 'gap.expense', 1, 0
+        FROM categories WHERE type = 'expense' AND parent_id IS NULL;
+        INSERT INTO categories (id, type, parent_id, name, symbol, sort_order, auto_key, locked, created_at)
+        SELECT 'sys.gap.income', 'income', NULL, '没记上', 'questionmark.square.dashed', COALESCE(MAX(sort_order), -1) + 1, 'gap.income', 1, 0
+        FROM categories WHERE type = 'income' AND parent_id IS NULL;
+        CREATE TABLE balance_checks (
+            id TEXT PRIMARY KEY NOT NULL,
+            account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+            currency TEXT NOT NULL,
+            month TEXT NOT NULL,
+            start_minor INTEGER NOT NULL,
+            start_at REAL NOT NULL,
+            end_minor INTEGER NOT NULL,
+            end_at REAL NOT NULL,
+            original_gap_minor INTEGER NOT NULL,
+            gap_minor INTEGER NOT NULL,
+            record_id TEXT,
+            active INTEGER NOT NULL DEFAULT 1,
+            stale INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX balance_checks_account ON balance_checks(account_id, currency, month);
+        CREATE INDEX balance_checks_record ON balance_checks(record_id);
+
+        -- 动到某次校准那段时间里的流水：标成待重算，写事务提交前重算（`Database.setBeforeCommit`）
+        CREATE TRIGGER balance_checks_insert AFTER INSERT ON records BEGIN
+            UPDATE balance_checks SET stale = 1
+            WHERE active = 1 AND account_id = NEW.account_id AND NEW.effective_at > start_at AND NEW.effective_at <= end_at;
+            UPDATE balance_checks SET active = 0 WHERE record_id = NEW.related_record_id;
+        END;
+        CREATE TRIGGER balance_checks_update AFTER UPDATE ON records
+        WHEN OLD.account_id IS NOT NEW.account_id OR OLD.amount_minor IS NOT NEW.amount_minor
+            OR OLD.currency IS NOT NEW.currency OR OLD.direction IS NOT NEW.direction OR OLD.status IS NOT NEW.status
+            OR OLD.effective_at IS NOT NEW.effective_at OR OLD.txn_time IS NOT NEW.txn_time
+            OR OLD.settlement_minor IS NOT NEW.settlement_minor OR OLD.settlement_currency IS NOT NEW.settlement_currency
+        BEGIN
+            UPDATE balance_checks SET stale = 1
+            WHERE active = 1 AND account_id = OLD.account_id AND OLD.effective_at > start_at AND OLD.effective_at <= end_at;
+            UPDATE balance_checks SET stale = 1
+            WHERE active = 1 AND account_id = NEW.account_id AND NEW.effective_at > start_at AND NEW.effective_at <= end_at;
+        END;
+        CREATE TRIGGER balance_checks_delete AFTER DELETE ON records BEGIN
+            UPDATE balance_checks SET active = 0 WHERE record_id = OLD.id;
+            UPDATE balance_checks SET stale = 1
+            WHERE active = 1 AND account_id = OLD.account_id AND OLD.effective_at > start_at AND OLD.effective_at <= end_at;
+        END;
+        -- 用户动过「没记上」那笔（改备注不算），或者有退款关联到它：停在用户改的样子，不再跟着算。App 自己改它之前先断开 record_id
+        CREATE TRIGGER balance_checks_touch AFTER UPDATE ON records
+        WHEN OLD.account_id IS NOT NEW.account_id OR OLD.amount_minor IS NOT NEW.amount_minor
+            OR OLD.currency IS NOT NEW.currency OR OLD.direction IS NOT NEW.direction
+            OR OLD.effective_at IS NOT NEW.effective_at OR OLD.category_id IS NOT NEW.category_id
+            OR OLD.transfer_group IS NOT NEW.transfer_group OR OLD.order_group IS NOT NEW.order_group
+            OR OLD.related_record_id IS NOT NEW.related_record_id OR OLD.settlement_minor IS NOT NEW.settlement_minor
+            OR OLD.settlement_currency IS NOT NEW.settlement_currency
+        BEGIN
+            UPDATE balance_checks SET active = 0 WHERE record_id = NEW.id;
+            UPDATE balance_checks SET active = 0 WHERE record_id = NEW.related_record_id;
+        END;
         """),
     ]
 

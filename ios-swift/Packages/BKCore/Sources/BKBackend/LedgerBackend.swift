@@ -47,6 +47,8 @@ public final class LedgerBackend: Sendable {
         self.calendar = calendar
         self.clock = clock
         self.newID = newID
+        // 不管流水从哪条路写进来，校准余额的差额都在提交前跟着算
+        database.setBeforeCommit { try BalanceGap(db: $0, calendar: calendar, newID: newID).refresh() }
     }
 
     public static func open(at url: URL, calendar: Calendar = .current) throws -> LedgerBackend {
@@ -172,6 +174,7 @@ public final class LedgerBackend: Sendable {
 
     /// 卡片信息里修改账户：名称、卡类型、主币种、其他币种、完整卡号、账号、各币种的初始余额（银行和尾号不能改）。
     /// 改了主币种：已有流水保持原来的币种，之后没写币种的通知记为新的主币种；不再持有的币种，初始余额一起删除。
+    /// 填的余额和账上的不一样：差额记成「没记上」（`BalanceGap`）。
     public func updateAccount(id: String, _ edit: AccountEdit) async throws {
         let rawNumber = edit.cardNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var normalizedNumber: String?
@@ -189,6 +192,8 @@ public final class LedgerBackend: Sendable {
         let accountNumber = normalizedAccountNumber
         let trimmedName = edit.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let now = clock()
+        let calendar = calendar
+        let newID = newID
         try await database.write { db in
             guard let account = try AccountDAO.find(db, id: id) else { throw BackendError.notFound }
             if let cardNumber, !cardNumber.hasSuffix(account.last4) { throw BackendError.invalidAccount(.invalidCardNumber) }
@@ -205,8 +210,11 @@ public final class LedgerBackend: Sendable {
                 cardNumber: cardNumber, accountNumber: accountNumber
             )
             let held = Set([edit.currency] + extras)
+            let gap = BalanceGap(db: db, calendar: calendar, newID: newID)
             for change in edit.openingBalanceChanges where held.contains(change.currency) {
+                let group = try change.amountMinor.flatMap { try gap.check(account, edit, currency: change.currency, enteredMinor: $0, at: now) }
                 try AccountDAO.setOpeningBalance(db, id: id, currency: change.currency, amountMinor: change.amountMinor, at: now)
+                if let group { try gap.sync(group) }
             }
         }
     }
@@ -861,7 +869,7 @@ public final class LedgerBackend: Sendable {
         return try await database.read { db in
             let rows = try RecordDAO.postedRows(db, from: entry.time.addingTimeInterval(-window), to: entry.time.addingTimeInterval(window))
                 .filter { $0.record.accountID == entry.accountID && $0.record.amountMinor == entry.amountMinor
-                    && $0.record.currency == entry.currency && $0.record.direction == direction }
+                    && $0.record.currency == entry.currency && $0.record.direction == direction && $0.record.source != .balanceGap }
             return try Self.decorate(rows, db: db, calendar: calendar)
         }
     }

@@ -159,12 +159,13 @@ final class DeviceTests: XCTestCase {
         // 等动画、数字滚完再截
         Thread.sleep(forTimeInterval: 1.0)
         let checkStart = Date()
-        let shot = XCUIScreen.main.screenshot()
+        let shot = Self.cleanScreenshot()
         let file = String(format: "%02d-%@-%@.png", index, appearance, Self.fileName(page.name))
-        let saved = (try? shot.pngRepresentation.write(to: output.appendingPathComponent(file))) != nil
-        let luminance = LayoutChecks.averageLuminance(shot.image)
+        let saved = shot.map { (try? $0.pngRepresentation.write(to: output.appendingPathComponent(file))) != nil } ?? false
+        let luminance = shot.map { LayoutChecks.averageLuminance($0.image) } ?? -1
+        if shot == nil { problem("SETUP", "一直有通知横幅，没截图") }
         // 深浅色只在首页判：资产页的卡面颜色深浅不一，平均亮度说明不了什么
-        if first, (appearance == "dark") != (luminance < 0.5) {
+        if first, shot != nil, (appearance == "dark") != (luminance < 0.5) {
             problem("EXPECT", "深浅色不对：截图平均亮度 \(String(format: "%.2f", luminance))")
         }
         if let root = try? app.snapshot() {
@@ -258,10 +259,13 @@ final class DeviceTests: XCTestCase {
             var file: String?
             var luminance = -1.0
             if picture {
-                let image = XCUIScreen.main.screenshot()
                 let name = String(format: "%02d-%@-page%d%@.png", firstIndex + shot, appearance, number, page.shots > 1 ? "-\(shot + 1)" : "")
-                if (try? image.pngRepresentation.write(to: output.appendingPathComponent(name))) != nil { file = name }
-                luminance = LayoutChecks.averageLuminance(image.image)
+                if let image = Self.cleanScreenshot() {
+                    if (try? image.pngRepresentation.write(to: output.appendingPathComponent(name))) != nil { file = name }
+                    luminance = LayoutChecks.averageLuminance(image.image)
+                } else {
+                    problem("SETUP", "一直有通知横幅，没截图")
+                }
                 if let root = try? app.snapshot() {
                     for found in LayoutChecks.problems(in: root, scrolled: scrolled) {
                         problem(found.check, found.detail, label: found.label, frame: found.frame)
@@ -335,8 +339,9 @@ final class DeviceTests: XCTestCase {
                 continue
             }
             let (gesture, target) = Self.gesture(name)
-            // 滑的是整行：先找含这几个字的那一行
-            let row = app.cells.containing(NSPredicate(format: "label CONTAINS %@", target)).firstMatch
+            // 滑的是整行：先找名字一样的那一行，没有再找含这几个字的
+            let same = app.cells.containing(NSPredicate(format: "label == %@", target)).firstMatch
+            let row = same.exists ? same : app.cells.containing(NSPredicate(format: "label CONTAINS %@", target)).firstMatch
             var candidate: XCUIElement?
             if (gesture == .swipeLeft || gesture == .swipeRight) && row.waitForExistence(timeout: 6) {
                 candidate = row
@@ -361,6 +366,7 @@ final class DeviceTests: XCTestCase {
             }
             switch gesture {
             case .tap: element.tap()
+            case .tapLeading: element.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
             case .swipeLeft: element.swipeLeft()
             case .swipeRight: element.swipeRight()
             case .longPress: element.press(forDuration: 1.0)
@@ -428,11 +434,24 @@ final class DeviceTests: XCTestCase {
         return pick() ? nil : "「Tacito 测试」文件夹里没有这个文件"
     }
 
-    enum Gesture { case tap, swipeLeft, swipeRight, longPress }
+    /// 等通知横幅收起来再截：横幅会挡住标题栏，里面是用户自己的消息。连着来消息的最多等大约 2 分钟，还在就不截，是 nil
+    @MainActor
+    private static func cleanScreenshot() -> XCUIScreenshot? {
+        let banner = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            .descendants(matching: .any).matching(identifier: "NotificationShortLookView").firstMatch
+        for _ in 0..<8 {
+            _ = banner.waitForNonExistence(timeout: 15)
+            let shot = XCUIScreen.main.screenshot()
+            if !banner.exists { return shot }
+        }
+        return nil
+    }
+
+    enum Gesture { case tap, tapLeading, swipeLeft, swipeRight, longPress }
 
     /// 「左滑:现金」→（左滑，现金）；冒号中英文都认
     static func gesture(_ name: String) -> (Gesture, String) {
-        let table: [(String, Gesture)] = [("左滑", .swipeLeft), ("右滑", .swipeRight), ("长按", .longPress)]
+        let table: [(String, Gesture)] = [("点左", .tapLeading), ("左滑", .swipeLeft), ("右滑", .swipeRight), ("长按", .longPress)]
         for (prefix, gesture) in table {
             for colon in [":", "："] where name.hasPrefix(prefix + colon) {
                 return (gesture, String(name.dropFirst(prefix.count + 1)).trimmingCharacters(in: .whitespaces))

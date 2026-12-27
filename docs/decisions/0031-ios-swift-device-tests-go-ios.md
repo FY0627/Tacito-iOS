@@ -25,7 +25,7 @@
 - **开发证书留到下次**：编之前记下账号里的开发证书。没编成，吊销多出来的；编成了，这次的留着（吊销了手机就不让装），吊销上一次真机测试留下的。记号是一个空的 artifact，名字里是证书 ID 的 sha256 前 16 位，留 90 天（`asc-dev-certs.py keep-new`）。账号里最多多一张，私钥只在用完就扔的 CI 机器上。
 - **加密**：CI 用 openssl（AES-256-CBC、PBKDF2 20 万次）加密以后上传，留 3 天；密码是 Secret `DEVICE_TEST_ZIP_PASSWORD`，电脑上那份用 Windows 的 DPAPI 加密存在 `C:\Users\<你>\TacitoDeviceTests\zip-password.dpapi`，只有这个 Windows 账号解得开。
 - **演示数据**：CI 用 DemoFixture 生成账本（跟模拟器截图检查同一份编的数据），一起加密；Windows 上装好测试版，再把账本放进测试版自己的容器。App 代码不改。
-- **测试**：`BookkeepingUITests/DeviceTests.swift`，简体中文、正常字号，浅色、深色 × 首页、资产、统计、我的，一共 8 步；另加的页（`-Pages '我的>分类'`，先点标签再按名字点）每页浅色、深色各一步。C1、C2 跟模拟器截图检查共用 `LayoutChecks.swift`。模拟器上跳过。
+- **测试**：`BookkeepingUITests/DeviceTests.swift`，简体中文、正常字号，浅色、深色 × 首页、资产、统计、我的，一共 8 步；另加的页（`-Pages '我的>分类'`，先点标签再按名字点）每页浅色、深色各一步，12-27 起能换语言、字号（`[英文 大号]`），能选编的旧账测「导入数据」。C1、C2 跟模拟器截图检查共用 `LayoutChecks.swift`。模拟器上跳过。
 - **Windows 上一条命令**：`ios-swift/ci/device-test.ps1`（加 `device-test.py`），结果放在 `C:\Users\<你>\TacitoDeviceTests\<日期-时间>\`，有中文的 `report.md`。
 - **手机上、电脑上都不留**（用户 12-16 定）：每次跑完（没跑完也算）卸掉测试版和 runner，下次再装；安装包装完就删，结果文件夹过了只留报告和截图。两个对话同时跑用锁文件排队。
 - **用户叫了才跑，连着就用**（用户 12-16 定，晚上改成叫了才跑）：用户叫对话在手机上跑、测，先 `-Check`，连着就直接在手机上跑，不再问用户；没连告诉用户。平时改了界面不跑，照旧推完就停，模拟器截图检查兜底。原来是「改了界面、手机连着就自己跑」，用户晚上改掉了。写在 AGENTS.md「验证」。

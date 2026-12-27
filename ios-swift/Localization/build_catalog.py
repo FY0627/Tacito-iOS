@@ -87,8 +87,18 @@ def build():
 HAN = re.compile(r"[一-鿿]")
 
 
+# 快捷指令动作的一句话（`Summary("导入\(\.$content)")`）里写的是参数，翻译目录里的键是「导入${content}」
+PARAMETER = re.compile(r"\\\.\$(\w+)")
+
+
+def placeholder(expression):
+    """插值在翻译目录的键里的写法：动作的参数是 `${名字}`，其他是 `%@`"""
+    parameter = PARAMETER.fullmatch(expression.strip())
+    return "${%s}" % parameter.group(1) if parameter else "%@"
+
+
 def literals(source):
-    """Swift 源码里的字符串字面量：返回 (行号, 片段列表)，插值 `\\(...)` 记成 None。跳过注释"""
+    """Swift 源码里的字符串字面量：返回 (行号, 文字)，插值 `\\(...)` 换成键里的写法（`placeholder`）。跳过注释"""
     i, line, n = 0, 1, len(source)
     out = []
     while i < n:
@@ -118,6 +128,7 @@ def literals(source):
                     parts.append("".join(buf))
                     buf = []
                     depth, i = 1, i + 2
+                    begin = i
                     while i < n and depth:
                         if source[i] == '"':
                             i += 1
@@ -128,7 +139,7 @@ def literals(source):
                         elif source[i] == ")":
                             depth -= 1
                         i += 1
-                    parts.append(None)
+                    parts.append(placeholder(source[begin:i - 1]))
                 elif source[i] == "\\":
                     buf.append({"n": "\n", "t": "\t", '"': '"', "\\": "\\"}.get(source[i + 1], source[i + 1]))
                     i += 2
@@ -136,7 +147,7 @@ def literals(source):
                     buf.append(source[i])
                     i += 1
             parts.append("".join(buf))
-            out.append((start, parts))
+            out.append((start, "".join(parts)))
             i += 1
         else:
             i += 1
@@ -158,8 +169,7 @@ def check():
                 path = os.path.join(dirpath, name)
                 with io.open(path, encoding="utf-8") as f:
                     source = f.read()
-                for line, parts in literals(source):
-                    text = "".join(p if p is not None else "%@" for p in parts)
+                for line, text in literals(source):
                     if not HAN.search(text):
                         continue
                     if "logger" in source.splitlines()[line - 1].lower():

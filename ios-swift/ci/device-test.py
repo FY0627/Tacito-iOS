@@ -10,10 +10,11 @@ report <这次的文件夹>
     读 steps.json（DeviceTests 写的）、timings.json（脚本记的各段用时）、logs/public.txt（CI 写的测试版信息）、
     logs/runtest.log（go-ios 报的 XCTest 结果），写中文的 report.md。退出码：该跑的步都跑了、都过了是 0，否则 1。
 
-import-file <路径>
-    编一份千万记账的 .db，给「导入数据」的页用（-Pages 里的「文件:TacitoImportTest.db」）。账户、金额、店名都是编的。
+import-files <文件夹>
+    编两份千万记账的 .db，给「导入数据」的页用（-Pages 里的「文件:TacitoImportTest.db」）：TacitoImportTest.db 是正常的一份，
+    TacitoImportEmpty.db 只有余额 0 的和隐藏的账户，没有东西可导。账户、金额、店名都是编的。
 
-用法：python -X utf8 -I device-test.py check|report|import-file ...
+用法：python -X utf8 -I device-test.py check|report|import-files ...
 """
 import json
 import os
@@ -119,33 +120,51 @@ CREATE TABLE RemarkToCategory (id INTEGER PRIMARY KEY AUTOINCREMENT, remark TEXT
 """
 
 
-def import_file(path):
-    """余额 500、欠款 80、名字长金额大的一张、收支相抵结余 0 的一张；余额 0 的不该建。最后一笔是导不了的类型"""
+def write_import(path, accounts, bills):
+    """accounts：账户 → (类型, 隐藏没有)；bills：(账户, 金额, 备注, 分类, 类型：1 支出 2 收入 3 余额变更或转账 4 别的, 第几天)"""
     if os.path.exists(path):
         os.remove(path)
     day = 86400 * 1000
     first = 1735689600000 + 4 * 3600 * 1000  # 2025-01-01 12:00（东八区）
-    # (账户, 金额, 备注, 分类, 类型：1 支出 2 收入 3 余额变更或转账 4 别的, 第几天)
-    bills = [
-        ("测试储蓄", 500, "", "余额变更", 3, 0),
-        ("测试信用", -80, "", "余额变更", 3, 0),
-        ("名字特别长的测试储蓄账户用来看会不会切掉", 1234567.89, "", "余额变更", 3, 0),
-        ("测试空户", 0, "", "余额变更", 3, 0),
-        ("测试收支", 20, "测试工资", "工资", 2, 1),
-        ("测试收支", 20, "测试小店", "日用品", 1, 2),
-        ("测试收支", 9, "", "股票", 4, 3),
-    ]
     db = sqlite3.connect(path)
     with db:
         db.executescript(IMPORT_SCHEMA)
-        db.executemany("INSERT INTO AccountNames (account, type, isCreditCard, isNeedHidden) VALUES (?, ?, ?, 0)", [
-            (name, "credit" if name == "测试信用" else "bank", 1 if name == "测试信用" else 0)
-            for name in dict.fromkeys(b[0] for b in bills)])
+        db.executemany("INSERT INTO AccountNames (account, type, isCreditCard, isNeedHidden) VALUES (?, ?, ?, ?)", [
+            (name, kind, 1 if kind == "credit" else 0, 1 if hidden else 0) for name, (kind, hidden) in accounts.items()])
         db.execute("INSERT INTO initialExpendCategory (name, levelOneName) VALUES ('日用品', '日常消费')")
         db.execute("INSERT INTO initialIncomeCategory (name, levelOneName) VALUES ('工资', '职业收入')")
         db.executemany("INSERT INTO BillRecord (account, money, remark, categoryName, type, isDelete, transactionTimestamp) "
                        "VALUES (?, ?, ?, ?, ?, 0, ?)", [(*b[:5], first + b[5] * day) for b in bills])
     db.close()
+
+
+def import_files(folder):
+    bank, credit = ("bank", False), ("credit", False)
+    long_name = "名字特别长的测试储蓄账户用来看会不会切掉"
+    write_import(
+        os.path.join(folder, "TacitoImportTest.db"),
+        {"测试储蓄": bank, "测试信用": credit, long_name: bank, "测试空户": bank, "测试隐藏": ("bank", True), "现金": (None, False), "测试收支": bank},
+        [
+            ("测试储蓄", 500, "", "余额变更", 3, 0),
+            ("测试信用", -80, "", "余额变更", 3, 0),
+            (long_name, 1234567.89, "", "余额变更", 3, 0),
+            # 这两个不该建
+            ("测试空户", 0, "", "余额变更", 3, 0),
+            ("测试隐藏", 30, "", "余额变更", 3, 0),
+            # 演示账本里已经有「现金」：余额不该变成 888
+            ("现金", 888, "", "余额变更", 3, 0),
+            # 收支相抵，结余 0：有流水照样建
+            ("测试收支", 36, "测试工资", "工资", 2, 1),
+            ("测试收支", 11, "测试便利店", "日用品", 1, 2),
+            ("测试收支", 12, "测试便利店", "日用品", 1, 3),
+            ("测试收支", 13, "测试便利店", "日用品", 1, 4),
+            # 导不了的类型
+            ("测试储蓄股票", 9, "", "股票", 4, 5),
+        ])
+    write_import(
+        os.path.join(folder, "TacitoImportEmpty.db"),
+        {"测试空户": bank, "测试隐藏": ("bank", True)},
+        [("测试空户", 0, "", "余额变更", 3, 0), ("测试隐藏", 30, "", "余额变更", 3, 0)])
 
 
 def read_json(path, default):
@@ -293,8 +312,8 @@ def main():
         check(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 3 and sys.argv[1] == "report":
         report(sys.argv[2])
-    elif len(sys.argv) == 3 and sys.argv[1] == "import-file":
-        import_file(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "import-files":
+        import_files(sys.argv[2])
     else:
         sys.exit(__doc__)
 

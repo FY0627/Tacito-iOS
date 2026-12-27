@@ -247,6 +247,8 @@ final class DeviceTests: XCTestCase {
             let box = String(format: "%.0f,%.0f %.0fx%.0f", frame.minX, frame.minY, frame.width, frame.height)
             problems.append(Problem(check: check, label: label, frame: box, detail: detail))
         }
+        /// 翻动过：内容会从标题栏底下过去
+        var scrolled = false
         /// 截一张、查 C1 C2，记成一步。`picture` 是 false 时不截（停在系统的选文件页上，那里有用户自己的文件名）
         func capture(picture: Bool = true) {
             let seconds = Date().timeIntervalSince(start)
@@ -261,7 +263,7 @@ final class DeviceTests: XCTestCase {
                 if (try? image.pngRepresentation.write(to: output.appendingPathComponent(name))) != nil { file = name }
                 luminance = LayoutChecks.averageLuminance(image.image)
                 if let root = try? app.snapshot() {
-                    for found in LayoutChecks.problems(in: root) {
+                    for found in LayoutChecks.problems(in: root, scrolled: scrolled) {
                         problem(found.check, found.detail, label: found.label, frame: found.frame)
                     }
                 } else {
@@ -304,10 +306,14 @@ final class DeviceTests: XCTestCase {
             // 前面没点到，后面的不点了
             if problems.contains(where: { $0.check == "TAP" || $0.check == "PAGE" }) { break }
             if name == "截图" { capture(); continue }
-            if name == "上滑" { app.swipeUp(); continue }
-            if name == "下滑" { app.swipeDown(); continue }
+            if name == "上滑" { app.swipeUp(); scrolled = true; continue }
+            if name == "下滑" { app.swipeDown(); scrolled = true; continue }
             if let file = Self.argument(name, "文件") {
-                if let trouble = chooseFile(app, file) {
+                var trouble = chooseFile(app, file)
+                // 选文件页没关上就不往下走：后面要截图，会截到用户自己的文件名
+                let browse = app.buttons.matching(NSPredicate(format: "label IN %@", ["浏览", "瀏覽", "Browse"])).firstMatch
+                if trouble == nil, !browse.waitForNonExistence(timeout: 10) { trouble = "点了文件，选文件页没关上" }
+                if let trouble {
                     problem("TAP", trouble, label: file)
                     capture(picture: false)
                     return
@@ -340,6 +346,7 @@ final class DeviceTests: XCTestCase {
                 var pagesDown = 0
                 while candidate == nil, pagesDown < 5 {
                     app.swipeUp()
+                    scrolled = true
                     pagesDown += 1
                     candidate = find(app, target, timeout: 1)
                 }
@@ -371,11 +378,12 @@ final class DeviceTests: XCTestCase {
     }
 
     /// 系统的选文件页：打开就看得到这个文件就点它，不然走「浏览 › 我的 iPhone › Tacito 测试」。选到了是 nil，没选到说停在哪。
-    /// 这一页列着用户自己的文件：不截图，也不把看到的名字写进结果
+    /// 这一页列着用户自己的文件：不截图，不把看到的名字写进结果；只点名字对得上的（下面三种），别的一概不点。
+    /// 「最近使用」里每个文件的名字后面都带着「我的iPhone」，写成「含有就点」会点到用户的文件（2026-12-27 出过一次，点到了一份备份）
     @MainActor
     private func chooseFile(_ app: XCUIApplication, _ file: String) -> String? {
-        func item(_ words: [String], in queries: [XCUIElementQuery], timeout: TimeInterval) -> XCUIElement? {
-            let match = NSCompoundPredicate(orPredicateWithSubpredicates: words.map { NSPredicate(format: "label CONTAINS %@", $0) })
+        func item(_ format: String, _ words: [String], in queries: [XCUIElementQuery], timeout: TimeInterval) -> XCUIElement? {
+            let match = NSCompoundPredicate(orPredicateWithSubpredicates: words.map { NSPredicate(format: format, $0) })
             let deadline = Date().addingTimeInterval(timeout)
             repeat {
                 for query in queries {
@@ -386,28 +394,37 @@ final class DeviceTests: XCTestCase {
             } while Date() < deadline
             return nil
         }
-        // 扩展名系统可能不显示，只认前面那段
+        let same = "label == %@", starts = "label BEGINSWITH %@"
+        // 扩展名系统可能不显示，只认前面那段。这个名字只有编的旧账用
         let stem = String(file.split(separator: ".").first ?? Substring(file))
-        func pick() -> Bool {
-            guard let found = item([stem], in: [app.cells, app.buttons, app.staticTexts], timeout: 4) else { return false }
+        guard stem.hasPrefix("TacitoImport") else { return "只能选编的旧账（TacitoImport 开头的）" }
+        func pick(timeout: TimeInterval = 4) -> Bool {
+            guard let found = item(starts, [stem], in: [app.cells], timeout: timeout) else { return false }
             found.tap()
-            if let open = item(["打开", "打開", "開啟", "Open"], in: [app.navigationBars.buttons], timeout: 1), open.isEnabled { open.tap() }
+            if let open = item(same, ["打开", "打開", "開啟", "Open"], in: [app.navigationBars.buttons], timeout: 1), open.isEnabled { open.tap() }
             return true
         }
+        func folder(timeout: TimeInterval) -> XCUIElement? { item(starts, ["Tacito 测试"], in: [app.cells], timeout: timeout) }
+
         if pick() { return nil }
-        let browse = ["浏览", "瀏覽", "Browse"]
         // 停在某个文件夹里时，点一下「浏览」回到上一层，再点一下到最上面
-        for _ in 0..<3 {
-            if let phone = item(["我的 iPhone", "我的iPhone", "On My iPhone"], in: [app.cells, app.staticTexts], timeout: 2) {
+        for _ in 0..<4 {
+            if folder(timeout: 1) != nil { break }
+            if let phone = item(same, ["我的 iPhone", "我的iPhone", "On My iPhone"], in: [app.cells], timeout: 2) {
                 phone.tap()
                 break
             }
-            guard let tab = item(browse, in: [app.tabBars.buttons, app.buttons], timeout: 3) else { return "选文件页上没有「浏览」" }
+            guard let tab = item(same, ["浏览", "瀏覽", "Browse"], in: [app.tabBars.buttons, app.buttons], timeout: 3) else { return "选文件页上没有「浏览」" }
             tab.tap()
         }
-        if pick() { return nil }
-        guard let folder = item(["Tacito 测试"], in: [app.cells, app.staticTexts], timeout: 4) else { return "选文件页上没有「Tacito 测试」文件夹" }
-        folder.tap()
+        // 文件夹多的时候要往下翻
+        var place = folder(timeout: 4)
+        for _ in 0..<5 where place == nil {
+            app.swipeUp()
+            place = folder(timeout: 1)
+        }
+        guard let testFolder = place else { return "选文件页上没有「Tacito 测试」文件夹" }
+        testFolder.tap()
         return pick() ? nil : "「Tacito 测试」文件夹里没有这个文件"
     }
 

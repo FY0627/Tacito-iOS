@@ -11,15 +11,19 @@ enum LayoutChecks {
         let detail: String
     }
 
-    /// 从一页的元素树找 C1（字或按钮超出屏幕左右）和 C2（两段字重叠）
-    static func problems(in root: XCUIElementSnapshot) -> [Problem] {
+    /// 从一页的元素树找 C1（字或按钮超出屏幕左右）和 C2（两段字重叠）。
+    /// `scrolled`：这一页翻动过，内容从标题栏底下过去是正常的，标题栏里的字和下面的字不算重叠
+    static func problems(in root: XCUIElementSnapshot, scrolled: Bool = false) -> [Problem] {
         let screen = root.frame
         var nodes: [XCUIElementSnapshot] = []
-        func walk(_ node: XCUIElementSnapshot) {
+        var barTexts: Set<ObjectIdentifier> = []
+        func walk(_ node: XCUIElementSnapshot, inBar: Bool) {
+            let inBar = inBar || node.elementType == .navigationBar
             nodes.append(node)
-            for child in node.children { walk(child) }
+            if inBar { barTexts.insert(ObjectIdentifier(node)) }
+            for child in node.children { walk(child, inBar: inBar) }
         }
-        walk(root)
+        walk(root, inBar: false)
 
         let visible = { (frame: CGRect) -> Bool in
             frame.width > 0.5 && frame.height > 0.5 && frame.intersects(screen)
@@ -45,6 +49,7 @@ enum LayoutChecks {
             for j in (i + 1)..<texts.count {
                 let a = texts[i], b = texts[j]
                 if a.frame == b.frame && a.label == b.label { continue }
+                if scrolled, barTexts.contains(ObjectIdentifier(a)) != barTexts.contains(ObjectIdentifier(b)) { continue }
                 if a.frame.contains(b.frame) || b.frame.contains(a.frame) || sameText(a, b) { continue }
                 let overlap = a.frame.intersection(b.frame)
                 if overlap.width > 3, overlap.height > 3 {

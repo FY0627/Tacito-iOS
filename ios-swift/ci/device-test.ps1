@@ -489,12 +489,15 @@ function Copy-Fixture($pack) {
         Say ('    另加的页：{0}' -f ($Pages -join '、'))
         # 有「文件:」的页要选文件：编一份千万记账的旧账，放进测试版自己的 Documents（卸掉测试版时一起没了）
         if ($Pages -match '文件[:：]') {
-            $import = Join-Path $Work 'TacitoImportTest.db'
-            $r = Invoke-Tool -Exe $script:Python -Arguments @('-X', 'utf8', '-I', $Helper, 'import-file', $import) -Log $script:ToolLog
+            $import = Join-Path $Work 'import'
+            New-Item -ItemType Directory -Force $import | Out-Null
+            $r = Invoke-Tool -Exe $script:Python -Arguments @('-X', 'utf8', '-I', $Helper, 'import-files', $import) -Log $script:ToolLog
             if ($r.Code -ne 0) { throw '编的旧账没做出来，看 logs\tools.log。' }
-            $r = Invoke-Ios @('fsync', "--app=$TestId", 'push', "--srcPath=$import", '--dstPath=Documents/TacitoImportTest.db')
-            Remove-Item $import -Force
-            if ($r.Code -ne 0) { throw '编的旧账放不进测试版的容器，看 logs\ios.log。' }
+            foreach ($file in Get-ChildItem -File $import) {
+                $r = Invoke-Ios @('fsync', "--app=$TestId", 'push', "--srcPath=$($file.FullName)", "--dstPath=Documents/$($file.Name)")
+                if ($r.Code -ne 0) { throw '编的旧账放不进测试版的容器，看 logs\ios.log。' }
+            }
+            Remove-Item -Recurse -Force $import
         }
     }
     # 安装包装完就删（用户 12-16 定）：电脑上只留截图和报告
@@ -524,7 +527,13 @@ function Wait-Unlocked {
 function Invoke-Test {
     $r = Invoke-Tool -Exe $Ios -Arguments @('runtest', "--bundle-id=$TestId", "--test-runner-bundle-id=$RunnerId",
         '--xctest-config=BookkeepingUITests.xctest', "--test-to-run=$TestToRun", '--log-output=-') -Log $null
-    Write-Utf8 (Join-Path $script:Run 'logs\runtest.log') ($r.Out + "`r`n" + $r.Err)
+    $log = $r.Out + "`r`n" + $r.Err
+    # 选过文件的，XCTest 会把选文件页上用户自己的文件名也打出来：只留点了什么、过没过这几种行
+    if ($Pages -match '文件[:：]') {
+        $log = (@('（选过文件，只留步骤和结果）') + ($log -split "`r?`n" | Where-Object {
+            $_ -match '^\s*t = |DEVICE-TEST |^\[\{"Name"|denied by service delegate|^Test (Case|Suite)' })) -join "`r`n"
+    }
+    Write-Utf8 (Join-Path $script:Run 'logs\runtest.log') $log
     $r.Out -split "`n" | Where-Object { $_ -match 'DEVICE-TEST step=' } | ForEach-Object {
         Say ('    ' + ($_ -replace '^.*DEVICE-TEST ', '' -replace '\\n.*$', '').Trim())
     }

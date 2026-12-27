@@ -153,6 +153,13 @@ private struct SummaryExample: View {
     @State private var lowerOpacity = 1.0
     @State private var change = 0
 
+    /// 示例店名只在显示时换语言，取分类建议仍用原来的名字。真实流水的商户名不翻译
+    private var exampleRow: RecordRow {
+        var record = sample
+        record.counterparty = sample.counterparty?.loc
+        return RecordRow(record: record, accountName: "微信零钱", bankName: "", last4: "", paletteID: "")
+    }
+
     private func reset() {
         change += 1
         selection = ReceiptSelection()
@@ -187,7 +194,7 @@ private struct SummaryExample: View {
     var body: some View {
         VStack(spacing: ReceiptLayout.previewInset) {
             ReceiptBody(
-                row: RecordRow(record: sample, accountName: "微信零钱", bankName: "", last4: "", paletteID: ""),
+                row: exampleRow,
                 picker: picker, balance: Fmt.money(128650, sample.currency), selection: selection, tint: ThemeColor.color(stored: themeColor),
                 session: nil, primaryOpacity: primaryOpacity, lowerOpacity: lowerOpacity, onTap: tap)
             HStack(spacing: 12) {
@@ -369,7 +376,7 @@ private struct ReceiptBody: View {
     }
     private var details: some View {
         VStack(spacing: 0) {
-            detail("账户", row.accountName)
+            detail("账户", row.account.localizedName)
             detail("账户余额", balance ?? "—")
             detail("时间", Fmt.dateTime(r.receivedAt ?? r.processedAt))
             detail("备注", r.counterparty ?? r.note)

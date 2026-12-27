@@ -12,7 +12,8 @@
   .\ios-swift\ci\device-test.ps1 -SkipBuild    不编，用最近一次编好的，不管是哪个提交（CI 只留 3 天）
   .\ios-swift\ci\device-test.ps1 -Pages '我的>分类','首页>记一笔'
                                                固定的 8 步之外，另加改了的页：先写标签，再一个个写要点的名字；
-                                               名字前加「左滑:」「右滑:」「长按:」换手势，比如 '资产>管理账户>左滑:现金>删除'
+                                               名字前加「左滑:」「右滑:」「长按:」换手势，比如 '资产>管理账户>左滑:现金>删除'；
+                                               前面加「[英文 大号]」换语言、字号；中途截图、选文件这些写法见指南
   .\ios-swift\ci\device-test.ps1 -RemoveApp    只把手机上的「Tacito 测试」和 runner 卸掉（跑到一半被打断时用）
   -Ref <分支>   编哪个分支，默认 ios-swift；-NoOpen   跑完不打开文件夹
 
@@ -486,6 +487,15 @@ function Copy-Fixture($pack) {
         if ($r.Code -ne 0) { throw '另加的页传不进 runner，看 logs\ios.log。' }
         Remove-Item $list -Force
         Say ('    另加的页：{0}' -f ($Pages -join '、'))
+        # 有「文件:」的页要选文件：编一份千万记账的旧账，放进测试版自己的 Documents（卸掉测试版时一起没了）
+        if ($Pages -match '文件[:：]') {
+            $import = Join-Path $Work 'TacitoImportTest.db'
+            $r = Invoke-Tool -Exe $script:Python -Arguments @('-X', 'utf8', '-I', $Helper, 'import-file', $import) -Log $script:ToolLog
+            if ($r.Code -ne 0) { throw '编的旧账没做出来，看 logs\tools.log。' }
+            $r = Invoke-Ios @('fsync', "--app=$TestId", 'push', "--srcPath=$import", '--dstPath=Documents/TacitoImportTest.db')
+            Remove-Item $import -Force
+            if ($r.Code -ne 0) { throw '编的旧账放不进测试版的容器，看 logs\ios.log。' }
+        }
     }
     # 安装包装完就删（用户 12-16 定）：电脑上只留截图和报告
     Remove-Item -Recurse -Force $pack

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""真机测试在 Windows 上的两样小活（ios-swift/ci/device-test.ps1 调用，ADR 0031）。只用标准库。
+"""真机测试在 Windows 上的几样小活（ios-swift/ci/device-test.ps1 调用，ADR 0031）。只用标准库。
 
 check <App 的 ipa> <runner 的 ipa>
     装到手机之前查两个包。只认测试版：App 是 com.fy0627.rec.devtest，扩展都在它底下，
@@ -10,12 +10,16 @@ report <这次的文件夹>
     读 steps.json（DeviceTests 写的）、timings.json（脚本记的各段用时）、logs/public.txt（CI 写的测试版信息）、
     logs/runtest.log（go-ios 报的 XCTest 结果），写中文的 report.md。退出码：该跑的步都跑了、都过了是 0，否则 1。
 
-用法：python -X utf8 -I device-test.py check|report ...
+import-file <路径>
+    编一份千万记账的 .db，给「导入数据」的页用（-Pages 里的「文件:TacitoImportTest.db」）。账户、金额、店名都是编的。
+
+用法：python -X utf8 -I device-test.py check|report|import-file ...
 """
 import json
 import os
 import plistlib
 import re
+import sqlite3
 import sys
 import zipfile
 
@@ -101,6 +105,49 @@ def check(app_ipa, runner_ipa):
     print("两个包都是测试版")
 
 
+# 千万记账导出的几张表里 App 读的那几列（QianwanReader；全表见 OtherAppFixtures.qianwanSchema）
+IMPORT_SCHEMA = """
+CREATE TABLE BillRecord (id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT, money REAL, remark TEXT, categoryName TEXT, image TEXT,
+type INTEGER, isSync INTEGER, isDelete INTEGER, transactionTime TEXT, transactionTimestamp INTEGER, updateTime TEXT, updateTimestamp INTEGER,
+source TEXT, code TEXT, price REAL, count INTEGER, close REAL, fee REAL, relatedID TEXT, is_reimbursable INTEGER, isIncludedNetAssets INTEGER);
+CREATE TABLE AccountNames (id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT, money REAL, drawDownDate TEXT, firstRepaymentDate TEXT,
+firstMonthOfInterest INTEGER, equalPrincipalPayment INTEGER, initialMoney INTEGER, interest REAL, number INTEGER, isOver INTEGER,
+isCreditCard INTEGER, isIncludedTotal INTEGER, isNeedHidden INTEGER, type TEXT, sortIndex INTEGER);
+CREATE TABLE initialExpendCategory (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, image TEXT, levelOneName TEXT, sortIndex INTEGER);
+CREATE TABLE initialIncomeCategory (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, image TEXT, levelOneName TEXT, sortIndex INTEGER);
+CREATE TABLE RemarkToCategory (id INTEGER PRIMARY KEY AUTOINCREMENT, remark TEXT, categoryName TEXT);
+"""
+
+
+def import_file(path):
+    """余额 500、欠款 80、名字长金额大的一张、收支相抵结余 0 的一张；余额 0 的不该建。最后一笔是导不了的类型"""
+    if os.path.exists(path):
+        os.remove(path)
+    day = 86400 * 1000
+    first = 1735689600000 + 4 * 3600 * 1000  # 2025-01-01 12:00（东八区）
+    # (账户, 金额, 备注, 分类, 类型：1 支出 2 收入 3 余额变更或转账 4 别的, 第几天)
+    bills = [
+        ("测试储蓄", 500, "", "余额变更", 3, 0),
+        ("测试信用", -80, "", "余额变更", 3, 0),
+        ("名字特别长的测试储蓄账户用来看会不会切掉", 1234567.89, "", "余额变更", 3, 0),
+        ("测试空户", 0, "", "余额变更", 3, 0),
+        ("测试收支", 20, "测试工资", "工资", 2, 1),
+        ("测试收支", 20, "测试小店", "日用品", 1, 2),
+        ("测试收支", 9, "", "股票", 4, 3),
+    ]
+    db = sqlite3.connect(path)
+    with db:
+        db.executescript(IMPORT_SCHEMA)
+        db.executemany("INSERT INTO AccountNames (account, type, isCreditCard, isNeedHidden) VALUES (?, ?, ?, 0)", [
+            (name, "credit" if name == "测试信用" else "bank", 1 if name == "测试信用" else 0)
+            for name in dict.fromkeys(b[0] for b in bills)])
+        db.execute("INSERT INTO initialExpendCategory (name, levelOneName) VALUES ('日用品', '日常消费')")
+        db.execute("INSERT INTO initialIncomeCategory (name, levelOneName) VALUES ('工资', '职业收入')")
+        db.executemany("INSERT INTO BillRecord (account, money, remark, categoryName, type, isDelete, transactionTimestamp) "
+                       "VALUES (?, ?, ?, ?, ?, 0, ?)", [(*b[:5], first + b[5] * day) for b in bills])
+    db.close()
+
+
 def read_json(path, default):
     try:
         with open(path, encoding="utf-8-sig") as f:
@@ -170,9 +217,9 @@ def report(folder):
                 "（用的是之前编好的）" if timings.get("skipBuild") else ""))
     if timings.get("branch"):
         lines.append("- 还没推到 ios-swift：推到临时分支 `%s` 编、测，跑完删了" % timings["branch"])
-    lines.append("- 简体中文、正常字号，浅色、深色各开一次，看首页、资产、统计、我的；账本是 CI 编的演示账本")
+    lines.append("- 固定的 8 步：简体中文、正常字号，浅色、深色各开一次，看首页、资产、统计、我的；账本是 CI 编的演示账本")
     if data.get("extraPages"):
-        lines.append("- 另加的页：%s（每页浅色、深色各一步）" % "、".join("`%s`" % p for p in data["extraPages"]))
+        lines.append("- 另加的页：%s（每页浅色、深色各跑一遍）" % "、".join("`%s`" % p for p in data["extraPages"]))
     xctest = xctest_result(folder)
     if xctest:
         lines.append("- XCTest 的结果（go-ios 报的）：%s" % cell(xctest))
@@ -226,7 +273,7 @@ def report(folder):
         lines.append("")
 
     lines += ["## 这次没查的", "",
-              "- 繁体、英文、大号字：模拟器截图检查查（ios-swift-ui-snapshots.yml），真机上只跑简体中文、正常字号；",
+              "- 繁体、英文、大号字：首页、统计由模拟器截图检查查（ios-swift-ui-snapshots.yml），真机上只有另加的页写了「[英文 大号]」这样的才查；",
               "- C1、C2 查不出颜色、对齐、字被省略号截掉、该有的东西没出来：要打开截图看；",
               "- 记一笔、左滑、卡包开合这些操作（另加的页只截点完那一刻），性能、耗电；",
               "- 截图是真机截的，只留在这台电脑上，不进仓库。", ""]
@@ -246,6 +293,8 @@ def main():
         check(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 3 and sys.argv[1] == "report":
         report(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "import-file":
+        import_file(sys.argv[2])
     else:
         sys.exit(__doc__)
 

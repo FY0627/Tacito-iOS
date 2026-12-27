@@ -46,6 +46,10 @@ if grep 'PRODUCT_BUNDLE_IDENTIFIER' "$PBXPROJ" | grep -v 'com\.fy0627\.rec\.devt
   exit 1
 fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Tacito 测试" ios-swift/Config/Info.plist
+# 测试版的 Documents 在「文件」里看得到：「导入数据」要在系统的选文件页里选到放进去的编的旧账（DeviceTests 的「文件:」）。正式版不开
+for key in UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace; do
+  /usr/libexec/PlistBuddy -c "Add :${key} bool true" ios-swift/Config/Info.plist
+done
 echo "bundle IDs in project:"; grep -o 'PRODUCT_BUNDLE_IDENTIFIER = [^;]*' "$PBXPROJ" | sort -u
 
 # 3. 编之前记下账号里的开发证书：没编成吊销多出来的；编成了留着这次的、吊销上一次留下的

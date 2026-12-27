@@ -2,22 +2,22 @@
 
 ## 先后顺序（2026-12-27 核对）
 
-按课程第 7 课排：先看要等谁、改哪些文件，再定 P0、P1。P0 是做完能让别的事开工的。最近发出去的是构建 411（12-22，`testflight/411`，`0c62d7d`），含补回流水（PR #10）和仅余额账户（PR #13）。利息截图（[PR #14](https://github.com/FY0627/Tacito-iOS/pull/14)）、微信充值配对（[PR #15](https://github.com/FY0627/Tacito-iOS/pull/15)）和微信退款（[PR #16](https://github.com/FY0627/Tacito-iOS/pull/16)）12-26 已合并，校准余额差额记成「没记上」（[balance-gap](../plans/2026-12-26-balance-gap.md)，[PR #17](https://github.com/FY0627/Tacito-iOS/pull/17)）12-27 已合并，还没发。做完一件或计划改了依赖，回来改这张表。
+按课程第 7 课排：先看要等谁、改哪些文件，再定 P0、P1。P0 是做完能让别的事开工的。最近发出去的是构建 411（12-22，`testflight/411`，`0c62d7d`），含补回流水（PR #10）和仅余额账户（PR #13）。利息截图（[PR #14](https://github.com/FY0627/Tacito-iOS/pull/14)）、微信充值配对（[PR #15](https://github.com/FY0627/Tacito-iOS/pull/15)）和微信退款（[PR #16](https://github.com/FY0627/Tacito-iOS/pull/16)）12-26 已合并，校准余额差额记成「没记上」（[balance-gap](../plans/2026-12-26-balance-gap.md)，[PR #17](https://github.com/FY0627/Tacito-iOS/pull/17)）和三处漏掉的翻译（[PR #18](https://github.com/FY0627/Tacito-iOS/pull/18)）12-27 已合并，还没发。做完一件或计划改了依赖，回来改这张表。
 
 **可以同时做**（一件一个对话，各用自己的分支和 worktree）
 
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
-| P1 | 真机复核：利息收入 U1–U4、旧账熟店 P1–P6、摘要卡片 Q1–Q4 的真机部分、关于页 I4、补回流水 K11–K14、仅余额账户 K15–K17 | [真机清单](../guides/ios-swift-device-checklist.md) | 用户自己测，手机要装构建 411（K11–K17 在 401 上没有）。手机只有一台，一项一项来。 |
-| P1 | 补构建 411 的收尾：更新日志加一节、K11–K17 标构建号；官网更新日志也没有 411，用户说了再改 | [CHANGELOG](../../CHANGELOG.md)、[真机清单](../guides/ios-swift-device-checklist.md)、工作区的 `website/assets/changelog.js` | 不用等。官网只在 Windows 上改。 |
-| P2 | 核对翻译表剩下的 17 处提示（见下面「翻译表」） | `Localization/translations.py`、`Bookkeeping/Localizable.xcstrings` | 不用等。 |
+| P1 | 真机复核：晚餐自动归类 D4、演示数据 F4–F5、利息收入 U1–U4、旧账熟店 P1–P6、摘要卡片 Q1–Q4 的真机部分、关于页 I4、补回流水 K11–K14、仅余额账户 K15–K17 | [真机清单](../guides/ios-swift-device-checklist.md) | 用户自己测，手机要装构建 411（K11–K17 在 401 上没有）。手机只有一台，一项一项来。 |
+| P2 | 翻译检查脚本认不出 `${…}` 的键，动作那句话一直误报，真漏了也看不出来（见下面「翻译表」） | `Localization/build_catalog.py` | 不用等。 |
 
 **要等别的做完**（发布、验收和待定事项）
 
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
-| P1 | 发下一个 TestFlight 构建，含 PR #14、#15、#16、#17 | [CHANGELOG](../../CHANGELOG.md)、[真机清单](../guides/ios-swift-device-checklist.md) | 代码都已合并，等用户决定发布时间。 |
-| P1 | 微信充值、提现配对 V1–V2 和微信退款 W1–W3、校准余额差额 X1–X7 真机验收 | [真机清单 V、W、X](../guides/ios-swift-device-checklist.md) | 等装上含 PR #15、#16、#17 的构建，411 不含。 |
+| P1 | 发下一个 TestFlight 构建，含 PR #14–#18 | [CHANGELOG](../../CHANGELOG.md)、[真机清单](../guides/ios-swift-device-checklist.md) | 代码都已合并，用户 12-27 说自己去开。 |
+| P1 | 补构建 411 的收尾：更新日志加一节、K11–K17 标构建号；官网更新日志也没有 411，用户说了再改 | [CHANGELOG](../../CHANGELOG.md)、[真机清单](../guides/ios-swift-device-checklist.md)、工作区的 `website/assets/changelog.js` | 等下一个 TestFlight 跑完，和新构建的更新日志一起写（用户 12-27 定）。官网只在 Windows 上改。 |
+| P1 | 微信充值、提现配对 V1–V2 和微信退款 W1–W3、校准余额差额 X1–X7、卡片和快捷指令的繁体英文 Q5 真机验收 | [真机清单 Q、V、W、X](../guides/ios-swift-device-checklist.md) | 等装上含 PR #15–#18 的构建，411 不含。 |
 | 暂缓 | [无岛机型取消实时活动提醒](../decisions/0024-ios-swift-dynamic-island-category-picker.md#无岛机型取消实时活动提醒2026-12-22) | `CategorySnippetView.swift`、`IngestNotifier.swift`、`LiveCategoryActivity.swift` | 12-22 用户只要求记录，暂不改代码。实施前确认已选实时活动的旧设置如何迁移。 |
 
 **其他已确认、等待开发的任务**
@@ -33,7 +33,8 @@
 ## 2026-12-22　翻译表
 
 - [x] 摘要卡片和待分类提示共 11 条已按原目录补入 `Localization/translations.py`。重新生成后，`Bookkeeping/Localizable.xcstrings` 未变。
-- [ ] 核对 `python3 ios-swift/Localization/build_catalog.py --check` 剩下的 17 处原有提示。先区分界面文字（如摘要卡片的「操作」）、语言和币种自称、内部文件名和快捷指令短语，再判定哪些需要补译。未排期。
+- [x] （12-27 核对完，[PR #18](https://github.com/FY0627/Tacito-iOS/pull/18)）`build_catalog.py --check` 的 17 处里补了 3 处：「记录付款截图」动作那句话、演示店名、参数名「操作」。另修了脚本查不出的一处：摘要卡片的账户名没跟着语言。剩 15 处不用补：语言名称 2、繁体币种 4、内部文件名 2、Siri 短语 4（[ADR 0022](../decisions/0022-ios-swift-languages.md) 定了不翻译）、误报 3。
+- [ ] `--check` 把 `${content}` 这类键当成 `%@`，动作那句话补没补都报没翻译。让它认得 `${…}`，这 3 处就只在真漏时才报。未排期。
 
 ## 2026-12-22　重新导入银行卡
 

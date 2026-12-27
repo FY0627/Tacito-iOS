@@ -1,5 +1,10 @@
 # 进度
 
+## 2026-12-27：翻译检查脚本不再误报，PR #19 已合并
+
+- 用户同意后，[PR #19](https://github.com/FY0627/Tacito-iOS/pull/19)（`f18d1e6`，改动 `862d40f`）打包检查通过，已合并，分支已删。`build_catalog.py --check` 认得快捷指令动作里的 `${名字}`，从 15 处降到 12 处，剩下的都不用补。只改检查脚本，App 没变，不用发新构建。
+- 源码检查通过，BKCore 709 项，702 通过、7 项缺样本跳过。故意删掉两条翻译，脚本都报出来了。第一次打包没跑：GitHub 等了 15 分钟没分到机器就取消了，重跑通过。下一步用户用构建 421 照[真机清单](../guides/ios-swift-device-checklist.md)自己测。
+
 ## 2026-12-27：构建 421 已发，补上 411 和 421 的更新日志
 
 - 用户自己开的 TestFlight，[工作流](https://github.com/FY0627/Tacito-iOS/actions/runs/52050571203)成功，`testflight/421` 已打在 `b975cf9` 上，含 PR #14–#18。[更新日志](../../CHANGELOG.md)加了 421、411 两节，[真机清单](../guides/ios-swift-device-checklist.md) K11–K17 标 411，V、W、X、Q5 标 421，D4、F4、F5 改成 401 起有，[待办](TODO.md)照此改。

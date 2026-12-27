@@ -1,6 +1,6 @@
 # 余额对不上时填现在的数，差额记成「没记上」
 
-状态：**已确认**（2026-12-26，用户「确认 R01–R03，每月一笔」）。[实施文档](tasks/2026-12-26-balance-gap.md)。计划名 `balance-gap`。依据[理解文档](../intent/missed-records-and-interest.md)「漏记：12-26 再核一遍」F1–F5、问题 10、11、13–15（用户 12-26 答「补差额，全照推荐」）。入口用户 12-26 晚上又定了：用现有的，不另加，见「入口」。
+状态：**已完成**（2026-12-27，[PR #17](https://github.com/FY0627/Tacito-iOS/pull/17) 已合并，真机没测）。用户 2026-12-26「确认 R01–R03，每月一笔」。[实施文档](tasks/2026-12-26-balance-gap.md)。计划名 `balance-gap`。依据[理解文档](../intent/missed-records-and-interest.md)「漏记：12-26 再核一遍」F1–F5、问题 10、11、13–15（用户 12-26 答「补差额，全照推荐」）。入口用户 12-26 晚上又定了：用现有的，不另加，见「入口」。
 
 ## 用户会看到什么
 
@@ -83,9 +83,9 @@
 
 | 步骤 | 现在到哪 | 要等谁 | 改哪些文件 | 改什么 | 怎样算做完 | 用什么检查 | 能否同时做 |
 |---|---|---|---|---|---|---|---|
-| R01 | 做完，等合并（`1f23a0c`） | [PR #16](https://github.com/FY0627/Tacito-iOS/pull/16) 合并 | `BKDatabase/Migrations.swift`、`BKDatabase/DAO.swift`、`BKModel/Records.swift`、`BKModel/Categories.swift`、`BKModel/Account.swift`、`BKBackend/BalanceGap.swift`（新建）、`BKBackend/LedgerBackend.swift`、`BKBackend/CategoryLearner.swift`、`BKBackend/BackupImport.swift`，测试 `BalanceGapTests.swift`（新建）、`DatabaseTests.swift`、`BackupImportTests.swift` | 差额记成一笔，加分类和表 | 验收 1–4、8、9 的数逐项相符 | BalanceGapTests、DatabaseTests、BackupImportTests | 跟 PR #16 改同两个文件，等它合并。能跟翻译核对同时做 |
-| R02 | 做完，等合并（`f607662`） | R01 | `BKDatabase/Migrations.swift`、`BKDatabase/Database.swift`、`BKBackend/BalanceGap.swift`、`BKBackend/LedgerBackend.swift`、`BalanceGapTests.swift` | 触发器和提交前重算 | 验收 5–7 的数逐项相符 | BalanceGapTests，加全部 BKCore 测试 | 不能，跟 R01 改同样的文件 |
-| R03 | 做完，等合并（和本行同一个提交） | R02 | `Bookkeeping/UI/Assets/CardInfoView.swift`、`Bookkeeping/UI/Common/MoneyInput.swift`、`Bookkeeping/App/LedgerStore.swift`、`Localization/translations.py`、`Bookkeeping/Localizable.xcstrings`，文档 `docs/product/screens.md`、`docs/decisions/0014-ios-swift-entry-types-and-categories.md`、`docs/guides/ios-swift-device-checklist.md`、`docs/INDEX.md` | 灰字换成账上的数，去掉说明 | 验收 10、11 能照状态表逐项看 | 源码检查、BKCore、iOS Swift Build、真机清单新加的一节 | 跟翻译核对改同一个翻译表，排先后 |
+| R01 | 已完成（`1f23a0c`） | [PR #16](https://github.com/FY0627/Tacito-iOS/pull/16) 合并 | `BKDatabase/Migrations.swift`、`BKDatabase/DAO.swift`、`BKModel/Records.swift`、`BKModel/Categories.swift`、`BKModel/Account.swift`、`BKBackend/BalanceGap.swift`（新建）、`BKBackend/LedgerBackend.swift`、`BKBackend/CategoryLearner.swift`、`BKBackend/BackupImport.swift`，测试 `BalanceGapTests.swift`（新建）、`DatabaseTests.swift`、`BackupImportTests.swift` | 差额记成一笔，加分类和表 | 验收 1–4、8、9 的数逐项相符 | BalanceGapTests、DatabaseTests、BackupImportTests | 跟 PR #16 改同两个文件，等它合并。能跟翻译核对同时做 |
+| R02 | 已完成（`f607662`） | R01 | `BKDatabase/Migrations.swift`、`BKDatabase/Database.swift`、`BKBackend/BalanceGap.swift`、`BKBackend/LedgerBackend.swift`、`BalanceGapTests.swift` | 触发器和提交前重算 | 验收 5–7 的数逐项相符 | BalanceGapTests，加全部 BKCore 测试 | 不能，跟 R01 改同样的文件 |
+| R03 | 已完成（`8f714de`） | R02 | `Bookkeeping/UI/Assets/CardInfoView.swift`、`Bookkeeping/UI/Common/MoneyInput.swift`、`Bookkeeping/App/LedgerStore.swift`、`Localization/translations.py`、`Bookkeeping/Localizable.xcstrings`，文档 `docs/product/screens.md`、`docs/decisions/0014-ios-swift-entry-types-and-categories.md`、`docs/guides/ios-swift-device-checklist.md`、`docs/INDEX.md` | 灰字换成账上的数，去掉说明 | 验收 10、11 能照状态表逐项看 | 源码检查、BKCore、iOS Swift Build、真机清单新加的一节 | 跟翻译核对改同一个翻译表，排先后 |
 
 R01、R02 都在同一个迁移 20 里加东西，一起合并、一起发布，不会有只升到一半的数据库。
 

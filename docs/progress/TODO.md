@@ -15,7 +15,7 @@
 
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
-| P2 | 官网更新日志补 411、421 | 工作区的 `website/assets/changelog.js` | 等用户说改。官网只在 Windows 上改。 |
+| 暂缓 | 官网更新日志补 411、421 | 工作区的 `website/assets/changelog.js` | 官网要重新做，先不改（用户 12-27 定），重做时一起补。官网只在 Windows 上改。 |
 | 暂缓 | [无岛机型取消实时活动提醒](../decisions/0024-ios-swift-dynamic-island-category-picker.md#无岛机型取消实时活动提醒2026-12-22) | `CategorySnippetView.swift`、`IngestNotifier.swift`、`LiveCategoryActivity.swift` | 12-22 用户只要求记录，暂不改代码。实施前确认已选实时活动的旧设置如何迁移。 |
 
 **其他已确认、等待开发的任务**

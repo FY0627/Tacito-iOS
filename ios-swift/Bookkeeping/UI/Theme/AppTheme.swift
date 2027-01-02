@@ -63,6 +63,16 @@ enum ThemeColor: String, CaseIterable, Identifiable {
 
     static func color(stored: String) -> Color { Color(uiColor: uiColor(stored: stored)) }
 
+    /// 垫在主题色上面的字：浅的颜色（默认的黄色、自己调的浅色）用黑字，其余用白字
+    static func ink(stored: String, scheme: ColorScheme) -> Color {
+        let traits = UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+        uiColor(stored: stored).resolvedColor(with: traits).getRed(&red, green: &green, blue: &blue, alpha: nil)
+        func linear(_ v: CGFloat) -> CGFloat { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        let luminance: CGFloat = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        return luminance > 0.5 ? .black : .white
+    }
+
     static func title(stored: String) -> String { ThemeColor(rawValue: stored)?.title ?? L("自定义") }
 
     static func stored(custom color: Color) -> String { String(format: "#%06X", color.hex) }

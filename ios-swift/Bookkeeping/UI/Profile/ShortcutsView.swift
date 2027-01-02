@@ -38,11 +38,13 @@ struct ShortcutsView: View {
             case .rates: ExchangeRateSetupSections(part: .rest)
             }
         }
+        // 分段选择在标题位置、四边不留空，离顶上按钮和别的页第一个框一样
+        .compactListTop()
         .navigationTitle("快捷指令")
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// 放在第一组的标题位置（和「我的 › 分类」一样）：上面贴着导航栏，下面和设置隔开固定的一段。
+    /// 放在第一组的标题位置（和「我的 › 分类」一样）：上面离按钮和别的页一样近，下面和设置隔开固定的一段。
     /// 单独占一行或一个空分组时，上面或下面会多出一大段
     private var picker: some View {
         Picker("快捷指令", selection: $kind) {

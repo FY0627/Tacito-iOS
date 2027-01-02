@@ -283,6 +283,7 @@ struct CustomPeriodSheet: View {
                 DatePicker("开始", selection: $from, in: ...to, displayedComponents: .date)
                 DatePicker("结束", selection: $to, in: from..., displayedComponents: .date)
             }
+            .compactListTop()
             .navigationTitle("自定义时间")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

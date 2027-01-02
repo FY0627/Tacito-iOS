@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import BKBackend
 import BKModel
 
 /// 待处理：上面是「待分类」——已经入账、还没分类的支出和收入。点一笔打开面板：写备注、选分类，点「确定」才保存，
@@ -7,7 +8,9 @@ import BKModel
 /// 没确认对方的转账在面板里选「转给自己」（不算收支）或直接选分类（算转给别人）。
 /// 列表里每笔只是一行，不在每一行里放分类格子（旧流水升级后可能有几百笔待分类）。
 /// 下面是「通知待处理」：只能「确认系统给出的候选」或「忽略」，不能借此手动编辑金额、时间。
-/// 通知没写是支出还是收入的（「无法确定资金方向」），由用户选「记为支出」或「记为收入」再记入。
+/// 通知没写是支出还是收入的（「无法确定资金方向」），由用户选「记支出」或「记收入」。
+/// 通知和截图每条一张卡片，按钮在卡片底下排成一排：最该点的用主题色，「忽略」「删除」是灰的，
+/// 「做成识别模板」「拷贝原文」收在「…」里（用户 2027-01-03 定，设计稿「待处理 · 两个改法」的方案一）。
 /// 认不准的写法可以用这条通知「做成识别模板」，之后同样写法的通知按模板识别。
 /// 哪种认不出就做哪种模板：截图还留着的只在「没认出的截图」里在截图上做（一笔也没认出的截图不再另列一条通知），
 /// 文字（短信、邮件、推送，快捷指令交来的截图文字）在通知那一条上做。
@@ -37,17 +40,17 @@ struct PendingView: View {
                 if !shownWaiting.isEmpty {
                     Section {
                         ForEach(shownWaiting) { row in
-                            Button { Task { await open(row) } } label: { UncategorizedRow(row: row) }
+                            Button { Task { await open(row) } } label: { WaitingRow(row: row) }
                         }
                     } header: {
-                        Text("待分类")
+                        Text("待分类").padding(.top, errorText == nil ? -ListTop.titleLift : 0)
                     }
                 }
                 Section {
                     if shown.isEmpty && loaded {
                         Text(account == nil ? "没有待处理的通知" : "这张卡没有待处理的账单").foregroundStyle(.secondary)
                     }
-                    ForEach(shown) { item in
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
                         PendingItemCard(
                             item: item,
                             accounts: store.accounts.filter { $0.isCard || $0.cardType == .wallet },
@@ -59,16 +62,20 @@ struct PendingView: View {
                             },
                             makeTemplate: templateAction(for: item)
                         )
+                        .pendingCardRow(first: index == 0)
                     }
                 } header: {
+                    // 没有待分类时它是第一组
                     Text(account.map { L("\($0.localizedTitle) 的通知") } ?? L("通知待处理"))
+                        .padding(.top, errorText == nil && shownWaiting.isEmpty ? -ListTop.titleLift : 0)
                 }
                 if account == nil, !inbox.isEmpty {
                     Section {
-                        ForEach(inbox) { entry in
+                        ForEach(Array(inbox.enumerated()), id: \.element.id) { index, entry in
                             InboxRow(entry: entry, reason: waitingReason(entry), makeTemplate: templateHelps(entry) ? { screenSource = entry } : nil, delete: {
                                 deleting = entry
                             })
+                            .pendingCardRow(first: index == 0)
                         }
                     } header: {
                         HStack {
@@ -81,6 +88,8 @@ struct PendingView: View {
                     }
                 }
             }
+            // 操作失败时第一组是那行红字，没有标题
+            .compactListTop(titled: errorText == nil)
             .navigationTitle(account == nil ? "待处理" : "待处理账单")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成", systemImage: "checkmark") { dismiss() } } }
@@ -209,38 +218,146 @@ private struct InboxRow: View {
     @State private var thumbnail: UIImage?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Group {
-                if let thumbnail {
-                    Image(uiImage: thumbnail).resizable().scaledToFill()
-                } else {
-                    Color(.secondarySystemFill)
-                }
-            }
-            .frame(width: 56, height: 100)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(reason.map { $0.displayName.loc } ?? L("没有认出付款")).font(.subheadline.weight(.semibold))
-                Text(Fmt.dateTime(entry.capturedAt ?? entry.savedAt)).font(.caption).foregroundStyle(.secondary)
-                if let makeTemplate {
-                    Button(action: makeTemplate) {
-                        Label("做成识别模板", systemImage: "text.viewfinder")
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Group {
+                    if let thumbnail {
+                        Image(uiImage: thumbnail).resizable().scaledToFill()
+                    } else {
+                        Color(.secondarySystemFill)
                     }
-                    .buttonStyle(.borderless)
                 }
-                Button(role: .destructive, action: delete) {
-                    Label("删除", systemImage: "trash")
+                .frame(width: 44, height: 60)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityHidden(true)
+                PendingHeadText(title: reason.map { $0.displayName.loc } ?? L("没有认出付款"), subtitle: Fmt.dateTime(entry.capturedAt ?? entry.savedAt))
+            }
+            PendingButtons { stacked in
+                Button(action: delete) { PendingPill(title: "删除", fills: stacked || makeTemplate == nil) }
+                if let makeTemplate {
+                    Button(action: makeTemplate) { PendingPill(title: "做成识别模板", prominent: true) }
                 }
-                .buttonStyle(.borderless)
             }
         }
-        .padding(.vertical, 4)
         .task { thumbnail = await ScreenshotInbox.thumbnail(entry.id, maxPixel: 300) }
     }
 }
 
-/// 待分类列表里的一行：标题、时间和账户、金额
+// MARK: 待处理卡片的几个部分
+
+private extension View {
+    /// 一条一张卡片：列表自己的底色去掉，卡片之间空 12pt
+    func pendingCardRow(first: Bool) -> some View {
+        padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .listRowInsets(EdgeInsets(top: first ? 0 : 12, leading: 0, bottom: 0, trailing: 0))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+}
+
+/// 标题和下面一行小字，和首页的流水行一样的字
+private struct PendingHeadText: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.body.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+            Text(subtitle).font(.subheadline).foregroundStyle(Color.secondary).lineLimit(1)
+        }
+    }
+}
+
+/// 长得像一笔账的一行：图标、标题、小字、金额
+private struct PendingHead: View {
+    let symbol: String
+    let title: String
+    let subtitle: String
+    var amount: String?
+    var amountStyle = AnyShapeStyle(Color.primary)
+    /// 金额下面的小字（通知写明的实际扣款）
+    var detail: String?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            CategoryIcon(symbol: symbol)
+            PendingHeadText(title: title, subtitle: subtitle)
+            Spacer(minLength: 8)
+            if let amount {
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(amount)
+                        .font(.body.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(amountStyle)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    if let detail {
+                        Text(detail).font(.caption).monospacedDigit().foregroundStyle(Color.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                }
+                .layoutPriority(1)
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 卡片底下的一排按钮；字太大、一排放不下时竖着排（`stacked`），字不会被切掉
+private struct PendingButtons<Content: View>: View {
+    @ViewBuilder let content: (_ stacked: Bool) -> Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { content(false) }
+            VStack(spacing: 8) { content(true) }
+        }
+        // 列表的一行里有几个按钮：写明样式，才各点各的
+        .buttonStyle(.plain)
+        .menuStyle(.button)
+    }
+}
+
+/// 按钮的样子：胶囊，最该点的用主题色，其余是灰的
+private struct PendingPill: View {
+    let title: LocalizedStringKey
+    var prominent = false
+    /// 点了弹出菜单
+    var opensMenu = false
+    /// 占满剩下的宽度；主题色的总是占满
+    var fills = false
+    var minWidth: CGFloat = 104
+    @AppStorage(ThemeColor.key) private var themeColor = ThemeColor.defaultValue
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(title).lineLimit(1)
+            if opensMenu { Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)) }
+        }
+        .font(.callout.weight(prominent ? .semibold : .medium))
+        .foregroundStyle(prominent ? ThemeColor.ink(stored: themeColor, scheme: scheme) : Color.primary)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .frame(minWidth: prominent ? nil : minWidth, maxWidth: prominent || fills ? .infinity : nil, minHeight: 44)
+        .background(prominent ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.tertiarySystemFill)), in: Capsule())
+        .contentShape(Capsule())
+    }
+}
+
+/// 待处理列表里待分类的一行，和下面的通知一样带图标
+private struct WaitingRow: View {
+    let row: RecordRow
+
+    var body: some View {
+        PendingHead(
+            symbol: row.symbol, title: row.title,
+            subtitle: "\(Fmt.dateTime(row.record.effectiveAt)) · \(row.account.localizedText)",
+            amount: row.amountText(inAccount: false), amountStyle: row.amountColor(inAccount: false)
+        )
+    }
+}
+
+/// 选分类面板最上面那一笔：标题、时间和账户、金额
 private struct UncategorizedRow: View {
     let row: RecordRow
 
@@ -434,6 +551,7 @@ struct CategorizeForm: View {
                 Section { Text(errorText).foregroundStyle(.red) }
             }
         }
+        .compactListTop()
         .disabled(busy)
         .categoryPickerActions(categoryActions, type: CategoryType(row.entryType), selected: $categoryID)
         .navigationTitle(title)
@@ -473,93 +591,126 @@ private struct PendingItemCard: View {
     let makeTemplate: (() -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(item.reason.displayName.loc).font(.subheadline.weight(.semibold))
-                Spacer()
-                Text("\(item.source.displayName.loc) · \(Fmt.dateTime(item.receivedAt ?? item.createdAt))").font(.caption).foregroundStyle(.secondary)
-            }
+        VStack(alignment: .leading, spacing: 12) {
             if let draft = item.draft {
-                if draft.interestTotalMinor == nil {
-                    Text(draftSummary(draft)).font(.footnote)
+                PendingHead(
+                    symbol: draft.kind.symbolName, title: title(draft), subtitle: "\(timeText) · \(placeText)",
+                    amount: amountText(draft), amountStyle: draft.direction == .inflow ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.primary),
+                    detail: draft.settlement.map { L("合 \(Self.money($0, direction: nil))") }
+                )
+                HStack(spacing: 6) {
+                    Image(systemName: "info.circle").foregroundStyle(.tint).accessibilityHidden(true)
+                    Text(item.reason.displayName.loc)
                 }
-                Text(draft.evidenceSnippet).font(.caption).foregroundStyle(.secondary).lineLimit(4)
-            } else if let raw = item.rawText {
-                Text(raw).font(.caption).foregroundStyle(.secondary).lineLimit(5)
+                .font(.subheadline.weight(.medium))
+            } else {
+                PendingHead(symbol: sourceSymbol, title: item.reason.displayName.loc, subtitle: "\(timeText) · \(item.source.displayName.loc)")
             }
-            if let raw = item.rawText {
-                // 截图识别出的文字很长、只显示几行：整段拷出来核对，或者发给开发者做样本
-                Button {
-                    UIPasteboard.general.string = raw
-                } label: {
-                    Label("拷贝原文", systemImage: "doc.on.doc")
-                }
-                .buttonStyle(.borderless)
-            }
-            if item.reason == .possibleDuplicate {
-                Text("可能与已有流水重复").font(.caption2).foregroundStyle(.secondary)
+            if let text = item.draft?.evidenceSnippet ?? item.rawText {
+                Text(text).font(.footnote).foregroundStyle(.secondary).lineLimit(4)
             }
             if item.reason == .ambiguousAmount {
                 Text("这条通知里认出了几个金额，每个是一条。记入正确的那一条，其余的会自动忽略。").font(.caption2).foregroundStyle(.secondary)
             }
-            if item.reason.allowsConfirmation, item.draft != nil, item.draft?.interestTotalMinor == nil, candidates.isEmpty, !accounts.isEmpty {
-                // 通知里没认出尾号，或尾号对不上任何卡：选一张卡记入
-                Menu {
-                    ForEach(accounts) { account in
-                        Button(account.localizedTitle) { Task { await confirm(account.id, nil) } }
-                    }
-                } label: {
-                    Label("选择账户记入", systemImage: "creditcard")
+            PendingButtons { stacked in
+                Button { Task { await ignore() } } label: {
+                    PendingPill(title: item.reason == .possibleDuplicate ? "是重复" : "忽略", fills: stacked || main == .none, minWidth: main == .direction ? 80 : 104)
                 }
+                mainButtons
+                if hasMore { moreMenu(stacked: stacked) }
             }
-            if item.reason == .uncertainKind, item.draft?.direction == nil, item.draft != nil, !directionTargets.isEmpty {
-                // 通知没写是支出还是收入：选了方向才能记入。候选只有一个账户时直接记，否则再选账户
-                ForEach([FlowDirection.outflow, .inflow], id: \.self) { direction in
-                    let title: LocalizedStringKey = direction == .outflow ? "记为支出" : "记为收入"
-                    let symbol = direction == .outflow ? "arrow.up.circle" : "arrow.down.circle"
-                    if directionTargets.count == 1 {
-                        Button {
-                            Task { await confirm(directionTargets[0].id, direction) }
-                        } label: {
-                            Label(direction == .outflow ? "记为支出，记入 \(directionTargets[0].localizedTitle)" : "记为收入，记入 \(directionTargets[0].localizedTitle)", systemImage: symbol)
-                        }
-                        .buttonStyle(.borderless)
-                    } else {
-                        Menu {
-                            ForEach(directionTargets) { account in
-                                Button(account.localizedTitle) { Task { await confirm(account.id, direction) } }
-                            }
-                        } label: {
-                            Label(title, systemImage: symbol)
-                        }
-                    }
-                }
-            }
-            if item.reason.allowsConfirmation, item.draft != nil {
-                ForEach(candidates) { account in
-                    Button {
-                        Task { await confirm(account.id, nil) }
-                    } label: {
-                        Label(item.reason == .possibleDuplicate ? "不是重复，记入 \(account.localizedTitle)" : "记入 \(account.localizedTitle)", systemImage: "checkmark.circle")
-                    }
-                    .buttonStyle(.borderless)
-                }
-            }
-            if let makeTemplate, item.rawText != nil, item.reason != .possibleDuplicate {
-                // 用这条通知做识别模板：以后同样写法的通知按模板识别
-                Button(action: makeTemplate) {
-                    Label("做成识别模板", systemImage: "text.viewfinder")
-                }
-                .buttonStyle(.borderless)
-            }
-            Button(role: .destructive) {
-                Task { await ignore() }
-            } label: {
-                Label(item.reason == .possibleDuplicate ? "是重复，忽略" : "忽略", systemImage: "xmark.circle")
-            }
-            .buttonStyle(.borderless)
         }
-        .padding(.vertical, 4)
+    }
+
+    // MARK: 按钮
+
+    /// 这一条最该做的事，用主题色的按钮
+    private enum Main { case record, direction, template, none }
+
+    private var main: Main {
+        if let draft = item.draft {
+            if item.reason.allowsConfirmation, !recordTargets.isEmpty { return .record }
+            // 通知没写是支出还是收入：选了方向才能记入
+            if item.reason == .uncertainKind, draft.direction == nil, !directionTargets.isEmpty { return .direction }
+        }
+        return templateUseful ? .template : .none
+    }
+
+    /// 用这条通知做识别模板：以后同样写法的通知按模板识别。只是问是不是重复的已经认出来了，不用做
+    private var templateUseful: Bool { makeTemplate != nil && item.rawText != nil && item.reason != .possibleDuplicate }
+
+    private var hasMore: Bool { item.rawText != nil }
+
+    @ViewBuilder private var mainButtons: some View {
+        switch main {
+        case .record:
+            let duplicate = item.reason == .possibleDuplicate
+            if let only = recordTargets.first, candidates.count == 1 {
+                Button { Task { await confirm(only.id, nil) } } label: {
+                    PendingPill(title: duplicate ? "不是，记上" : "记上", prominent: true)
+                }
+                .accessibilityLabel(duplicate ? Text("不是重复，记入 \(only.localizedTitle)") : Text("记入 \(only.localizedTitle)"))
+            } else {
+                accountMenu(duplicate ? "不是，记上" : "选账户", accounts: recordTargets, direction: nil)
+            }
+        case .direction:
+            ForEach([FlowDirection.outflow, .inflow], id: \.self) { direction in
+                let out = direction == .outflow
+                // 只有一个账户时直接记，否则再选账户
+                if let only = directionTargets.first, directionTargets.count == 1 {
+                    Button { Task { await confirm(only.id, direction) } } label: {
+                        PendingPill(title: out ? "记支出" : "记收入", prominent: true)
+                    }
+                    .accessibilityLabel(out ? Text("记为支出，记入 \(only.localizedTitle)") : Text("记为收入，记入 \(only.localizedTitle)"))
+                } else {
+                    accountMenu(out ? "记支出" : "记收入", accounts: directionTargets, direction: direction)
+                }
+            }
+        case .template:
+            if let makeTemplate {
+                Button(action: makeTemplate) { PendingPill(title: "做成识别模板", prominent: true) }
+            }
+        case .none:
+            EmptyView()
+        }
+    }
+
+    private func accountMenu(_ title: LocalizedStringKey, accounts: [Account], direction: FlowDirection?) -> some View {
+        Menu {
+            ForEach(accounts) { account in
+                Button(account.localizedTitle) { Task { await confirm(account.id, direction) } }
+            }
+        } label: {
+            PendingPill(title: title, prominent: true, opensMenu: direction == nil)
+        }
+    }
+
+    private func moreMenu(stacked: Bool) -> some View {
+        Menu {
+            if templateUseful, main != .template, let makeTemplate {
+                Button("做成识别模板", systemImage: "text.viewfinder", action: makeTemplate)
+            }
+            if let raw = item.rawText {
+                // 截图识别出的文字很长、只显示几行：整段拷出来核对，或者发给开发者做样本
+                Button("拷贝原文", systemImage: "doc.on.doc") { UIPasteboard.general.string = raw }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.body.weight(.medium))
+                .foregroundStyle(Color.primary)
+                .frame(minWidth: 44, maxWidth: stacked ? .infinity : nil, minHeight: 44)
+                .background(Color(.tertiarySystemFill), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .accessibilityLabel("更多")
+    }
+
+    // MARK: 账户
+
+    /// 能记入的账户：有候选就只有候选；通知里没认出尾号、或尾号对不上任何卡时是全部账户。
+    /// 收益截图只能记入候选
+    private var recordTargets: [Account] {
+        candidates.isEmpty && item.draft?.interestTotalMinor == nil ? accounts : candidates
     }
 
     private var candidates: [Account] {
@@ -574,15 +725,54 @@ private struct PendingItemCard: View {
         candidates.isEmpty ? accounts : candidates
     }
 
-    private func draftSummary(_ d: EventDraft) -> String {
-        var parts: [String] = []
-        let currency = d.amount.preferredCurrency?.rawValue ?? d.amount.currencyCandidates.map(\.rawValue).joined(separator: "/")
-        parts.append("\(d.direction?.displayName.loc ?? L("方向未知")) \(currency.isEmpty ? "" : currency + " ")\(d.amount.digits)")
-        parts.append(d.kind.displayName.loc)
-        if let s = d.settlement { parts.append(L("实际扣款 \(s.preferredCurrency?.rawValue ?? "") \(s.digits)")) }
-        if let tail = d.cardTail { parts.append(L("尾号 \(tail)")) }
-        if let c = d.counterparty { parts.append(c) }
-        if let t = d.transactionTime { parts.append(Fmt.wallClock(t)) }
-        return parts.joined(separator: " · ")
+    // MARK: 文字
+
+    /// 交易对方，没有就写交易性质；从「含手续费」拆出来的那一条写「手续费」
+    private func title(_ d: EventDraft) -> String {
+        if !d.isSplitFee, let counterparty = d.counterparty, !counterparty.isEmpty { return counterparty }
+        return d.kind.displayName.loc
+    }
+
+    /// 通知收到的时间；通知写的交易日期不是收到那天时写交易日期，免得看错是哪天
+    private var timeText: String {
+        let received = item.receivedAt ?? item.createdAt
+        if let t = item.draft?.transactionTime, t.hasDate {
+            let day = Fmt.calendar.dateComponents([.month, .day], from: received)
+            if day.month != t.month || day.day != t.day { return Fmt.wallClock(t) }
+        }
+        return Fmt.dateTime(received)
+    }
+
+    /// 点了按钮就记到的那个账户（只有一个可记时），否则写通知里的尾号，都没有写从哪来的
+    private var placeText: String {
+        let targets = main == .direction ? directionTargets : candidates
+        if targets.count == 1 { return targets[0].localizedTitle }
+        if let tail = item.draft?.cardTail { return L("尾号 \(tail)") }
+        return item.source.displayName.loc
+    }
+
+    private var sourceSymbol: String {
+        switch item.source {
+        case .sms: "message"
+        case .email: "envelope"
+        case .screenshot: "photo"
+        default: "bell"
+        }
+    }
+
+    /// 收益截图读到的是累计收益，不是这一笔的金额，不写
+    private func amountText(_ d: EventDraft) -> String? {
+        d.interestTotalMinor == nil ? Self.money(d.amount, direction: d.direction) : nil
+    }
+
+    /// 和流水行一样写「-¥26.00」；不知道方向不带正负号；币种或数字定不下来照通知里的写「CNY/JPY 1,000」
+    private static func money(_ amount: AmountText, direction: FlowDirection?) -> String {
+        let currency = amount.preferredCurrency ?? (amount.currencyCandidates.count == 1 ? amount.currencyCandidates[0] : nil)
+        if let currency, case .success(let minor) = AmountParser.minorUnits(amount.digits, exponent: currency.minorUnitExponent) {
+            return direction.map { MoneyFormat.signed(minor, currency: currency, direction: $0) } ?? Fmt.money(minor, currency)
+        }
+        let codes = currency?.rawValue ?? amount.currencyCandidates.map(\.rawValue).joined(separator: "/")
+        let sign = direction.map { $0 == .inflow ? "+" : "-" } ?? ""
+        return sign + (codes.isEmpty ? amount.digits : "\(codes) \(amount.digits)")
     }
 }

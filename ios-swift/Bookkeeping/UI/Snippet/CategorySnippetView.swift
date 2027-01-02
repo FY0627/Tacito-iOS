@@ -57,12 +57,12 @@ struct SummaryExampleSection: View {
             }
         }
         if mode == .island {
-            Section("效果演示") {
+            Section {
                 IslandPreview(hasIsland: hasIsland, reminderOnly: islandMode == .reminder, previewPicker: preview)
                     .id(islandMode)
             }
         } else if mode == .summary {
-            Section("效果演示") {
+            Section {
                 SummaryExample(picker: preview ?? IslandPreview.demoPicker(categories: store.categories), sample: sample)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)

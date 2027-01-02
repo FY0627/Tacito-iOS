@@ -18,6 +18,7 @@ struct CategoryCheckupView: View {
                 ProgressView()
             }
         }
+        .compactListTop()
         .navigationTitle("分类建议体检")
         .navigationBarTitleDisplayMode(.inline)
         .task { await run() }

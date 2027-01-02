@@ -40,6 +40,7 @@ struct SimulationView: View {
             }
         }
         .disabled(busy)
+        .compactListTop()
         .navigationTitle("模拟消费")
         .navigationBarTitleDisplayMode(.inline)
         .task { count = await store.simulatedRecordCount() }

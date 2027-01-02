@@ -147,8 +147,11 @@ struct NetWorthDetailView: View {
         let summary = NetWorth(store: store, rates: rates.rates, primary: CurrencyCode(primaryCode))
         NavigationStack {
             List {
-                Section(summary.converted == nil ? summary.main.currency.localizedName : L("合计（\(summary.main.currency.localizedName)）")) {
+                Section {
                     totalsRows(summary.main)
+                } header: {
+                    Text(summary.converted == nil ? summary.main.currency.localizedName : L("合计（\(summary.main.currency.localizedName)）"))
+                        .padding(.top, -ListTop.titleLift)
                 }
                 if !summary.totals.isEmpty {
                     let empty = summary.totals.filter { $0.assets == 0 && $0.liabilities == 0 }
@@ -182,6 +185,7 @@ struct NetWorthDetailView: View {
                     }
                 }
             }
+            .compactListTop(titled: true)
             .navigationTitle("净资产")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

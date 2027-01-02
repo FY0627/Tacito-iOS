@@ -10,6 +10,7 @@ import BKBackend
 struct ExchangeRateGuideView: View {
     var body: some View {
         List { ExchangeRateSetupSections() }
+            .compactListTop()
             .navigationTitle("用快捷指令更新汇率")
             .navigationBarTitleDisplayMode(.inline)
     }

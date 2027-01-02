@@ -76,6 +76,19 @@ extension RecordRow {
         return record.direction == .outflow ? "\(account.localizedText) → \(peer.localizedText)" : "\(peer.localizedText) → \(account.localizedText)"
     }
 
+    /// 流水详情里分两行写的转出、转入账户；同一个账户换汇时后面写上币种
+    var transferSides: (from: String, to: String)? {
+        guard let peer, entryType == .transfer else { return nil }
+        let out = record.direction == .outflow
+        var own = account.localizedText
+        var other = peer.localizedText
+        if isExchange, let peerMoney {
+            own += " " + record.currency.localizedName
+            other += " " + peerMoney.currency.localizedName
+        }
+        return out ? (own, other) : (other, own)
+    }
+
     /// 卡片详情里写另一边：「转到 工商银行 ·6621」；同一个账户换汇写「换成人民币」
     var transferSideText: String? {
         guard let peer, entryType == .transfer else { return nil }

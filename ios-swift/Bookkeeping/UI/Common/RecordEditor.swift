@@ -238,6 +238,7 @@ struct RecordEditor: View {
             }
             .inputProblemAlert($problem)
             .categoryPickerActions(categoryActions, type: CategoryType(type), selected: $categoryID)
+            .compactListTop()
             .navigationTitle("编辑流水")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

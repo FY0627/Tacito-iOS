@@ -139,6 +139,7 @@ struct SkippedImportList: View {
                 }
             }
         }
+        .compactListTop()
         .navigationTitle("不能导入")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -154,6 +155,7 @@ struct LaterImportList: View {
         List(later) { item in
             ImportChoiceRow(entry: item.entry, duplicate: item.possibleDuplicate, id: item.id, checked: $checked)
         }
+        .compactListTop()
         .navigationTitle("开始用 Tacito 以后")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -183,6 +185,7 @@ private struct RecoveryList: View {
                 }
             }
         }
+        .compactListTop()
         .navigationTitle("可补回的流水")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -333,6 +336,7 @@ struct ImportTidyView: View {
                 }
             }
             .disabled(saving)
+            .compactListTop()
             .navigationTitle("整理账户")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

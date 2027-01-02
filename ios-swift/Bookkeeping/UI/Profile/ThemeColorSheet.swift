@@ -31,6 +31,7 @@ struct ThemeColorSheet: View {
                     }
                 }
             }
+            .compactListTop()
             .navigationTitle("主题色")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -39,6 +39,26 @@ extension View {
     }
 }
 
+/// 列表第一条内容离顶上那排按钮（或搜索框）多远：都照「记一笔」，按钮底边到第一个框 16pt（用户 2027-01-02）。
+/// 系统默认是 45pt 左右
+enum ListTop {
+    /// 看得见的间距
+    static let gap: CGFloat = 16
+    /// 系统导航栏的底边比按钮底边低 10pt，列表顶上再留这么多就是 `gap`
+    static let margin: CGFloat = 6
+    /// 第一组有标题时，标题文字上面系统自己留了 13pt：列表顶上不再留，标题再往上提 7pt，文字离按钮就是 `gap`
+    static let titleLift: CGFloat = 7
+}
+
+extension View {
+    /// 有系统导航栏的列表：第一个框离按钮和「记一笔」一样近。
+    /// `titled`：第一组有标题，量到标题文字，标题上另加 `.padding(.top, -ListTop.titleLift)`
+    func compactListTop(titled: Bool = false) -> some View {
+        contentMargins(.top, titled ? 0 : ListTop.margin, for: .scrollContent)
+            .environment(\.defaultMinListHeaderHeight, 14)
+    }
+}
+
 /// 列表第一组的位置，从状态栏下面算
 struct FirstBoxPosition: Equatable {
     /// 第一个白框的顶端

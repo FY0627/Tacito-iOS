@@ -33,6 +33,7 @@ struct NotificationSettingsView: View {
         .animation(.smooth(duration: 0.3), value: notifyMode)
         .animation(.smooth(duration: 0.3), value: notifyRates)
         .animation(.smooth(duration: 0.3), value: islandMode)
+        .compactListTop()
         .navigationTitle("通知")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: notifyMode) { _, mode in

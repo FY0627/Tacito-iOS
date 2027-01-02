@@ -43,6 +43,7 @@ struct DiagnosticLogView: View {
                             .padding(.vertical, 3)
                         }
                     }
+                    .compactListTop()
                 }
             } else {
                 ProgressView()

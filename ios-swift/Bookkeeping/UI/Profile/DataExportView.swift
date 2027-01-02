@@ -40,7 +40,7 @@ struct DataExportView: View {
                         row("账本（导入用）", detail: ledgerDetail, systemImage: "list.bullet.rectangle")
                     }
                     Toggle(isOn: $choice.tables) {
-                        row("表格（CSV）", detail: nil, systemImage: "tablecells")
+                        row("表格", detail: nil, systemImage: "tablecells")
                     }
                     if let preview, preview.faceImages > 0 {
                         Toggle(isOn: $choice.faceImages) {
@@ -87,6 +87,7 @@ struct DataExportView: View {
                 Section { Text(errorText).foregroundStyle(.red) }
             }
         }
+        .compactListTop()
         .navigationTitle("导出数据")
         .navigationBarTitleDisplayMode(.inline)
         .task {

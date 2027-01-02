@@ -156,16 +156,18 @@ struct CurrencyPicker: View {
 
     var body: some View {
         List {
-            if query.trimmingCharacters(in: .whitespaces).isEmpty {
+            if !searching {
                 if !suggested.isEmpty {
-                    Section("我的账户里有的") { ForEach(suggested.map(CurrencyCatalog.entry)) { row($0) } }
+                    Section { ForEach(suggested.map(CurrencyCatalog.entry)) { row($0) } } header: { header("我的账户里有的", first: true) }
                 }
                 // 单选时选着的已经在上面一组里打了勾，不再单列
                 let shownChosen = multiple ? chosen : chosen.filter { !suggested.contains($0.code) }
                 if !shownChosen.isEmpty {
-                    Section("已选") { ForEach(shownChosen) { row($0) } }
+                    Section { ForEach(shownChosen) { row($0) } } header: { header("已选", first: suggested.isEmpty) }
                 }
-                Section("常用") { ForEach(CurrencyCatalog.common) { row($0) } }
+                Section { ForEach(CurrencyCatalog.common) { row($0) } } header: {
+                    header("常用", first: suggested.isEmpty && shownChosen.isEmpty)
+                }
                 ForEach(CurrencyCatalog.sections) { section in
                     Section(section.letter) { ForEach(section.entries) { row($0) } }
                         .sectionIndexLabel(Text(section.letter))
@@ -179,6 +181,8 @@ struct CurrencyPicker: View {
                 }
             }
         }
+        // 搜出来的几行没有标题
+        .compactListTop(titled: !searching)
         .listSectionIndexVisibility(.visible)
         // 列表不跟着键盘变矮：否则收起键盘时列表比键盘晚一步变回原来的高度，
         // 搜索框后面露出一块矩形跟着它回到底部。键盘挡住的几行往下一翻键盘就收起，看得到
@@ -199,6 +203,13 @@ struct CurrencyPicker: View {
                 }
             }
         }
+    }
+
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// `first`：排在最上面的一组，标题离顶上的按钮近一点（`ListTop`）
+    private func header(_ title: LocalizedStringKey, first: Bool) -> some View {
+        Text(title).padding(.top, first ? -ListTop.titleLift : 0)
     }
 
     private var chosen: [CurrencyEntry] {

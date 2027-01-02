@@ -159,10 +159,11 @@ struct RecordDetailSheet: View {
     }
 }
 
-/// 单笔流水详情：类型、分类、账户、时间、备注（直接写）；
-/// 退款、手续费、同一单的其他几笔；方向、交易性质、状态、来源、原始通知收在「更多信息」里。
+/// 单笔流水详情：最上面不装框，放大写金额（图标、标题、金额、时间）；下面一张卡片是分类、账户、备注（直接写）；
+/// 退款、同一单的其他几笔各一块；类型、方向、交易性质、状态、来源、原始通知收在「更多信息」里。
+/// 同一件事只写一遍：标题就是交易对方时不再列「交易对方」（用户 2027-01-03 定，设计稿「流水详情 · 两个改法」的方案一）。
 /// 不写「流水详情」标题：点进来就知道是哪一笔。
-/// 点上面那一组里的金额、类型、分类、账户、时间这些，弹出编辑（`RecordEditor`），可以改类型、金额、币种、分类、账户、交易对方、时间、备注和实际扣款。
+/// 点最上面那一块，或者卡片里带箭头的行，弹出编辑（`RecordEditor`），可以改类型、金额、币种、分类、账户、交易对方、时间、备注和实际扣款。
 /// 右上角是「合并」（能合并时）或「拆开」（合成的一单、手动合成的转帐，和合并一样的图标、箭头朝左）和「删除」：删除点了先在按钮下面弹出一个小菜单确认，不弹对话框。
 /// 详情里的操作按钮文字靠左（和系统菜单一样）。
 struct RecordDetailView: View {
@@ -182,6 +183,7 @@ struct RecordDetailView: View {
     @State private var closingHold = false
     @State private var note = ""
     @FocusState private var noteFocused: Bool
+    @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 46
 
     var body: some View {
         Group {
@@ -248,81 +250,61 @@ struct RecordDetailView: View {
         let r = row.record
         return Form {
             Section {
-                editable {
-                    HStack(spacing: 12) {
-                        CategoryIcon(symbol: row.symbol)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(row.title).font(.headline).lineLimit(2)
-                            Text(row.categoryText).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-                editable {
-                    Text(row.amountText(inAccount: true))
-                        .font(.largeTitle.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(row.amountColor(inAccount: true))
-                        .strikethrough(r.status == .failed)
-                }
-                if let charge = row.charge {
-                    editable { chargeRow(charge, record: r) }
-                }
-                editable {
-                    LabeledContent("类型", value: r.isRefund ? L("支出（退款，从支出里减掉）") : row.entryType.displayName.loc)
-                }
+                Button { editing = true } label: { hero(row) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(Text("编辑"))
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 6, trailing: 0))
+                    .listRowBackground(Color.clear)
+            }
+            Section {
                 if row.entryType != .transfer {
-                    editable {
-                        LabeledContent("分类") {
-                            Text(r.categoryAuto ? L("\(row.categoryText)（自动归类）") : row.categoryText)
-                                .foregroundStyle(row.isUncategorized ? AppTheme.debt : Color.secondary)
-                        }
-                    }
+                    editable(
+                        "tag", "分类", value: r.categoryAuto ? L("\(row.categoryText)（自动归类）") : row.categoryText,
+                        color: row.isUncategorized ? AppTheme.debt : Color.primary
+                    )
                 }
                 if (r.kind == .transferIn || r.kind == .transferOut), r.transferGroupID == nil, r.status == .posted {
-                    Picker(r.direction == .outflow ? "转给" : "来自", selection: Binding(
+                    Picker(selection: Binding(
                         get: { r.transferParty },
                         set: { party in Task { await setTransferParty(party) } }
                     )) {
                         Text("未确认").tag(TransferParty?.none)
                         Text("自己的账户").tag(TransferParty?.some(.own))
                         Text("别人").tag(TransferParty?.some(.other))
+                    } label: {
+                        HStack(spacing: 12) {
+                            DetailIcon(symbol: "person")
+                            Text(r.direction == .outflow ? "转给" : "来自").foregroundStyle(Color.secondary)
+                        }
                     }
                 }
-                editable {
-                    if let route = row.transferRoute {
-                        LabeledContent("转帐", value: route)
-                    } else {
-                        LabeledContent("账户", value: row.account.localizedText)
-                    }
+                if let sides = row.transferSides {
+                    editable("arrow.up.circle", "转出", value: sides.from)
+                    editable("arrow.down.circle", "转入", value: sides.to)
+                } else {
+                    editable(row.account.cardType.symbolName, "账户", value: row.account.localizedText)
                 }
                 // 到账和转出不一样（手续费、换汇）时写出另一边
                 if let other = row.peerMoney, other != r.money {
-                    editable {
-                        LabeledContent(r.direction == .outflow ? "到账" : "转出", value: Fmt.money(other.minorUnits, other.currency))
-                    }
+                    editable("banknote", r.direction == .outflow ? "到账金额" : "转出金额", value: Fmt.money(other.minorUnits, other.currency))
                 }
                 if let fee = row.transferFeeMinor {
-                    LabeledContent("手续费", value: Fmt.money(fee, r.currency))
-                }
-                editable {
-                    LabeledContent("时间", value: Fmt.recordDateTime(r))
-                }
-                if let counterparty = r.counterparty {
-                    editable {
-                        LabeledContent("交易对方", value: counterparty)
-                    }
+                    DetailField(symbol: "percent", title: "手续费", value: Fmt.money(fee, r.currency))
                 }
                 if let fee = detail.fee {
-                    LabeledContent("手续费", value: Fmt.money(fee.record.amountMinor, fee.record.currency))
+                    DetailField(symbol: "percent", title: "手续费", value: Fmt.money(fee.record.amountMinor, fee.record.currency))
                 }
-            }
-
-            Section("备注") {
-                TextField("写点什么，比如买了什么", text: $note, axis: .vertical)
-                    .lineLimit(1...5)
-                    .focused($noteFocused)
-                    .submitLabel(.done)
+                // 最上面的标题就是交易对方时不再写一遍
+                if let counterparty = r.counterparty, !counterparty.isEmpty, counterparty != row.title {
+                    editable("bag", "交易对方", value: counterparty)
+                }
+                HStack(spacing: 12) {
+                    DetailIcon(symbol: "pencil")
+                    TextField("写备注，比如买了什么", text: $note, axis: .vertical)
+                        .lineLimit(1...5)
+                        .focused($noteFocused)
+                        .submitLabel(.done)
+                }
             }
 
             if !detail.refunds.isEmpty {
@@ -356,11 +338,9 @@ struct RecordDetailView: View {
                 }
             }
             if !detail.orderMembers.isEmpty {
-                Section {
-                    LabeledContent("整单", value: Fmt.money(row.record.amountMinor + detail.orderMembers.map(\.record.amountMinor).reduce(0, +), r.currency))
+                let total = r.amountMinor + detail.orderMembers.map(\.record.amountMinor).reduce(0, +)
+                Section("同一单 · 共 \(Fmt.money(total, r.currency))") {
                     ForEach(detail.orderMembers) { member in link(member) }
-                } header: {
-                    Text("同一单")
                 }
             }
 
@@ -370,6 +350,7 @@ struct RecordDetailView: View {
 
             Section {
                 DisclosureGroup("更多信息", isExpanded: $showMore) {
+                    LabeledContent("类型", value: r.isRefund ? L("支出（退款，从支出里减掉）") : row.entryType.displayName.loc)
                     LabeledContent("方向", value: r.direction.displayName.loc)
                     LabeledContent("交易性质", value: r.kind.displayName.loc)
                     LabeledContent("状态", value: r.status.displayName.loc)
@@ -389,6 +370,8 @@ struct RecordDetailView: View {
                         }
                     }
                 }
+                // 箭头用灰色，和上面几行的一样
+                .tint(Color.secondary)
             }
             // 通知记上的、原文还在：「不记」删掉这笔并记住这种写法（朝朝宝这类余额的进出），以后同样的通知不记
             if detail.evidence.contains(where: { $0.source != .manual && $0.source != .screenshot && $0.rawText != nil }) {
@@ -401,9 +384,8 @@ struct RecordDetailView: View {
                 }
             }
         }
-        // 第一张卡片和上面的按钮之间留一小段，不留一大块空白（默认空着的分组标题有三十多点高）
-        .contentMargins(.top, 6, for: .scrollContent)
-        .environment(\.defaultMinListHeaderHeight, 14)
+        .listSectionSpacing(20)
+        .compactListTop()
     }
 
     /// 能合并（右上角「合并」）：不在合成的一单里、已入账的支出或收入（手动合成的转帐也是转帐），
@@ -435,12 +417,56 @@ struct RecordDetailView: View {
         }
     }
 
-    /// 上面那一组能改的一行：点一下弹出编辑。文字照原来的颜色，不变成主题色
-    private func editable<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        Button { editing = true } label: {
-            content()
+    /// 最上面不装框的一块：图标、标题、金额、时间。点一下也弹出编辑（改金额、类型、时间从这里进）
+    private func hero(_ row: RecordRow) -> some View {
+        let r = row.record
+        return VStack(spacing: 0) {
+            Image(systemName: row.symbol)
+                .font(.title)
                 .foregroundStyle(Color.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(width: 60, height: 60)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .accessibilityHidden(true)
+            Text(row.title)
+                .font(.title3.weight(.semibold)).foregroundStyle(Color.primary)
+                .lineLimit(2)
+                .padding(.top, 12)
+            Text(row.amountText(inAccount: true))
+                .font(.system(size: amountSize, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(row.amountColor(inAccount: true))
+                .strikethrough(r.status == .failed)
+                .lineLimit(1).minimumScaleFactor(0.5)
+                .padding(.top, 8)
+            if let charge = row.charge {
+                Text("\(Fmt.charge(charge)) · \(chargeNote(charge))")
+                    .font(.subheadline).foregroundStyle(Color.secondary)
+                    .padding(.top, 2)
+            }
+            Text(heroSubtitle(row))
+                .font(.subheadline).foregroundStyle(Color.secondary)
+                .padding(.top, 6)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// 时间；转帐、退款，还有冻结、失败这些不是已入账的，写在后面。支出、收入看金额的正负就知道，不写
+    private func heroSubtitle(_ row: RecordRow) -> String {
+        let r = row.record
+        var parts = [Fmt.recordDateTime(r)]
+        if r.isRefund { parts.append(L("退款")) } else if row.entryType == .transfer { parts.append(row.entryType.displayName.loc) }
+        if r.status != .posted { parts.append(r.status.displayName.loc) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 卡片里能改的一行：点一下弹出编辑，右边有箭头。文字不变成主题色
+    private func editable(_ symbol: String, _ title: LocalizedStringKey, value: String, color: Color = .primary) -> some View {
+        Button { editing = true } label: {
+            DetailField(symbol: symbol, title: title, value: value, color: color, opens: true)
                 .contentShape(Rectangle())
         }
         .accessibilityHint(Text("编辑"))
@@ -454,17 +480,7 @@ struct RecordDetailView: View {
         }
     }
 
-    /// 换成账户的另一个币种扣（卡里没有这个币种，或者这个币种不够，ADR 0018）：扣了多少（估算的写明用哪天的汇率）
-    private func chargeRow(_ charge: RecordCharge, record: LedgerRecord) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            let name = charge.currency.localizedName
-            LabeledContent(record.direction == .inflow ? L("存入\(name)") : L("从\(name)扣款")) {
-                Text(charge.amountMinor.map { Fmt.money($0, charge.currency) } ?? L("还没有汇率")).monospacedDigit()
-            }
-            Text(chargeNote(charge)).font(.footnote).foregroundStyle(.secondary)
-        }
-    }
-
+    /// 换成账户的另一个币种扣（卡里没有这个币种，或者这个币种不够，ADR 0018）：用哪天的汇率估算的
     private func chargeNote(_ charge: RecordCharge) -> String {
         if charge.isActual { return L("你填写的实际金额") }
         guard let day = charge.rateDay else { return L("导入汇率后按交易当天的汇率估算") }
@@ -545,6 +561,45 @@ struct RecordDetailView: View {
             dismiss()
         } catch {
             saveError = L("删除失败：\(error.localizedDescription)")
+        }
+    }
+}
+
+/// 流水详情卡片里每行最左边的小图标
+private struct DetailIcon: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.body)
+            .foregroundStyle(Color.secondary)
+            .frame(width: 24)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 流水详情卡片里的一行：图标、灰的名称、值；`opens`：点了弹出编辑，右边画箭头
+private struct DetailField: View {
+    let symbol: String
+    let title: LocalizedStringKey
+    let value: String
+    var color = Color.primary
+    var opens = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            DetailIcon(symbol: symbol)
+            LabeledContent {
+                Text(value).foregroundStyle(color)
+            } label: {
+                Text(title).foregroundStyle(Color.secondary)
+            }
+            if opens {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color(.tertiaryLabel))
+                    .accessibilityHidden(true)
+            }
         }
     }
 }

@@ -3037,28 +3037,6 @@
         }
       }
     },
-    "从%@扣款" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Charged in %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "从%@扣款"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "從%@扣款"
-          }
-        }
-      }
-    },
     "从相册选截图" : {
       "localizations" : {
         "en" : {
@@ -4283,6 +4261,28 @@
         }
       }
     },
+    "写备注，比如买了什么" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a note, like what you bought"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写备注，比如买了什么"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "寫備註，例如買了什麼"
+          }
+        }
+      }
+    },
     "写法" : {
       "localizations" : {
         "en" : {
@@ -4939,28 +4939,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "別人"
-          }
-        }
-      }
-    },
-    "到账" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Received"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "到账"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "入帳"
           }
         }
       }
@@ -6881,24 +6859,24 @@
         }
       }
     },
-    "同一单" : {
+    "同一单 · 共 %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Same Order"
+            "value" : "Same Order · %@ Total"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "同一单"
+            "value" : "同一单 · 共 %@"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "同一筆訂單"
+            "value" : "同一筆訂單 · 共 %@"
           }
         }
       }
@@ -8055,28 +8033,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "存入"
-          }
-        }
-      }
-    },
-    "存入%@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deposited in %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "存入%@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "存入%@"
           }
         }
       }
@@ -12437,28 +12393,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "資料"
-          }
-        }
-      }
-    },
-    "整单" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Order Total"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "整单"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "整筆訂單"
           }
         }
       }
@@ -20503,28 +20437,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "繳款／帳單／扣款提醒"
-          }
-        }
-      }
-    },
-    "还没有汇率" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No rate yet"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "还没有汇率"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "還沒有匯率"
           }
         }
       }

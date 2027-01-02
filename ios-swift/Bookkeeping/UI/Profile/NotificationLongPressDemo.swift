@@ -18,7 +18,8 @@ struct NotificationCard: View {
         return colorScheme == .dark ? .dark : .light
     }
 
-    private var corner: CGFloat { lifted ? 32 : 22 }
+    /// 平时放在列表的一格里：iOS 26 把一格按约 26 的圆角裁掉，卡片的圆角比它小，四个角的描边就被裁没了（原来是 22）
+    private var corner: CGFloat { lifted ? 32 : 28 }
 
     var body: some View {
         HStack(alignment: .top, spacing: lifted ? 12 : 10) {

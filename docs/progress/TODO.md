@@ -9,6 +9,8 @@
 | 优先 | 事 | 主要文件 | 等什么 |
 |---|---|---|---|
 | P1 | 待处理页两处：忽略过的通知下次还来；同一张截图列两遍。见[下面](#2027-01-02待处理页忽略过的还来截图列两遍) | `UI/Pending/PendingView.swift`、`App/ScreenshotInbox.swift`、`App/LedgerStore.swift`、`BKBackend/LedgerBackend.swift`、`BKBackend/Parsing/MessageTemplates.swift` | 不用等。两处改同一个文件，按顺序做，不同时做。用户另开对话做。 |
+| P1 | 删一笔转帐要删两次。见[下面](#2027-01-03转帐手续费没地方填删转帐要删两次) | `BKDatabase/DAO.swift`（`RecordDAO.delete`）、`BKBackend/LedgerBackend.swift`、`UI/Common/RecordRowView.swift`、`UI/Common/RecordSwipe.swift` | 等 `fix/2027-01-02-list-top-gap` 合并（它改了流水详情）。用户另开对话做。 |
+| P2 | 手续费没有填的地方。见[下面](#2027-01-03转帐手续费没地方填删转帐要删两次) | `UI/Home/AddRecordView.swift`、`UI/Common/RecordEditor.swift`、`UI/Common/TransferSideFields.swift`、`BKBackend/LedgerBackend.swift` | 同上；先写理解文档问用户。用户另开对话做。 |
 | P1 | 真机复核剩下的：利息收入 U1–U4、全额退款 W2 | [真机清单](../guides/ios-swift-device-checklist.md) | 都等用户有这样的页、账单可截。其余 12-27 用户定算过，有问题再反馈，哪些真机上没看写在清单里。 |
 
 **要等别的做完**（发布、验收和待定事项）
@@ -23,6 +25,25 @@
 | 优先 | 事 | 等什么 |
 |---|---|---|
 | — | 暂无 | — |
+
+## 2027-01-03　转帐：手续费没地方填、删转帐要删两次
+
+用户 2027-01-03 看流水详情的设计稿时提的，先记下，另开对话做。下面的原因是照代码查的，没在手机上复现。
+
+### 1. 删一笔转帐要删两次
+
+- [ ] **用户说的**：删除一笔转帐要删两次，要修。
+- **原因**：转帐在账本里是两笔（转出、转入，同一个 `transferGroupID`），首页合成一行。删除（`LedgerBackend.deleteRecord` → `RecordDAO.delete`）只删点的那一笔，另一笔留着，变回单独一行，要再删一次。流水详情右上角、列表左滑、资产页卡片详情走的都是它。
+- **动手前问用户**：手动记的转帐两边一起删应该没有疑问；两条银行通知自动配成的、用户手动「合并」成的转帐，也是一起删，还是只删一边；在一张卡的详情里删，另一张卡的那笔要不要也没了（两边余额都会变）。「不记」（`skipRecord`）也只删一笔，要不要一样。
+- **要注意**：手动「合并」成的转帐，现在故意只删点的那一笔，另一笔变回原来的支出或收入（测试 `testBreakingUpAMergedTransferNeverDeletesEitherSide`）。要改成一起删，就是推翻这一条，先问。
+- **要带的测试**：BKCore 里删转帐以后两边余额对、不留孤零零的一笔；同一条通知再来不重新记上。
+
+### 2. 手续费没有填的地方
+
+- [ ] **用户说的**：现在没有输入手续费的地方。
+- **现状**：记一笔、编辑流水里的转帐只能填「到账金额」，比转出少的部分算成手续费（`RecordRow.transferFeeMinor`），没有写着「手续费」的框。支出的手续费只有通知里写明的才有（`feeMinor`），手动记的、编辑的都填不了。
+- **撞上的旧决定**：[ADR 0014](../decisions/0014-ios-swift-entry-types-and-categories.md)「差额不算支出」：转帐的手续费只体现在余额上，不进统计。如果要算支出，先问用户，改了要在 ADR 里写明。
+- **动手前问用户**：只有转帐要填，还是支出也要；转帐填了手续费，到账金额是不是自动算出来（转出 − 手续费）；手续费算不算支出。
 
 ## 2027-01-02　待处理页：忽略过的还来、截图列两遍
 

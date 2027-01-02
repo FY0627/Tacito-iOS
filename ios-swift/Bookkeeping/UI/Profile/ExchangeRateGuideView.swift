@@ -18,53 +18,33 @@ struct ExchangeRateGuideView: View {
 
 /// 「用快捷指令更新汇率」的内容：「我的 › 快捷指令」和新手引导共用
 struct ExchangeRateSetupSections: View {
-    /// 「我的 › 快捷指令」把第一组拆出来，自己包一层带分段选择的分组（`SetupPart`）
-    var part: SetupPart = .all
+    /// 新手引导的大标题已经是「汇率」，卡片上不再写一遍
+    var titled = true
     @Environment(\.openURL) private var openURL
     @State private var copied = false
 
-    /// 装的是 TestFlight / App Store 的 App：链接里的「导入汇率」认得它
-    private var sharedShortcutWorks: Bool { SharedShortcuts.available }
-
     var body: some View {
-        switch part {
-        case .all:
-            Section { firstRows }
-            rest
-        case .firstRows: firstRows
-        case .rest: rest
-        }
-    }
-
-    // 和系统设置一样的普通行，不用大按钮
-    // 点「添加快捷指令」已经进了快捷指令 App，不再放「打开快捷指令」；自己搭的要先复制地址再打开
-    @ViewBuilder private var firstRows: some View {
-        if sharedShortcutWorks {
-            Button("添加快捷指令", systemImage: "plus.square.on.square") { leave(to: SharedShortcuts.exchangeRates) }
-        } else {
-            Button(copied ? "已复制汇率地址" : "复制汇率地址", systemImage: copied ? "checkmark" : "doc.on.doc") {
-                UIPasteboard.general.string = ExchangeRateFeed.url.absoluteString
-                copied = true
-            }
-            Button("打开快捷指令", systemImage: "arrow.up.forward.app") {
-                if let url = URL(string: "shortcuts://") { leave(to: url) }
-            }
-        }
-    }
-
-    @ViewBuilder private var rest: some View {
-        if sharedShortcutWorks {
+        let symbol = titled ? "arrow.left.arrow.right" : nil
+        // 装的是 TestFlight / App Store 的 App：链接里的「导入汇率」认得它
+        if SharedShortcuts.available {
             // 链接带过去的定时触发，添加后不一定是打开的
-            Section {
+            SetupCard(titled ? "更新汇率" : "添加快捷指令", symbol: symbol, button: "添加") {
+                leave(to: SharedShortcuts.exchangeRates)
+            } content: {
                 Text(Self.sharedLine)
             }
         } else {
-            Section {
-                ForEach(Array(Self.manualSteps.enumerated()), id: \.offset) { index, step in
-                    StepRow(number: index + 1, text: step)
+            // 自己搭的要先复制地址再打开
+            SetupCard("更新汇率", symbol: symbol, button: "打开快捷指令") {
+                if let url = URL(string: "shortcuts://") { leave(to: url) }
+            } content: {
+                Button(copied ? "已复制汇率地址" : "复制汇率地址", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                    UIPasteboard.general.string = ExchangeRateFeed.url.absoluteString
+                    copied = true
                 }
-            } header: {
-                Text("\(Self.manualSteps.count) 步完成")
+                .buttonStyle(.borderless)
+                .frame(minHeight: 44)
+                SetupSteps(steps: Self.manualSteps)
             }
         }
     }
@@ -77,7 +57,7 @@ struct ExchangeRateSetupSections: View {
         }
     }
 
-    static let sharedLine: LocalizedStringKey = "添加后打开 **汇率导入**，把里面的自动化打开。"
+    static let sharedLine: LocalizedStringKey = "打开 **汇率导入**，把里面的自动化打开。"
 
     /// 自己侧载的 App 用不了共享链接：自己搭这两个动作
     static let manualSteps: [LocalizedStringKey] = [

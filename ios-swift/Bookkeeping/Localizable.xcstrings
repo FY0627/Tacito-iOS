@@ -735,40 +735,6 @@
         }
       }
     },
-    "%lld 步完成" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld Step"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld Steps"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 步完成"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 個步驟"
-          }
-        }
-      }
-    },
     "%lld 笔" : {
       "localizations" : {
         "en" : {
@@ -803,6 +769,28 @@
         }
       }
     },
+    "%lld 笔 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transactions: %lld · %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 笔 · %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 筆 · %@"
+          }
+        }
+      }
+    },
     "%lld 笔待分类" : {
       "localizations" : {
         "en" : {
@@ -833,28 +821,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld 筆待分類"
-          }
-        }
-      }
-    },
-    "%lld 笔流水 · %lld 个账户 · %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transactions: %lld · Accounts: %lld · %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 笔流水 · %lld 个账户 · %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 筆明細 · %lld 個帳戶 · %@"
           }
         }
       }
@@ -899,28 +865,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "**通知內容** 選自動化的輸入（顯示為 **捷徑輸入** 或 **通知**）。"
-          }
-        }
-      }
-    },
-    "3 步完成" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3 Steps"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3 步完成"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3 個步驟"
           }
         }
       }
@@ -2399,6 +2343,28 @@
         }
       }
     },
+    "主题包含" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subject Contains"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主题包含"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主旨包含"
+          }
+        }
+      }
+    },
     "主题色" : {
       "localizations" : {
         "en" : {
@@ -3323,6 +3289,28 @@
         }
       }
     },
+    "你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你"
+          }
+        }
+      }
+    },
     "你填写的实际金额" : {
       "localizations" : {
         "en" : {
@@ -3451,6 +3439,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保留明細並刪除帳戶"
+          }
+        }
+      }
+    },
+    "信息包含" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message Contains"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "信息包含"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "訊息包含"
           }
         }
       }
@@ -4173,46 +4183,24 @@
         }
       }
     },
-    "再建三个 **电子邮件** 自动化，**主题包含** 分别填 **空格**、**你**、**您**，其余同第 1、2 步。" : {
+    "再分享" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Create three **Email** automations with **Subject Contains** set to a **space**, **你** and **您**; the rest as in steps 1–2."
+            "value" : "Share Again"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "再建三个 **电子邮件** 自动化，**主题包含** 分别填 **空格**、**你**、**您**，其余同第 1、2 步。"
+            "value" : "再分享"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "再建三個 **電子郵件** 自動化，**主旨包含** 分別填 **空格**、**你**、**您**，其餘同第 1、2 步。"
-          }
-        }
-      }
-    },
-    "再建三个 **电子邮件** 自动化，**主题包含** 分别填 **空格**、**你**、**您**，其余同第 2 步。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create three **Email** automations with **Subject Contains** set to a **space**, **你** and **您**; the rest as in step 2."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再建三个 **电子邮件** 自动化，**主题包含** 分别填 **空格**、**你**、**您**，其余同第 2 步。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "再建三個 **電子郵件** 自動化，**主旨包含** 分別填 **空格**、**你**、**您**，其餘同第 2 步。"
+            "value" : "再分享"
           }
         }
       }
@@ -7399,28 +7387,6 @@
         }
       }
     },
-    "在快捷指令底部点 **自动化** → **+** → **信息**，**信息包含** 填一个 **空格**，选 **立即运行** → **下一步** → **自动记账**。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "At the bottom of Shortcuts, tap **Automation** → **+** → **Message**. Set **Message Contains** to a **space**, choose **Run Immediately** → **Next** → **自动记账**."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在快捷指令底部点 **自动化** → **+** → **信息**，**信息包含** 填一个 **空格**，选 **立即运行** → **下一步** → **自动记账**。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在「捷徑」底部點 **自動化** → **+** → **訊息**，**訊息包含** 填一個 **空格**，選 **立即執行** → **下一步** → **自动记账**。"
-          }
-        }
-      }
-    },
     "在快捷指令里点 **+** 新建一个快捷指令，添加 **截屏**，再添加 **记录付款截图**，截图选上一步的 **截屏**。" : {
       "localizations" : {
         "en" : {
@@ -7615,6 +7581,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "備註儲存失敗：%@"
+          }
+        }
+      }
+    },
+    "复制 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷貝 %@"
           }
         }
       }
@@ -8837,28 +8825,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "匯出全部資料"
-          }
-        }
-      }
-    },
-    "导出内容" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Include"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导出内容"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "匯出內容"
           }
         }
       }
@@ -10857,6 +10823,28 @@
         }
       }
     },
+    "您" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "您"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "您"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "您"
+          }
+        }
+      }
+    },
     "意大利" : {
       "localizations" : {
         "en" : {
@@ -11275,6 +11263,50 @@
         }
       }
     },
+    "打开 **汇率导入**，把里面的自动化打开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open **汇率导入** and turn on its automation."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 **汇率导入**，把里面的自动化打开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打開 **汇率导入**，把裡面的自動化打開。"
+          }
+        }
+      }
+    },
+    "打开 **自动记账** 的 **App 通知**，选银行 App。银行 App 也要打开通知。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open **自动记账**, tap **App Notification** and choose your bank apps. Turn on notifications in those apps too."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 **自动记账** 的 **App 通知**，选银行 App。银行 App 也要打开通知。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打開 **自动记账** 的 **App 通知**，選銀行 App。銀行 App 也要打開通知。"
+          }
+        }
+      }
+    },
     "打开 **设置 › 辅助功能 › 触控 › 轻点背面**，选 **轻点两下**，再选刚才的快捷指令。" : {
       "localizations" : {
         "en" : {
@@ -11337,6 +11369,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打開「捷徑」"
+          }
+        }
+      }
+    },
+    "打开快捷指令的 **自动化**，点 **+** 选 **信息** 或 **电子邮件**，下面 **每格建一个**（点一下复制），都选 **立即运行**、**自动记账**。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Shortcuts, open **Automation**, tap **+** and choose **Message** or **Email**. Create **one for each item below** (tap to copy), all with **Run Immediately** and **自动记账**."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开快捷指令的 **自动化**，点 **+** 选 **信息** 或 **电子邮件**，下面 **每格建一个**（点一下复制），都选 **立即运行**、**自动记账**。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打開「捷徑」的 **自動化**，點 **+** 選 **訊息** 或 **電子郵件**，下面 **每格建一個**（點一下拷貝），都選 **立即執行**、**自动记账**。"
           }
         }
       }
@@ -15403,50 +15457,6 @@
         }
       }
     },
-    "添加后打开 **汇率导入**，把里面的自动化打开。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "After adding it, open **汇率导入** and turn on its automation."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加后打开 **汇率导入**，把里面的自动化打开。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "加入後打開 **汇率导入**，把裡面的自動化打開。"
-          }
-        }
-      }
-    },
-    "添加后打开 **自动记账**，在 **App 通知** 里选银行 App；银行 App 记得打开通知。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "After adding it, open **自动记账** and choose your bank apps under **App Notification**. Make sure notifications are on for those bank apps."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加后打开 **自动记账**，在 **App 通知** 里选银行 App；银行 App 记得打开通知。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "加入後打開 **自动记账**，在 **App 通知** 裡選銀行 App；銀行 App 記得打開通知。"
-          }
-        }
-      }
-    },
     "添加大类" : {
       "localizations" : {
         "en" : {
@@ -16063,24 +16073,24 @@
         }
       }
     },
-    "点 **打开快捷指令** → **自动化** → **+** → **信息**，**信息包含** 填一个 **空格**，选 **立即运行** → **下一步** → **新建空白自动化**。" : {
+    "点 **打开快捷指令** → **自动化** → **+**，选 **信息** 或 **电子邮件**，下面 **每格建一个**（点一下复制），选 **立即运行** → **下一步** → **新建空白自动化**。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap **Open Shortcuts** → **Automation** → **+** → **Message**. Set **Message Contains** to a **space**, choose **Run Immediately** → **Next** → **New Blank Automation**."
+            "value" : "Tap **Open Shortcuts** → **Automation** → **+** and choose **Message** or **Email**. Create **one for each item below** (tap to copy), then **Run Immediately** → **Next** → **New Blank Automation**."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点 **打开快捷指令** → **自动化** → **+** → **信息**，**信息包含** 填一个 **空格**，选 **立即运行** → **下一步** → **新建空白自动化**。"
+            "value" : "点 **打开快捷指令** → **自动化** → **+**，选 **信息** 或 **电子邮件**，下面 **每格建一个**（点一下复制），选 **立即运行** → **下一步** → **新建空白自动化**。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "點 **打開「捷徑」** → **自動化** → **+** → **訊息**，**訊息包含** 填一個 **空格**，選 **立即執行** → **下一步** → **新增空白自動化**。"
+            "value" : "點 **打開「捷徑」** → **自動化** → **+**，選 **訊息** 或 **電子郵件**，下面 **每格建一個**（點一下拷貝），選 **立即執行** → **下一步** → **新增空白自動化**。"
           }
         }
       }
@@ -16125,28 +16135,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "點 **新增空白自動化** → **加入動作**，搜尋 **取得 URL 的內容** 並加入，把網址貼進去。"
-          }
-        }
-      }
-    },
-    "点 **添加快捷指令**。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tap **Add Shortcut**."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "点 **添加快捷指令**。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "點 **加入捷徑**。"
           }
         }
       }
@@ -16301,50 +16289,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "點到的金額裡沒有像 12.00 這樣的數字"
-          }
-        }
-      }
-    },
-    "照上一步再建三个，**信息包含** 分别填 **。**、**，**、**】**。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Repeat the previous step three times, with **Message Contains** set to **。**, **，** and **】**."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "照上一步再建三个，**信息包含** 分别填 **。**、**，**、**】**。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "照上一步再建三個，**訊息包含** 分別填 **。**、**，**、**】**。"
-          }
-        }
-      }
-    },
-    "照上两步再建三个，**信息包含** 分别填 **。**、**，**、**】**。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Repeat the two steps above three times, with **Message Contains** set to **。**, **，** and **】**."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "照上两步再建三个，**信息包含** 分别填 **。**、**，**、**】**。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "照上兩步再建三個，**訊息包含** 分別填 **。**、**，**、**】**。"
           }
         }
       }
@@ -17027,6 +16971,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移除圖片"
+          }
+        }
+      }
+    },
+    "空格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Space"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空格"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空格"
           }
         }
       }

@@ -1651,6 +1651,28 @@
         }
       }
     },
+    "不是，记上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not a Duplicate"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不是，记上"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不是，記上"
+          }
+        }
+      }
+    },
     "不细分" : {
       "localizations" : {
         "en" : {
@@ -8455,28 +8477,6 @@
         }
       }
     },
-    "实际扣款 %@ %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Charged %@ %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "实际扣款 %@ %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "實際扣款 %@ %@"
-          }
-        }
-      }
-    },
     "富国银行" : {
       "localizations" : {
         "en" : {
@@ -12761,28 +12761,6 @@
         }
       }
     },
-    "方向未知" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unknown direction"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "方向未知"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "方向不明"
-          }
-        }
-      }
-    },
     "旅游" : {
       "localizations" : {
         "en" : {
@@ -13267,24 +13245,24 @@
         }
       }
     },
-    "是重复，忽略" : {
+    "是重复" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Duplicate, Ignore"
+            "value" : "Duplicate"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "是重复，忽略"
+            "value" : "是重复"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "是重複，忽略"
+            "value" : "是重複"
           }
         }
       }
@@ -18747,24 +18725,24 @@
         }
       }
     },
-    "记为支出" : {
+    "记上" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Record as Expense"
+            "value" : "Record"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "记为支出"
+            "value" : "记上"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "記為支出"
+            "value" : "記上"
           }
         }
       }
@@ -18787,28 +18765,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "記為支出，記入 %@"
-          }
-        }
-      }
-    },
-    "记为收入" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Record as Income"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "记为收入"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "記為收入"
           }
         }
       }
@@ -18963,6 +18919,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "記錄銀行通知"
+          }
+        }
+      }
+    },
+    "记支出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expense"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "记支出"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記支出"
+          }
+        }
+      }
+    },
+    "记收入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Income"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "记收入"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "記收入"
           }
         }
       }
@@ -21167,28 +21167,6 @@
         }
       }
     },
-    "选择账户记入" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Record to Account"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选择账户记入"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選擇帳戶記入"
-          }
-        }
-      }
-    },
     "选要拆出去的几笔" : {
       "localizations" : {
         "en" : {
@@ -21207,6 +21185,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "選擇要拆出去的幾筆"
+          }
+        }
+      }
+    },
+    "选账户" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Account"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选账户"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選帳戶"
           }
         }
       }

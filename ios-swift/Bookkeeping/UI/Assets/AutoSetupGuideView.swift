@@ -20,6 +20,7 @@ import BKModel
 struct AutoSetupGuideView: View {
     var body: some View {
         List { AutoSetupSections() }
+            .compactListTop()
             .navigationTitle("设置自动记账")
             .navigationBarTitleDisplayMode(.inline)
     }

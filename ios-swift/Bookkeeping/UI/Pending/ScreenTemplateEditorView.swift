@@ -119,6 +119,7 @@ struct ScreenTemplateEditorView: View {
                 }
             }
             .disabled(saving)
+            .compactListTop()
             .navigationTitle(existing == nil ? "做成识别模板" : "编辑识别模板")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

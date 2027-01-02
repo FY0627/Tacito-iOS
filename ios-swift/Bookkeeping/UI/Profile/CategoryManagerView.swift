@@ -94,6 +94,7 @@ private struct CategoryForm: View {
                 SymbolGrid(symbol: $symbol)
             }
         }
+        .compactListTop()
         .onAppear { if focusName { naming = true } }
     }
 }

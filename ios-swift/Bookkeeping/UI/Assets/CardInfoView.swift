@@ -82,6 +82,7 @@ struct CardInfoView: View {
                 Section { Text(errorText).foregroundStyle(.red) }
             }
         }
+        .compactListTop()
         .navigationTitle(account.localizedTitle)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: cardType) { old, new in

@@ -40,7 +40,7 @@ struct PendingView: View {
                             Button { Task { await open(row) } } label: { UncategorizedRow(row: row) }
                         }
                     } header: {
-                        Text("待分类")
+                        Text("待分类").padding(.top, errorText == nil ? -ListTop.titleLift : 0)
                     }
                 }
                 Section {
@@ -61,7 +61,9 @@ struct PendingView: View {
                         )
                     }
                 } header: {
+                    // 没有待分类时它是第一组
                     Text(account.map { L("\($0.localizedTitle) 的通知") } ?? L("通知待处理"))
+                        .padding(.top, errorText == nil && shownWaiting.isEmpty ? -ListTop.titleLift : 0)
                 }
                 if account == nil, !inbox.isEmpty {
                     Section {
@@ -81,6 +83,8 @@ struct PendingView: View {
                     }
                 }
             }
+            // 操作失败时第一组是那行红字，没有标题
+            .compactListTop(titled: errorText == nil)
             .navigationTitle(account == nil ? "待处理" : "待处理账单")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成", systemImage: "checkmark") { dismiss() } } }
@@ -434,6 +438,7 @@ struct CategorizeForm: View {
                 Section { Text(errorText).foregroundStyle(.red) }
             }
         }
+        .compactListTop()
         .disabled(busy)
         .categoryPickerActions(categoryActions, type: CategoryType(row.entryType), selected: $categoryID)
         .navigationTitle(title)

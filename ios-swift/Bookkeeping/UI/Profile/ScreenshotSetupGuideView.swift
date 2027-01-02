@@ -7,6 +7,7 @@ import SwiftUI
 struct ScreenshotSetupGuideView: View {
     var body: some View {
         List { ScreenshotSetupSections() }
+            .compactListTop()
             .navigationTitle("设置截图记账")
             .navigationBarTitleDisplayMode(.inline)
     }

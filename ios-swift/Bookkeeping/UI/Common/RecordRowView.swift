@@ -605,7 +605,7 @@ struct HoldCloseView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("这一笔") { RecordRowView(row: row) }
+                Section { RecordRowView(row: row) } header: { Text("这一笔").padding(.top, -ListTop.titleLift) }
                 Section("完成扣款") {
                     if loaded, candidates.isEmpty {
                         Text("之后 45 天里这个账户没有扣款").foregroundStyle(.secondary)
@@ -634,6 +634,7 @@ struct HoldCloseView: View {
                     Section { Text(errorText).foregroundStyle(.red) }
                 }
             }
+            .compactListTop(titled: true)
             .navigationTitle("了结冻结")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -698,12 +699,13 @@ struct OrderSplitView: View {
                         }
                     }
                 } header: {
-                    Text("选要拆出去的几笔")
+                    Text("选要拆出去的几笔").padding(.top, -ListTop.titleLift)
                 }
                 if let errorText {
                     Section { Text(errorText).foregroundStyle(.red) }
                 }
             }
+            .compactListTop(titled: true)
             .navigationTitle("拆开")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -784,7 +786,10 @@ struct OrderMergeView: View {
                         .pickerStyle(.segmented)
                     }
                 }
-                Section("这一笔") { RecordRowView(row: row) }
+                Section { RecordRowView(row: row) } header: {
+                    // 没有「合并成」那一组时它是第一组
+                    Text("这一笔").padding(.top, modes.count > 1 ? 0 : -ListTop.titleLift)
+                }
                 Section(candidatesTitle) {
                     if loaded, candidates.isEmpty {
                         Text(emptyText).foregroundStyle(.secondary)
@@ -800,6 +805,7 @@ struct OrderMergeView: View {
                     Section { Text(errorText).foregroundStyle(.red) }
                 }
             }
+            .compactListTop(titled: modes.count <= 1)
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

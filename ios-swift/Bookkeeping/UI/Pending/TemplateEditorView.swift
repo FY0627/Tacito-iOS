@@ -153,6 +153,7 @@ struct TemplateEditorView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .compactListTop()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             // 不在键盘上方加「完成」：点页面空白处收起键盘（`dismissesKeyboardOnTapOutside`，装在根视图上）

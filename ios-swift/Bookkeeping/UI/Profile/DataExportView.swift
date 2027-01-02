@@ -87,6 +87,7 @@ struct DataExportView: View {
                 Section { Text(errorText).foregroundStyle(.red) }
             }
         }
+        .compactListTop()
         .navigationTitle("导出数据")
         .navigationBarTitleDisplayMode(.inline)
         .task {

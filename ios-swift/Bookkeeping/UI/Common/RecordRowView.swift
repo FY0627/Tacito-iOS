@@ -253,7 +253,7 @@ struct RecordDetailView: View {
                 Button { editing = true } label: { hero(row) }
                     .buttonStyle(.plain)
                     .accessibilityHint(Text("编辑"))
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 6, trailing: 0))
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 6, trailing: 0))
                     .listRowBackground(Color.clear)
             }
             Section {

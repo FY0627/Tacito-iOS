@@ -606,7 +606,7 @@ t("效果演示", "效果示範", "Preview")
 t("导出内容", "匯出內容", "Include")
 t("导出", "匯出", "Export")
 t("账本（导入用）", "帳本（匯入用）", "Ledger (for Import)")
-t("表格（CSV）", "表格（CSV）", "Spreadsheets (CSV)")
+t("表格", "表格", "Spreadsheets")
 t("%lld 张 · %@", "%lld 張 · %@", "Images: %lld · %@")
 t("%lld 笔流水 · %lld 个账户 · %@", "%lld 筆明細 · %lld 個帳戶 · %@", "Transactions: %lld · Accounts: %lld · %@")
 

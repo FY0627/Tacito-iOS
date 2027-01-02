@@ -87,8 +87,11 @@ struct ClassicHomeView: View {
         var currency: String
     }
 
-    /// 搜索时卡片换成的空白有多高：顶部一行（离状态栏 2pt、44pt 高、下面 6pt）减去列表顶上本来就留的
-    private static var searchBarSpace: CGFloat { 2 + GlassControls.size + AppLayout.topBarBottom - PocketGeometry.topGap }
+    /// 空白下面到那天的日期文字顶端，系统自己留的（分组之间的间距加分组标题上面的边距，iPhone 16 Pro 上量的）
+    private static let dayTitleTop: CGFloat = 30
+    /// 搜索时卡片换成的空白有多高：搜索框（离状态栏 2pt、44pt 高）下面 `ListTop.gap` 就是第一天的日期，
+    /// 减去列表顶上本来就留的和空白下面系统留的
+    private static var searchBarSpace: CGFloat { 2 + GlassControls.size + ListTop.gap - PocketGeometry.topGap - dayTitleTop }
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     /// 打了字，或者选了支出 / 收入 / 转帐（只有搜索展开时能选，收起时回到全部）
@@ -126,6 +129,8 @@ struct ClassicHomeView: View {
             // 卡片离状态栏和资产页的卡包一样近（卡包离状态栏 `PocketGeometry.topGap`）：默认空着的分组标题有三十多点高
             .contentMargins(.top, PocketGeometry.topGap, for: .scrollContent)
             .environment(\.defaultMinListHeaderHeight, 14)
+            // 搜索时那一行空白比系统规定的最小行高矮；别的行都比它高，不受影响
+            .environment(\.defaultMinListRowHeight, 0)
             .scrollDismissesKeyboard(.immediately)
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top > 1

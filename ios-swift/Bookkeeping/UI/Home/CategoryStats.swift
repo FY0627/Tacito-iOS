@@ -106,6 +106,9 @@ struct CategoryStatsView: View {
                 }
             }
         }
+        // 「合计」离返回按钮和「记一笔」一样近；顶部一行在按钮下面已经留了 `topBarBottom`
+        .contentMargins(.top, ListTop.gap - AppLayout.topBarBottom, for: .scrollContent)
+        .environment(\.defaultMinListHeaderHeight, 14)
         .trackingScrollUnderTopBar($scrolledUnderBar)
         .navigationTitle(item.name.loc)
         .navigationBarTitleDisplayMode(.inline)

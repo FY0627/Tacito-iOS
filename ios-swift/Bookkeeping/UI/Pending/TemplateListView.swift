@@ -64,11 +64,11 @@ struct TemplateListView: View {
                         })
                     }
                 } header: {
-                    if !screenTemplates.isEmpty { Text("通知") }
+                    if !screenTemplates.isEmpty { Text("通知").padding(.top, -ListTop.titleLift) }
                 }
             }
             if !screenTemplates.isEmpty {
-                Section("截图") {
+                Section {
                     ForEach(screenTemplates) { template in
                         Group {
                             if template.layout != nil {
@@ -88,9 +88,14 @@ struct TemplateListView: View {
                             }
                         })
                     }
+                } header: {
+                    // 没有通知模板时它是第一组
+                    Text("截图").padding(.top, templates.isEmpty ? -ListTop.titleLift : 0)
                 }
             }
         }
+        // 有截图模板时第一组带标题（「通知」或「截图」）
+        .compactListTop(titled: !screenTemplates.isEmpty)
         .navigationTitle("识别模板")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

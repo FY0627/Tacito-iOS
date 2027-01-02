@@ -144,6 +144,7 @@ struct DataImportView: View {
             }
         }
         .disabled(busy)
+        .compactListTop()
         .navigationTitle("导入数据")
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { picked in

@@ -599,12 +599,12 @@ t("通知", "通知", "Notifications")
 t("记账结果、汇率", "記帳結果、匯率", "Results, Rates")
 t("现在", "現在", "now")
 t("效果演示", "效果示範", "Preview")
-t("导出内容", "匯出內容", "Include")
 t("导出", "匯出", "Export")
 t("账本（导入用）", "帳本（匯入用）", "Ledger (for Import)")
 t("表格", "表格", "Spreadsheets")
 t("%lld 张 · %@", "%lld 張 · %@", "Images: %lld · %@")
-t("%lld 笔流水 · %lld 个账户 · %@", "%lld 筆明細 · %lld 個帳戶 · %@", "Transactions: %lld · Accounts: %lld · %@")
+t("%lld 笔 · %@", "%lld 筆 · %@", "Transactions: %lld · %@")
+t("再分享", "再分享", "Share Again")
 
 # MARK: 主题色、卡面配色
 
@@ -716,38 +716,30 @@ t("设置", "設定", "Settings")
 
 t("添加快捷指令「导入汇率」", "加入捷徑「匯入匯率」", "Add the “Import Rates” Shortcut")
 t("添加快捷指令", "加入捷徑", "Add Shortcut")
-t("添加后打开 **汇率导入**，把里面的自动化打开。", "加入後打開 **汇率导入**，把裡面的自動化打開。", "After adding it, open **汇率导入** and turn on its automation.")
-t("添加后打开 **自动记账**，在 **App 通知** 里选银行 App；银行 App 记得打开通知。",
-  "加入後打開 **自动记账**，在 **App 通知** 裡選銀行 App；銀行 App 記得打開通知。",
-  "After adding it, open **自动记账** and choose your bank apps under **App Notification**. Make sure notifications are on for those bank apps.")
-t("点 **添加快捷指令**。", "點 **加入捷徑**。", "Tap **Add Shortcut**.")
-t("在快捷指令底部点 **自动化** → **+** → **信息**，**信息包含** 填一个 **空格**，选 **立即运行** → **下一步** → **自动记账**。",
-  "在「捷徑」底部點 **自動化** → **+** → **訊息**，**訊息包含** 填一個 **空格**，選 **立即執行** → **下一步** → **自动记账**。",
-  "At the bottom of Shortcuts, tap **Automation** → **+** → **Message**. Set **Message Contains** to a **space**, choose **Run Immediately** → **Next** → **自动记账**.")
-t("照上一步再建三个，**信息包含** 分别填 **。**、**，**、**】**。",
-  "照上一步再建三個，**訊息包含** 分別填 **。**、**，**、**】**。",
-  "Repeat the previous step three times, with **Message Contains** set to **。**, **，** and **】**.")
-t("再建三个 **电子邮件** 自动化，**主题包含** 分别填 **空格**、**你**、**您**，其余同第 2 步。",
-  "再建三個 **電子郵件** 自動化，**主旨包含** 分別填 **空格**、**你**、**您**，其餘同第 2 步。",
-  "Create three **Email** automations with **Subject Contains** set to a **space**, **你** and **您**; the rest as in step 2.")
-t("点 **打开快捷指令** → **自动化** → **+** → **信息**，**信息包含** 填一个 **空格**，选 **立即运行** → **下一步** → **新建空白自动化**。",
-  "點 **打開「捷徑」** → **自動化** → **+** → **訊息**，**訊息包含** 填一個 **空格**，選 **立即執行** → **下一步** → **新增空白自動化**。",
-  "Tap **Open Shortcuts** → **Automation** → **+** → **Message**. Set **Message Contains** to a **space**, choose **Run Immediately** → **Next** → **New Blank Automation**.")
+t("打开 **汇率导入**，把里面的自动化打开。", "打開 **汇率导入**，把裡面的自動化打開。", "Open **汇率导入** and turn on its automation.")
+t("打开 **自动记账** 的 **App 通知**，选银行 App。银行 App 也要打开通知。",
+  "打開 **自动记账** 的 **App 通知**，選銀行 App。銀行 App 也要打開通知。",
+  "Open **自动记账**, tap **App Notification** and choose your bank apps. Turn on notifications in those apps too.")
+t("打开快捷指令的 **自动化**，点 **+** 选 **信息** 或 **电子邮件**，下面 **每格建一个**（点一下复制），都选 **立即运行**、**自动记账**。",
+  "打開「捷徑」的 **自動化**，點 **+** 選 **訊息** 或 **電子郵件**，下面 **每格建一個**（點一下拷貝），都選 **立即執行**、**自动记账**。",
+  "In Shortcuts, open **Automation**, tap **+** and choose **Message** or **Email**. Create **one for each item below** (tap to copy), all with **Run Immediately** and **自动记账**.")
+t("点 **打开快捷指令** → **自动化** → **+**，选 **信息** 或 **电子邮件**，下面 **每格建一个**（点一下复制），选 **立即运行** → **下一步** → **新建空白自动化**。",
+  "點 **打開「捷徑」** → **自動化** → **+**，選 **訊息** 或 **電子郵件**，下面 **每格建一個**（點一下拷貝），選 **立即執行** → **下一步** → **新增空白自動化**。",
+  "Tap **Open Shortcuts** → **Automation** → **+** and choose **Message** or **Email**. Create **one for each item below** (tap to copy), then **Run Immediately** → **Next** → **New Blank Automation**.")
+t("信息包含", "訊息包含", "Message Contains")
+t("主题包含", "主旨包含", "Subject Contains")
+t("空格", "空格", "Space")
+t("你", "你", "你")
+t("您", "您", "您")
+t("复制 %@", "拷貝 %@", "Copy %@")
 t("添加操作 **记录银行动账通知**，**通知内容** 选 **快捷指令输入**，**来源** 选 **自动**，点 **完成**。",
   "加入動作 **記錄銀行帳戶異動通知**，**通知內容** 選 **捷徑輸入**，**來源** 選 **自動**，點 **完成**。",
   "Add the action **Record Bank Alert**, set **Content** to **Shortcut Input**, **Source** to **Automatic**, and tap **Done**.")
-t("照上两步再建三个，**信息包含** 分别填 **。**、**，**、**】**。",
-  "照上兩步再建三個，**訊息包含** 分別填 **。**、**，**、**】**。",
-  "Repeat the two steps above three times, with **Message Contains** set to **。**, **，** and **】**.")
-t("再建三个 **电子邮件** 自动化，**主题包含** 分别填 **空格**、**你**、**您**，其余同第 1、2 步。",
-  "再建三個 **電子郵件** 自動化，**主旨包含** 分別填 **空格**、**你**、**您**，其餘同第 1、2 步。",
-  "Create three **Email** automations with **Subject Contains** set to a **space**, **你** and **您**; the rest as in steps 1–2.")
 t("在 **设置 › 辅助功能 › 触控 › 轻点背面 › 轻点两下** 里选 **记录付款截图**。",
   "在 **設定 › 輔助使用 › 觸控 › 背面輕點 › 點兩下** 裡選 **记录付款截图**。",
   "In **Settings › Accessibility › Touch › Back Tap › Double Tap**, choose **记录付款截图**.")
 t("已复制汇率地址", "已拷貝匯率網址", "Rate Address Copied")
 t("复制汇率地址", "拷貝匯率網址", "Copy Rate Address")
-t("%lld 步完成", "%lld 個步驟", P("%lld Step", "%lld Steps"))
 t("点上面 **添加快捷指令**，在打开的页面点 **添加快捷指令**。它会下载最新汇率，交给 Tacito 导入。", "點上面的 **加入捷徑**，在打開的頁面點 **加入捷徑**。它會下載最新匯率，交給 Tacito 匯入。", "Tap **Add the Shortcut** above, then tap **Add Shortcut** on the page that opens. It downloads the latest rates and hands them to Tacito.")
 t("点 **打开快捷指令**，在底部选 **自动化**，点右上角 **+**，选 **App** → **Tacito** → 勾选 **已打开**，选 **立即运行**，点 **下一步**。", "點 **打開「捷徑」**，在底部選 **自動化**，點右上角 **+**，選 **App** → **Tacito** → 勾選 **已打開**，選 **立即執行**，點 **下一步**。", "Tap **Open Shortcuts**, choose **Automation** at the bottom, tap **+** at the top right, choose **App** → **Tacito** → **Is Opened**, choose **Run Immediately** and tap **Next**.")
 t("在列表里选刚添加的 **导入汇率**。以后每次打开 App，汇率都会自动更新。", "在列表裡選剛加入的 **匯入匯率**。之後每次打開 App，匯率都會自動更新。", "Choose **Import Rates** from the list. Rates will update every time you open Tacito.")
@@ -755,7 +747,6 @@ t("点上面 **复制汇率地址**，再点 **打开快捷指令**，在底部�
 t("选 **App** → **Tacito** → 勾选 **已打开**，选 **立即运行**，点 **下一步**。", "選 **App** → **Tacito** → 勾選 **已打開**，選 **立即執行**，點 **下一步**。", "Choose **App** → **Tacito** → **Is Opened**, choose **Run Immediately** and tap **Next**.")
 t("点 **新建空白自动化** → **添加操作**，搜索 **获取 URL 内容** 并添加，把地址粘贴进去。", "點 **新增空白自動化** → **加入動作**，搜尋 **取得 URL 的內容** 並加入，把網址貼進去。", "Tap **New Blank Automation** → **Add Action**, search for **Get Contents of URL**, add it and paste the address.")
 t("再添加 **导入汇率**，确认 **汇率数据** 显示为 **URL 的内容**（没有就点它选上），点 **完成**。", "再加入 **匯入匯率**，確認 **匯率資料** 顯示為 **URL 的內容**（沒有就點它選取），點 **完成**。", "Add **Import Rates**, make sure **Rate Data** shows **Contents of URL** (tap to choose it if not) and tap **Done**.")
-t("3 步完成", "3 個步驟", "3 Steps")
 t("在快捷指令里点 **+** 新建一个快捷指令，添加 **截屏**，再添加 **记录付款截图**，截图选上一步的 **截屏**。", "在「捷徑」裡點 **+** 新增一個捷徑，加入 **截圖**，再加入 **記錄付款截圖**，截圖選上一步的 **截圖**。", "In Shortcuts, tap **+** to create a shortcut, add **Take Screenshot**, then add **Record Payment Screenshot** and set its screenshot to **Screenshot** from the previous step.")
 t("打开 **设置 › 辅助功能 › 触控 › 轻点背面**，选 **轻点两下**，再选刚才的快捷指令。", "打開 **設定 › 輔助使用 › 觸控 › 背面輕點**，選 **點兩下**，再選剛才的捷徑。", "Open **Settings › Accessibility › Touch › Back Tap**, choose **Double Tap** and pick the shortcut.")
 t("付完款停在付款成功或账单详情页，敲两下手机背面。以前的截图在 **记一笔 › 从相册选截图** 里补记。", "付款後停在付款成功或帳單詳情頁，輕點手機背面兩下。以前的截圖可以在 **記一筆 › 從相簿選擇截圖** 補記。", "After paying, stay on the payment success or bill details page and double-tap the back of your iPhone. Record older screenshots from **New Transaction › Choose Screenshots**.")

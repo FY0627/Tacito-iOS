@@ -15,42 +15,23 @@ struct ScreenshotSetupGuideView: View {
 
 /// 「设置截图记账」的内容：「我的」里的设置页和新手引导共用
 struct ScreenshotSetupSections: View {
-    /// 「我的 › 快捷指令」把第一组拆出来，自己包一层带分段选择的分组（`SetupPart`）
-    var part: SetupPart = .all
+    /// 新手引导的大标题已经是「截图记账」，卡片上不再写一遍
+    var titled = true
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        switch part {
-        case .all:
-            Section { firstRows }
-            rest
-        case .firstRows: firstRows
-        case .rest: rest
-        }
-    }
-
-    @ViewBuilder private var firstRows: some View {
+        let symbol = titled ? "text.viewfinder" : nil
         if SharedShortcuts.available {
-            Button("添加快捷指令", systemImage: "plus.square.on.square") { openURL(SharedShortcuts.paymentScreenshot) }
-        } else {
-            Button("打开快捷指令", systemImage: "arrow.up.forward.app") {
-                if let url = URL(string: "shortcuts://") { openURL(url) }
-            }
-        }
-    }
-
-    @ViewBuilder private var rest: some View {
-        if SharedShortcuts.available {
-            Section {
+            SetupCard(titled ? "截图记账" : "添加快捷指令", symbol: symbol, button: "添加") {
+                openURL(SharedShortcuts.paymentScreenshot)
+            } content: {
                 Text(Self.sharedLine)
             }
         } else {
-            Section {
-                ForEach(Array(Self.steps.enumerated()), id: \.offset) { index, step in
-                    StepRow(number: index + 1, text: step)
-                }
-            } header: {
-                Text("3 步完成")
+            SetupCard("截图记账", symbol: symbol, button: "打开快捷指令") {
+                if let url = URL(string: "shortcuts://") { openURL(url) }
+            } content: {
+                SetupSteps(steps: Self.steps)
             }
         }
     }

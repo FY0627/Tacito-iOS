@@ -30,7 +30,7 @@ struct OnboardingView: View {
                         SetupPage(symbol: "bolt.badge.automatic", title: "自动记账", primary: "继续") {
                             path.append(.results)
                         } content: {
-                            AutoSetupSections()
+                            AutoSetupSections(titled: false)
                         }
                     case .results:
                         ResultsPage { path.append(.screenshot) }
@@ -38,13 +38,13 @@ struct OnboardingView: View {
                         SetupPage(symbol: "camera.viewfinder", title: "截图记账", primary: "继续") {
                             path.append(.rates)
                         } content: {
-                            ScreenshotSetupSections()
+                            ScreenshotSetupSections(titled: false)
                         }
                     case .rates:
                         SetupPage(symbol: "arrow.triangle.2.circlepath", title: "汇率", primary: "完成") {
                             finish()
                         } content: {
-                            ExchangeRateSetupSections()
+                            ExchangeRateSetupSections(titled: false)
                         }
                     }
                 }

@@ -28,75 +28,46 @@ struct AutoSetupGuideView: View {
 
 /// 「设置自动记账」的内容：「我的」里的设置页和新手引导共用，两边一样
 struct AutoSetupSections: View {
-    /// 「我的 › 快捷指令」把第一组拆出来，自己包一层带分段选择的分组（`SetupPart`）
-    var part: SetupPart = .all
+    /// 新手引导的大标题已经是「自动记账」，卡片上不再写一遍
+    var titled = true
     @Environment(\.openURL) private var openURL
 
-    private var useShared: Bool { SharedShortcuts.available }
     private var choosesApps: Bool {
         if #available(iOS 27, *) { return true }
         return false
     }
 
     var body: some View {
-        switch part {
-        case .all:
-            Section { firstRows }
-            rest
-        case .firstRows: firstRows
-        case .rest: rest
-        }
-    }
-
-    @ViewBuilder private var firstRows: some View {
-        if useShared {
-            // 点「添加快捷指令」已经进了快捷指令 App，不再放「打开快捷指令」
-            Button("添加快捷指令", systemImage: "plus.square.on.square") { openURL(SharedShortcuts.bankMessage) }
-        } else {
-            Button("打开快捷指令", systemImage: "arrow.up.forward.app") {
-                if let url = URL(string: "shortcuts://") { openURL(url) }
-            }
-        }
-    }
-
-    @ViewBuilder private var rest: some View {
-        if useShared {
-            if choosesApps {
-                Section {
+        let symbol = titled ? "bolt.badge.automatic" : nil
+        if SharedShortcuts.available {
+            // 点「添加」已经进了快捷指令 App，不再放「打开快捷指令」
+            SetupCard(titled ? "自动记账" : "添加快捷指令", symbol: symbol, button: "添加") {
+                openURL(SharedShortcuts.bankMessage)
+            } content: {
+                if choosesApps {
                     Text(Self.sharedLine)
+                } else {
+                    Text(Self.shared26Line)
+                    AutomationWords()
                 }
-            } else {
-                steps(Self.shared26Steps)
             }
         } else {
-            steps(choosesApps ? Self.smsSteps : Self.sms26Steps)
-        }
-    }
-
-    private func steps(_ steps: [LocalizedStringKey]) -> some View {
-        Section {
-            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                StepRow(number: index + 1, text: step)
+            SetupCard("自动记账", symbol: symbol, button: "打开快捷指令") {
+                if let url = URL(string: "shortcuts://") { openURL(url) }
+            } content: {
+                SetupSteps(steps: choosesApps ? Self.smsSteps : Self.sms26Steps)
+                if !choosesApps { AutomationWords() }
             }
-        } header: {
-            Text("\(steps.count) 步完成")
         }
     }
 
-    static let sharedLine: LocalizedStringKey = "添加后打开 **自动记账**，在 **App 通知** 里选银行 App；银行 App 记得打开通知。"
+    static let sharedLine: LocalizedStringKey = "打开 **自动记账** 的 **App 通知**，选银行 App。银行 App 也要打开通知。"
 
-    static let shared26Steps: [LocalizedStringKey] = [
-        "点 **添加快捷指令**。",
-        "在快捷指令底部点 **自动化** → **+** → **信息**，**信息包含** 填一个 **空格**，选 **立即运行** → **下一步** → **自动记账**。",
-        "照上一步再建三个，**信息包含** 分别填 **。**、**，**、**】**。",
-        "再建三个 **电子邮件** 自动化，**主题包含** 分别填 **空格**、**你**、**您**，其余同第 2 步。",
-    ]
+    static let shared26Line: LocalizedStringKey = "打开快捷指令的 **自动化**，点 **+** 选 **信息** 或 **电子邮件**，下面 **每格建一个**（点一下复制），都选 **立即运行**、**自动记账**。"
 
     static let sms26Steps: [LocalizedStringKey] = [
-        "点 **打开快捷指令** → **自动化** → **+** → **信息**，**信息包含** 填一个 **空格**，选 **立即运行** → **下一步** → **新建空白自动化**。",
+        "点 **打开快捷指令** → **自动化** → **+**，选 **信息** 或 **电子邮件**，下面 **每格建一个**（点一下复制），选 **立即运行** → **下一步** → **新建空白自动化**。",
         "添加操作 **记录银行动账通知**，**通知内容** 选 **快捷指令输入**，**来源** 选 **自动**，点 **完成**。",
-        "照上两步再建三个，**信息包含** 分别填 **。**、**，**、**】**。",
-        "再建三个 **电子邮件** 自动化，**主题包含** 分别填 **空格**、**你**、**您**，其余同第 1、2 步。",
     ]
 
     static let smsSteps: [LocalizedStringKey] = [
@@ -106,23 +77,4 @@ struct AutoSetupSections: View {
         "**通知内容** 选自动化的输入（显示为 **快捷指令输入** 或 **通知**）。",
         "**来源** 选 **自动**，点 **完成**。不是动账通知的内容不会保存。",
     ]
-}
-
-struct StepRow: View {
-    let number: Int
-    let text: LocalizedStringKey
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text("\(number)")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 26, height: 26)
-                .background(.tint, in: Circle())
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
-            Text(text).font(.body)
-        }
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
-    }
 }
